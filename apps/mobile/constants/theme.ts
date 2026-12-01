@@ -1,7 +1,7 @@
 /**
  * Homestead design tokens for the mobile redesign.
  * Source of truth for docs/redesign/HANDOFF.md. Not yet wired into any screen.
- * The dark palette is a proposal: it was not mocked up, so check it on a device.
+ * The dark palette matches docs/redesign/mockups/dark; check it on a device.
  */
 export const palette = {
   light: {

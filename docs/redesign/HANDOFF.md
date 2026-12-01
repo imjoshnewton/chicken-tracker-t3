@@ -15,6 +15,7 @@ The current app is the web app ported screen for screen. The redesign changes th
 | Path | What it is |
 |---|---|
 | `docs/redesign/HANDOFF.md` | This file |
+| `docs/redesign/mockups/dark/*.html` | The same screens in dark mode |
 | `docs/redesign/mockups/*.html` | One file per screen. Read them as markup specs: every size, colour, radius and gap is in the inline `style` attributes. They are fixed 390 x 844 frames |
 | `apps/mobile/constants/theme.ts` | Design tokens taken from the mockups. Not wired into any screen yet |
 | `apps/mobile/assets/icon/layers/` | Four SVG layers for the iOS layered icon, one folder per layer |
@@ -25,7 +26,7 @@ Notes on the mockups:
 - They will not render by opening them in a browser (they depend on a canvas runtime, `support.js`, that is not in this repo). Read the markup.
 - `{{name}}` is a value that changes at runtime. `<sc-for>` is a repeated row. The `<script type="text/x-dc">` block at the bottom shows the state behind them.
 - Every flock name, breed, count and dollar figure is sample data. Do not hard-code any of it.
-- Only light mode was mocked up. The `dark` palette in `theme.ts` is a proposal.
+- `docs/redesign/mockups/dark/` holds the same screens in dark mode, using the `dark` palette in `theme.ts`. The hero card, stat strips and active pills keep the teal `#385968` fill in both themes; bottom sheets sit on `#18272E`, one step lighter than the screen.
 
 ## Design rules
 
