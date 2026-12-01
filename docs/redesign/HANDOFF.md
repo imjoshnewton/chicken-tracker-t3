@@ -1,4 +1,4 @@
-# FlockNerd mobile redesign: handoff for Claude Code
+# FlockNerd redesign (mobile, web and iPad): handoff for Claude Code
 
 Branch: `redesign/homestead-mobile`. Do all of this work on this branch and open a PR into `main` when a phase is done. Do not commit to `main`.
 
@@ -15,6 +15,7 @@ The current app is the web app ported screen for screen. The redesign changes th
 | Path | What it is |
 |---|---|
 | `docs/redesign/HANDOFF.md` | This file |
+| `docs/redesign/mockups/wide/*.html` | Web and iPad layouts for Today, Trends and History. These are fluid pages, not fixed frames |
 | `docs/redesign/mockups/dark/*.html` | The same screens in dark mode |
 | `docs/redesign/mockups/*.html` | One file per screen. Read them as markup specs: every size, colour, radius and gap is in the inline `style` attributes. They are fixed 390 x 844 frames |
 | `apps/mobile/constants/theme.ts` | Design tokens taken from the mockups. Not wired into any screen yet |
@@ -114,6 +115,33 @@ Total eggs, average, best day, days logged, per dozen, spending by category, egg
 - **Sign in:** Apple first, then Google, then email. Sign-up can share this screen.
 - **Onboarding:** mobile has none today. Follow the five steps in `apps/web/src/lib/onboarding.ts` (welcome, first flock, breed groups, optional first egg log, summary). The mockup shows step 3; use the same template for the rest: back button, five-segment progress, title, short explanation, content, one yellow Continue button. A new user with no flock lands here instead of an empty list.
 
+## Web app and iPad: the wide layout
+
+The web app (`apps/web`) gets the same colours, type and structure, laid out for width. The same layout is the target for the Expo app on iPad.
+
+Mockups: `docs/redesign/mockups/wide/Today.html`, `Trends.html`, `History.html`. They were drawn at 1280 px and are fluid.
+
+**Shell**
+
+- A left sidebar replaces the floating tab bar: logo, flock switcher, Today / Trends / History / Flock, an Add button, then Notifications and Settings at the bottom. The active item is the same teal pill as the mobile tab bar.
+- Content sits in a column capped at 1080 px with 32 px padding.
+- Below about 780 px the sidebar and content stack. At phone width the web app should switch to the mobile structure (floating tab bar, single column) rather than a stacked sidebar.
+
+**Screens**
+
+- **Today:** two columns. Left: the hero count card and chores. Right: last 7 days with the number above each bar, three stats (per dozen, spent, lay rate), and eggs by breed. Add chore and Add expense are buttons in the header and open dialogs.
+- **Trends:** one full-width 30-day chart, four stats in a row, then By breed and Spending side by side.
+- **History:** a four-item month strip and a table (date, entry, breed or category, amount, row actions) instead of swipe rows. The table scrolls sideways inside its card when the window is narrow.
+- Flock, Monthly summary, Notifications, Settings and onboarding were not drawn wide. Use the mobile mockups in a centred column up to 640 px wide inside the same shell.
+
+**Web implementation notes**
+
+- `apps/web/tailwind.config.cjs` already has `primary`, `secondary`, `accent1` and `accent2`. Extend it with the rest of the tokens in `apps/mobile/constants/theme.ts`, and consider moving the tokens into `packages/shared` so web and mobile read one source.
+- Replace Noto Sans in `apps/web/src/app/layout.tsx` with Bricolage Grotesque and Instrument Sans through `next/font/google`.
+- Rework `apps/web/src/layouts/AppLayout.tsx` for the new sidebar. Routes become `/app` (Today), `/app/trends`, `/app/history`; keep `/app/flocks/[flockId]` and redirect the old `/app/logs` and `/app/expenses`.
+- Keep the existing shadcn components and restyle them (radius, borders, the yellow primary button) rather than replacing them.
+- Do the web redesign as its own PRs after mobile step 4, so the two can be reviewed separately.
+
 ## Calculations
 
 | Value | Formula |
@@ -193,8 +221,7 @@ Open a PR at the end of each numbered step so it can be reviewed on a device.
 
 ## Out of scope
 
-- The web app's look. This redesign is mobile only.
-- The breeding planner.
+- The breeding planner and the public marketing site and blog under `apps/web/src/app/(site)`.
 - A Home Screen widget and Siri shortcuts. They are good follow-ups once the above ships.
 
 ## Check before calling a step done
