@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trends, Homestead direction</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&amp;family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer;border:0}
+a{color:#385968}a:hover{color:#24353D}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #FEF9F6; color: #24353D; font-family: 'Instrument Sans', system-ui, sans-serif; padding: 28px 20px 0; display: flex; flex-direction: column; gap: 14px">
+
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; font-weight: 500; color: #44706A">Main Coop · 16 hens</div>
+<h1 style="margin: 0; height: 44px; display: flex; align-items: center; color: #385968; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; font-weight: 800">Trends</h1>
+</div>
+<div style="display: flex; background: #FFFFFF; border: 1px solid #EFE6DF; border-radius: 22px; padding: 3px">
+<button style="width: 44px; height: 38px; border-radius: 19px; background: none; color: #44706A; font-size: 13px; font-weight: 600">7d</button>
+<button aria-pressed="true" style="width: 44px; height: 38px; border-radius: 19px; background: #385968; color: #FFFFFF; font-size: 13px; font-weight: 600">30d</button>
+<button style="width: 44px; height: 38px; border-radius: 19px; background: none; color: #44706A; font-size: 13px; font-weight: 600">90d</button>
+<button style="width: 44px; height: 38px; border-radius: 19px; background: none; color: #44706A; font-size: 13px; font-weight: 600">1y</button>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #EFE6DF; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div style="display: flex; align-items: baseline; gap: 8px">
+<div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 52px; line-height: 52px; font-weight: 800; color: #385968">248</div>
+<div style="font-size: 14px; color: #44706A">eggs · 8.3 a day</div>
+</div>
+<div style="font-size: 13px; font-weight: 600; color: #A8533F">Target 12</div>
+</div>
+<div role="img" aria-label="Eggs per day for the last 30 days, against a target of 12" style="position: relative; display: flex; align-items: flex-end; gap: 3px; height: 110px">
+<div style="position: absolute; left: 0; right: 0; bottom: 86%; border-top: 2px dashed #B5553D"></div>
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="30">
+<div style="flex: 1; height: {{b.h}}; border-radius: 3px; background: {{b.bg}}"></div>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #5C6B70"><div>Nov 1</div><div>Best day: 13 on Nov 14</div><div>Nov 30</div></div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="background: #385968; color: #FFFFFF; border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; color: #D5E3E0">Per dozen</div>
+<div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; font-weight: 800; color: #FFFFFF">$3.43</div>
+<div style="font-size: 12px; color: #D5E3E0">20.7 dozen</div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #EFE6DF; color: #24353D; border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; color: #44706A">Spent</div>
+<div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; font-weight: 800; color: #A8533F">$71</div>
+<div style="font-size: 12px; color: #5C6B70">feed, bedding</div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #EFE6DF; color: #24353D; border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; color: #44706A">Lay rate</div>
+<div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; font-weight: 800; color: #385968">52%</div>
+<div style="font-size: 12px; color: #5C6B70">per hen a day</div>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #EFE6DF; border-radius: 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 14px; font-weight: 600; color: #385968">By breed, eggs a day</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><div>Rhode Island Red · 6</div><div style="font-weight: 600">3.4</div></div>
+<div style="height: 8px; border-radius: 4px; background: #F3ECE6"><div style="width: 76%; height: 8px; border-radius: 4px; background: #B5553D"></div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><div>Barred Rock · 5</div><div style="font-weight: 600">2.8</div></div>
+<div style="height: 8px; border-radius: 4px; background: #F3ECE6"><div style="width: 62%; height: 8px; border-radius: 4px; background: #385968"></div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><div>Easter Egger · 5</div><div style="font-weight: 600">2.1</div></div>
+<div style="height: 8px; border-radius: 4px; background: #F3ECE6"><div style="width: 47%; height: 8px; border-radius: 4px; background: #6F9690"></div></div>
+</div>
+</div>
+
+<div style="position: absolute; left: 16px; right: 16px; bottom: 22px; height: 64px; border-radius: 32px; background: #FFFFFF; border: 1px solid #EFE6DF; box-shadow: 0 10px 28px rgba(36,53,61,0.16); display: flex; align-items: center; gap: 4px; padding: 0 8px">
+<a href="Main.dc.html" style="flex: 1; height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #44706A; font-size: 14px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"></path></svg>Today</a>
+<a href="A-Trends.dc.html" aria-current="page" style="height: 48px; padding: 0 16px; border-radius: 24px; background: #385968; color: #FFFFFF; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"></path></svg>Trends</a>
+<a href="A-History.dc.html" style="flex: 1; height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #44706A; font-size: 14px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"></path></svg>History</a>
+<button aria-label="Add expense, task or note" style="width: 48px; height: 48px; border-radius: 24px; background: #B5553D; color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+</button>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const v = [7,8,9,8,6,9,10,8,7,9,8,10,9,13,8,7,9,8,6,8,8,7,8,9,10,8,7,8,8,8];
+return { bars: v.map((n) => ({ h: Math.round(n / 14 * 100) + '%', bg: n === 13 ? '#385968' : '#84A8A3' })) };
+}
+}
+</script>
+</body>
+</html>
