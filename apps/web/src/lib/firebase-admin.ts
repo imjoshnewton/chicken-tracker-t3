@@ -113,7 +113,7 @@ export type PhotoStore = {
   deletePrefix(prefix: string): Promise<void>;
   /** Writes `value` as a JSON object at the path, replacing any object there. */
   writeJson(path: string, value: unknown): Promise<void>;
-  /** Every object under the prefix, parsed as JSON, with its last update time. */
+  /** Every object under the prefix that parses as JSON, with its last update time. */
   listJson(prefix: string): Promise<{ path: string; value: unknown; updated: string }[]>;
   /** Deletes the object; a missing one is not an error. */
   deleteObject(path: string): Promise<void>;
@@ -145,12 +145,19 @@ export function createPhotoStore(getBucket: () => Promise<PhotoBucket | null>): 
       },
       listJson: async (prefix) => {
         const [files] = await bucket.getFiles({ prefix });
-        return Promise.all(
+        const entries = await Promise.all(
           files.map(async (file) => {
             const [body] = await file.download();
-            return { path: file.name, value: JSON.parse(body.toString("utf8")) as unknown, updated: file.metadata.updated ?? "" };
+            let value: unknown;
+            try {
+              value = JSON.parse(body.toString("utf8"));
+            } catch {
+              return null; // Not JSON: skipped, so one corrupt object can't hide the rest.
+            }
+            return { path: file.name, value, updated: file.metadata.updated ?? "" };
           }),
         );
+        return entries.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
       },
       deleteObject: async (path) => {
         await bucket.file(path).delete({ ignoreNotFound: true });

@@ -119,11 +119,11 @@ type Reply = { status: number; body: unknown };
 
 /** A recording fetch: answers each Apple endpoint with the next queued reply. */
 function fakeFetch(replies: { token?: Reply; keys?: Reply; revoke?: Reply }) {
-  const calls: { url: string; method: string; form: Record<string, string> }[] = [];
+  const calls: { url: string; method: string; form: Record<string, string>; signal: unknown }[] = [];
   const fetch = mock(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const form = init?.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : {};
-    calls.push({ url, method: init?.method ?? "GET", form });
+    calls.push({ url, method: init?.method ?? "GET", form, signal: init?.signal });
     const reply = url.endsWith("/auth/token")
       ? replies.token
       : url.endsWith("/auth/keys")
@@ -180,6 +180,13 @@ describe("createAppleRevoker", () => {
       token_type_hint: "refresh_token",
     });
     expect(revoke!.form.client_secret!.split(".")).toHaveLength(3);
+  });
+
+  test("every Apple request carries a timeout signal", async () => {
+    const f = fakeFetch({ token: tokenOk(), keys: keysOk, revoke: revokeOk });
+    await revokerWith(f).revoker.revokeCode("code-1", ["apple-A"]);
+    expect(f.calls).toHaveLength(3);
+    for (const call of f.calls) expect(call.signal).toBeInstanceOf(AbortSignal);
   });
 
   test("a token 400 invalid_grant fails as exchange, and nothing is revoked", async () => {

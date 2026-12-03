@@ -12,7 +12,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 type AccountModule = typeof import("./account.service");
 type Lock = typeof import("../data/user-lock");
 type Repo = typeof import("../data/account.repository");
-type Guard = typeof import("./account-guard");
+type Auth = typeof import("@lib/auth");
+type WebhookHandler = typeof import("../app/api/webhooks/user/handler");
 type LogsService = typeof import("./logs.service");
 type FlocksService = typeof import("./flocks.service");
 type DbModule = typeof import("@lib/db");
@@ -25,7 +26,8 @@ const runId = `t5-${Date.now().toString(36)}-${Math.random().toString(36).slice(
 let account: AccountModule;
 let lock: Lock;
 let repo: Repo;
-let guard: Guard;
+let auth: Auth;
+let webhookHandler: WebhookHandler;
 let logsService: LogsService;
 let flocksService: FlocksService;
 let db: DbModule["db"];
@@ -192,6 +194,19 @@ async function seedUser(tag: string, clerkIds: string[]): Promise<Seeded> {
       flockId,
     });
   }
+  await db.insert(schema.session).values({
+    id: `e2e-s-${runId}-${tag}`,
+    sessionToken: `e2e-s-${runId}-${tag}`,
+    userId,
+    expires: "2027-01-01 00:00:00.000",
+  });
+  await db.insert(schema.account).values({
+    id: `e2e-acc-${runId}-${tag}`,
+    userId,
+    type: "oauth",
+    provider: "e2e",
+    providerAccountId: `e2e-acc-${runId}-${tag}`,
+  });
   await db.insert(schema.notification).values({
     id: `e2e-n-${runId}-${tag}`,
     title: runId,
@@ -216,12 +231,14 @@ async function remaining(s: Seeded) {
     expenses: await count(db.select().from(schema.expense).where(inArray(schema.expense.flockId, s.flockIds))),
     tasks: await count(db.select().from(schema.task).where(eq(schema.task.userId, s.userId))),
     notifications: await count(db.select().from(schema.notification).where(eq(schema.notification.userId, s.userId))),
+    sessions: await count(db.select().from(schema.session).where(eq(schema.session.userId, s.userId))),
+    accounts: await count(db.select().from(schema.account).where(eq(schema.account.userId, s.userId))),
   };
 }
 
-const NONE = { user: 0, flocks: 0, breeds: 0, logs: 0, expenses: 0, tasks: 0, notifications: 0 };
+const NONE = { user: 0, flocks: 0, breeds: 0, logs: 0, expenses: 0, tasks: 0, notifications: 0, sessions: 0, accounts: 0 };
 // Two live flocks (one soft-deleted) survive the earlier cascade, each with one of every row.
-const SEEDED = { user: 1, flocks: 2, breeds: 2, logs: 2, expenses: 2, tasks: 2, notifications: 1 };
+const SEEDED = { user: 1, flocks: 2, breeds: 2, logs: 2, expenses: 2, tasks: 2, notifications: 1, sessions: 1, accounts: 1 };
 
 async function rowsHolding(clerkId: string) {
   const { eq, or } = orm;
@@ -231,56 +248,78 @@ async function rowsHolding(clerkId: string) {
     .where(or(eq(schema.user.clerkId, clerkId), eq(schema.user.secondaryClerkId, clerkId)));
 }
 
-/** `currentUsr`'s provisioning body, with a hook that runs inside the identity lock just before the insert. */
-function provisionLikeSignIn(clerk: ReturnType<typeof fakeClerk>, clerkId: string, email: string, beforeInsert: () => Promise<void>) {
-  return lock.withClerkIdentityLock(db, [clerkId], async (tx) => {
-    const decision = await guard.provisionDecision(tx, clerkId, email, true, {
-      findUserForDeletion: repo.findUserForDeletion,
-      findUserByEmail: repo.findUserByEmail,
-      clerkUserExists: (id) => clerk.exists(id),
-    });
-    if (decision.kind !== "insert") return decision.kind;
-    await beforeInsert();
-    const id = `e2e-user-${runId}-${clerkId}`;
-    seededUsers.push(id);
-    await tx.insert(schema.user).values({ id, clerkId, email, name: "e2e provisioned" });
-    return decision.kind;
-  });
-}
+type Kind = "existing" | "link" | "insert" | "refuse";
 
-/** The webhook's `user.created` body, with a hook that runs inside the identity lock after the decision. */
-function provisionLikeWebhook(
+const provisionDepsFor = (clerk: ReturnType<typeof fakeClerk>) => ({
+  findUserForDeletion: repo.findUserForDeletion,
+  findUserByEmail: repo.findUserByEmail,
+  clerkUserExists: (id: string) => clerk.exists(id),
+});
+
+/**
+ * The real `currentUsr` (through `currentUsrWith`) for a Clerk user with a verified email, on the real database.
+ * `afterDecision` runs inside its Clerk identity lock right after the decision, before any write.
+ */
+async function signIn(
   clerk: ReturnType<typeof fakeClerk>,
   clerkId: string,
   email: string,
-  afterDecision: () => Promise<void>,
+  afterDecision: (kind: Kind) => Promise<void> = async () => {},
 ) {
-  return lock.withClerkIdentityLock(db, [clerkId], async (tx: Tx) => {
-    const decision = await guard.provisionDecision(tx, clerkId, email, true, {
-      findUserForDeletion: repo.findUserForDeletion,
-      findUserByEmail: repo.findUserByEmail,
-      clerkUserExists: (id) => clerk.exists(id),
-    });
-    await afterDecision();
-    switch (decision.kind) {
-      case "link":
-        try {
-          await guard.linkClerkIdentity(tx, decision.row.id, clerkId, { email, image: null, name: null });
-        } catch (error) {
-          if ((error as { code?: string }).code !== "FORBIDDEN") throw error;
-        }
-        break;
-      case "insert": {
-        const id = `e2e-user-${runId}-${clerkId}`;
-        seededUsers.push(id);
-        await tx.insert(schema.user).values({ id, clerkId, email, name: "e2e webhook" });
-        break;
-      }
-      default:
-        break;
-    }
-    return decision.kind;
+  let decided: Kind | null = null;
+  const usr = await auth.currentUsrWith({
+    currentUser: async () => ({
+      id: clerkId,
+      fullName: "e2e sign-in",
+      imageUrl: "",
+      primaryEmailAddressId: "em1",
+      primaryEmailAddress: { emailAddress: email },
+      emailAddresses: [{ id: "em1", emailAddress: email, verification: { status: "verified" } }],
+    }),
+    db,
+    provisionDeps: provisionDepsFor(clerk),
+    afterDecision: async (kind) => {
+      decided = kind;
+      await afterDecision(kind);
+    },
   });
+  return { decided: decided as Kind | null, dbBacked: "clerkId" in usr };
+}
+
+/** The real Clerk webhook handler, with a fake verifier answering a `user.created` event. */
+async function webhook(
+  clerk: ReturnType<typeof fakeClerk>,
+  clerkId: string,
+  email: string,
+  afterDecision: (kind: Kind) => Promise<void> = async () => {},
+) {
+  let decided: Kind | null = null;
+  const event = {
+    type: "user.created",
+    object: "event",
+    data: {
+      id: clerkId,
+      first_name: "e2e",
+      last_name: "webhook",
+      image_url: "",
+      primary_email_address_id: "em1",
+      email_addresses: [{ id: "em1", email_address: email, verification: { status: "verified" } }],
+    },
+  };
+  const handler = webhookHandler.createUserWebhookHandler({
+    headers: async () => new Headers(),
+    createVerifier: () => ({ verify: () => event }),
+    db,
+    provisionDeps: provisionDepsFor(clerk),
+    afterDecision: async (kind) => {
+      decided = kind;
+      await afterDecision(kind);
+    },
+  });
+  const response = await handler(
+    new Request("http://e2e/api/webhooks/user", { method: "POST", body: JSON.stringify(event) }),
+  );
+  return { decided: decided as Kind | null, status: response.status };
 }
 
 describe.skipIf(!Bun.env.E2E_NEON_BRANCH_ID)("account deletion on the E2E branch", () => {
@@ -293,7 +332,8 @@ describe.skipIf(!Bun.env.E2E_NEON_BRANCH_ID)("account deletion on the E2E branch
     ({ db } = await import("@lib/db"));
     lock = await import("../data/user-lock");
     repo = await import("../data/account.repository");
-    guard = await import("./account-guard");
+    auth = await import("@lib/auth");
+    webhookHandler = await import("../app/api/webhooks/user/handler");
     logsService = await import("./logs.service");
     flocksService = await import("./flocks.service");
     account = await import("./account.service");
@@ -309,6 +349,8 @@ describe.skipIf(!Bun.env.E2E_NEON_BRANCH_ID)("account deletion on the E2E branch
     await db.delete(schema.breed).where(like(schema.breed.id, tag));
     await db.delete(schema.task).where(like(schema.task.id, tag));
     await db.delete(schema.notification).where(like(schema.notification.id, tag));
+    await db.delete(schema.session).where(like(schema.session.id, tag));
+    await db.delete(schema.account).where(like(schema.account.id, tag));
     await db.delete(schema.flock).where(like(schema.flock.id, tag));
     for (const id of seededUsers) await db.delete(schema.user).where(eq(schema.user.id, id));
     for (const clerkId of seededClerkIds) {
@@ -416,7 +458,7 @@ describe.skipIf(!Bun.env.E2E_NEON_BRANCH_ID)("account deletion on the E2E branch
     clerk.users.add(c5);
     const paused = deferred();
     const go = deferred();
-    const provisioning = provisionLikeSignIn(clerk, c5, `${runId}-f5@e2e.flocknerd.test`, async () => {
+    const provisioning = signIn(clerk, c5, `${runId}-f5@e2e.flocknerd.test`, async () => {
       paused.resolve();
       await go.promise;
     });
@@ -424,12 +466,12 @@ describe.skipIf(!Bun.env.E2E_NEON_BRANCH_ID)("account deletion on the E2E branch
     const deletion = service.deleteAccount(c5, {});
     await sleep(300);
     go.resolve();
-    expect(await provisioning).toBe("insert");
+    expect(await provisioning).toEqual({ decided: "insert", dbBacked: true });
     expect(await deletion).toEqual({ revocation: "not-apple", completion: "done" });
     expect(await rowsHolding(c5)).toEqual([]);
     expect(clerk.users.has(c5)).toBe(false);
 
-    // Deletion holds the lock first: the Clerk user is gone, provisioning refuses.
+    // Deletion holds the lock first (its Clerk call is held open): the Clerk user is gone, provisioning refuses.
     const c6 = `clerk-${runId}-f6`;
     seededClerkIds.push(c6);
     clerk.users.add(c6);
@@ -437,42 +479,61 @@ describe.skipIf(!Bun.env.E2E_NEON_BRANCH_ID)("account deletion on the E2E branch
     clerk.setGate(clerkGate.promise);
     const deletion2 = service.deleteAccount(c6, {});
     await sleep(300);
-    const provisioning2 = provisionLikeSignIn(clerk, c6, `${runId}-f6@e2e.flocknerd.test`, async () => {});
+    const provisioning2 = signIn(clerk, c6, `${runId}-f6@e2e.flocknerd.test`);
     await sleep(100);
     clerk.setGate(null);
     clerkGate.resolve();
     expect(await deletion2).toEqual({ revocation: "not-apple", completion: "done" });
-    expect(await provisioning2).toBe("refuse");
+    expect(await provisioning2).toEqual({ decided: "refuse", dbBacked: false });
     expect(await rowsHolding(c6)).toEqual([]);
   });
 
-  test("(e) the webhook racing deletion: no row holds either Clerk id, and a replay refuses", async () => {
+  test("(e) the webhook racing deletion: the pending link is refused; a later provisioning is a new, empty account", async () => {
     const target = await seedUser("e1", [`clerk-${runId}-e1`]);
     const second = `clerk-${runId}-e1b`;
     seededClerkIds.push(second);
     const clerk = fakeClerk();
     clerk.users.add(target.clerkIds[0]!);
     clerk.users.add(second);
+    // The first run stops after the tombstone (Clerk fails once), so the link meets a tombstoned row.
+    clerk.failOnce.add(target.clerkIds[0]!);
     const { service } = serviceWith(clerk);
     const email = `${runId}-e1@e2e.flocknerd.test`;
 
     const paused = deferred();
     const go = deferred();
-    const webhook = provisionLikeWebhook(clerk, second, email, async () => {
+    const pending = webhook(clerk, second, email, async () => {
       paused.resolve();
       await go.promise;
     });
     await paused.promise;
-    const deletion = service.deleteAccount(target.clerkIds[0]!, {});
-    await sleep(300);
+    expect(await service.deleteAccount(target.clerkIds[0]!, {}).catch((e: unknown) => e)).toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+    });
     go.resolve();
-    await Promise.all([webhook, deletion]);
+    expect(await pending).toEqual({ decided: "link", status: 200 });
+    const [tombstoned] = await db.select().from(schema.user).where(orm.eq(schema.user.id, target.userId));
+    expect(tombstoned?.deletionRequestedAt).not.toBeNull();
+    expect(tombstoned?.secondaryClerkId).toBeNull(); // the link was refused
+
+    expect(await service.resumeAccountDeletion(target.clerkIds[0]!)).toEqual({ revocation: null, completion: "done" });
+    expect(await remaining(target)).toEqual(NONE);
     expect(await rowsHolding(target.clerkIds[0]!)).toEqual([]);
     expect(await rowsHolding(second)).toEqual([]);
+    expect(clerk.users.has(target.clerkIds[0]!)).toBe(false);
 
-    // Replayed after deletion, with Clerk answering 404 for the second id.
-    clerk.users.delete(second);
-    expect(await provisionLikeWebhook(clerk, second, email, async () => {})).toBe("refuse");
-    expect(await rowsHolding(second)).toEqual([]);
+    // The second identity was never part of the deleted account: Clerk still has it, and a replay provisions a
+    // fresh, empty account (accepted, per the controller's ruling).
+    expect(clerk.users.has(second)).toBe(true);
+    expect(await webhook(clerk, second, email)).toEqual({ decided: "insert", status: 200 });
+    const fresh = await rowsHolding(second);
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]!.id).not.toBe(target.userId);
+    expect(fresh[0]!.deletionRequestedAt).toBeNull();
+    const freshOwned = { userId: fresh[0]!.id, clerkIds: [second], flockIds: target.flockIds };
+    expect(await remaining(freshOwned)).toEqual({ ...NONE, user: 1 });
+    // A sign-in with it now finds that row; nothing of the deleted account comes back.
+    expect(await signIn(clerk, second, email)).toEqual({ decided: null, dbBacked: true });
+    expect(await remaining(target)).toEqual(NONE);
   });
 });

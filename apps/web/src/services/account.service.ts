@@ -222,7 +222,7 @@ export function createAccountService(deps: AccountDeps) {
    * already done. A Clerk failure throws (retry); a marker or transaction failure answers `"scheduled"`.
    */
   async function finishDeletion(userId: string, callerClerkId?: string): Promise<DeletionCompletion> {
-    const row = await findUserById(db, userId);
+    const row = await guarded("account_delete_failed", () => findUserById(db, userId));
     if (!row) {
       // Already deleted (perhaps by a run that stopped right after its commit): sweep what the marker names.
       try {
@@ -252,23 +252,45 @@ export function createAccountService(deps: AccountDeps) {
     return "done";
   }
 
+  /** Runs `fn`; a failure other than a TRPCError is logged as `event` and answered `DELETE_ACCOUNT_FAILED`. */
+  async function guarded<T>(event: string, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (cause) {
+      if (cause instanceof TRPCError) throw cause;
+      deps.log(event, cause);
+      throw failed(cause);
+    }
+  }
+
   /**
    * Deletes the signed-in account. With no row, only the caller's Clerk user is deleted, under its identity
-   * lock (a provisioning run either committed first, and the normal phases run, or runs after and refuses).
+   * lock (a provisioning run either committed first, and the normal phases run, or runs after and refuses);
+   * its Sign in with Apple is revoked first, exactly as for an account with a row.
    */
   async function deleteAccount(
     clerkUserId: string,
     opts: { appleAuthorizationCode?: string },
   ): Promise<{ revocation: AppleRevocation | null; completion: DeletionCompletion }> {
-    let row: AccountRow | undefined = await findUserForDeletion(db, clerkUserId);
+    let row: AccountRow | undefined = await guarded("account_delete_failed", () =>
+      findUserForDeletion(db, clerkUserId),
+    );
     if (!row) {
-      const orphan = await withClerkIdentityLock(db, [clerkUserId], async (tx) => {
-        const found = await findUserForDeletion(tx, clerkUserId);
-        if (found) return found;
-        await deps.clerkAdmin.deleteUser(clerkUserId);
-        return "deleted" as const;
-      });
-      if (orphan === "deleted") return { revocation: "not-apple", completion: "done" };
+      const orphan = await guarded("account_delete_failed", () =>
+        withClerkIdentityLock(db, [clerkUserId], async (tx) => {
+          const found = await findUserForDeletion(tx, clerkUserId);
+          if (found) return found;
+          // Still no row: Apple first (a failure ends here, nothing deleted), then the Clerk user, both while
+          // holding the lock so provisioning can't slip in between.
+          const orphanRevocation = await revokeApple(
+            { id: "", clerkId: clerkUserId, secondaryClerkId: null, deletionRequestedAt: null },
+            opts.appleAuthorizationCode,
+          );
+          await deps.clerkAdmin.deleteUser(clerkUserId);
+          return { revocation: orphanRevocation };
+        }),
+      );
+      if ("revocation" in orphan) return { revocation: orphan.revocation, completion: "done" };
       row = orphan;
     }
 
@@ -292,7 +314,7 @@ export function createAccountService(deps: AccountDeps) {
   async function resumeAccountDeletion(
     clerkUserId: string,
   ): Promise<{ revocation: null; completion: DeletionCompletion }> {
-    const row = await findUserForDeletion(db, clerkUserId);
+    const row = await guarded("account_delete_failed", () => findUserForDeletion(db, clerkUserId));
     if (!row || !isTombstoned(row)) throw new TRPCError({ code: "PRECONDITION_FAILED" });
     return { revocation: null, completion: await finishDeletion(row.id, clerkUserId) };
   }

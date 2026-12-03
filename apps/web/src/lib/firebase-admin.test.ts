@@ -218,6 +218,15 @@ describe("createPhotoStore: account cleanup", () => {
     ]);
   });
 
+  test("listJson skips an object that isn't valid JSON", async () => {
+    const { bucket } = cleanupBucket({
+      "account-deletions/bad.json": { body: "{not json", updated: "2026-12-03T10:00:00.000Z" },
+      "account-deletions/u1.json": { body: '{"userId":"u1"}', updated: "2026-12-03T10:00:00.000Z" },
+    });
+    const store = (await createPhotoStore(async () => bucket)())!;
+    expect((await store.listJson("account-deletions/")).map((e) => e.path)).toEqual(["account-deletions/u1.json"]);
+  });
+
   test("deleteObject deletes the path, a missing one included", async () => {
     const { bucket, remove, paths } = cleanupBucket();
     const store = (await createPhotoStore(async () => bucket)())!;

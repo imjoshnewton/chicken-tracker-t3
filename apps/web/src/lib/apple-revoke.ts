@@ -13,6 +13,9 @@ const TOKEN_URL = "https://appleid.apple.com/auth/token";
 const KEYS_URL = "https://appleid.apple.com/auth/keys";
 const REVOKE_URL = "https://appleid.apple.com/auth/revoke";
 
+/** How long any one Apple request may take before it counts as failed (retryable). */
+const REQUEST_TIMEOUT_MS = 10_000;
+
 /** How long a client secret is valid, in seconds. */
 const CLIENT_SECRET_TTL = 300;
 
@@ -125,8 +128,9 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
   }
 }
 
-const form = (fields: Record<string, string>) => ({
+const form = (fields: Record<string, string>): RequestInit => ({
   method: "POST",
+  signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   headers: { "Content-Type": "application/x-www-form-urlencoded" },
   body: new URLSearchParams(fields).toString(),
 });
@@ -171,7 +175,7 @@ export function createAppleRevoker(deps: AppleRevokerDeps) {
       if (typeof tokens.id_token !== "string") throw new AppleRevokeError("identity");
       let jwks: { keys: JsonWebKey[] };
       try {
-        const keysResponse = await deps.fetch(KEYS_URL);
+        const keysResponse = await deps.fetch(KEYS_URL, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
         const body = await readJson(keysResponse);
         if (keysResponse.status !== 200 || !Array.isArray(body.keys)) throw new Error("keys");
         jwks = { keys: body.keys as JsonWebKey[] };

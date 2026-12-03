@@ -485,6 +485,63 @@ describe("deleteAccount", () => {
     expect(appleRevoker.revokeCode).not.toHaveBeenCalled();
   });
 
+  test("no row, Apple and a code: revoked inside the identity lock, then the Clerk user is deleted", async () => {
+    clerkUsers.add("c9");
+    appleSubs.c9 = ["apple-Z"];
+    expect(await service.deleteAccount("c9", { appleAuthorizationCode: "code-9" })).toEqual({
+      revocation: "revoked",
+      completion: "done",
+    });
+    expect(appleRevoker.revokeCode).toHaveBeenCalledWith("code-9", ["apple-Z"]);
+    const tx = events.find((e) => e.startsWith("open:clerk[c9]"))!.split("@")[1];
+    const [open, revoke, del, close] = [`open:clerk[c9]@${tx}`, "apple:revoke", "clerk:c9", `close@${tx}`].map((e) =>
+      events.indexOf(e),
+    ) as [number, number, number, number];
+    expect(open < revoke && revoke < del && del < close).toBe(true);
+    expect(clerkUsers.has("c9")).toBe(false);
+  });
+
+  test("no row, Apple and no code (or no server key): manual-required, the Clerk user is deleted", async () => {
+    clerkUsers.add("c9");
+    appleSubs.c9 = ["apple-Z"];
+    expect(await service.deleteAccount("c9", {})).toEqual({ revocation: "manual-required", completion: "done" });
+    expect(appleRevoker.revokeCode).not.toHaveBeenCalled();
+    expect(clerkUsers.has("c9")).toBe(false);
+
+    clerkUsers.add("c8");
+    appleSubs.c8 = ["apple-Y"];
+    revokeResult = async () => "unconfigured";
+    expect(await service.deleteAccount("c8", { appleAuthorizationCode: "code-8" })).toEqual({
+      revocation: "manual-required",
+      completion: "done",
+    });
+  });
+
+  test("no row, Apple failing or another Apple ID: the error, and the Clerk user is kept", async () => {
+    clerkUsers.add("c9");
+    appleSubs.c9 = ["apple-Z"];
+    revokeResult = async () => {
+      throw new AppleRevokeError("exchange", 400, "invalid_grant");
+    };
+    const gateway = await trpcError(service.deleteAccount("c9", { appleAuthorizationCode: "code-9" }));
+    expect(gateway).toMatchObject({ code: "BAD_GATEWAY", message: APPLE_REVOKE_FAILED });
+    revokeResult = async () => {
+      throw new AppleRevokeError("mismatch");
+    };
+    const mismatch = await trpcError(service.deleteAccount("c9", { appleAuthorizationCode: "code-9" }));
+    expect(mismatch).toMatchObject({ code: "BAD_REQUEST", message: APPLE_ID_MISMATCH });
+    expect(clerkAdmin.deleteUser).not.toHaveBeenCalled();
+    expect(clerkUsers.has("c9")).toBe(true);
+  });
+
+  test("no row and Clerk failing: DELETE_ACCOUNT_FAILED, logged", async () => {
+    clerkUsers.add("c9");
+    clerkFails.add("c9");
+    const error = await trpcError(service.deleteAccount("c9", {}));
+    expect(error).toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: DELETE_ACCOUNT_FAILED });
+    expect(log.mock.calls.some((c) => c[0] === "account_delete_failed")).toBe(true);
+  });
+
   test("no row at first, but one at the re-read: the normal phases run", async () => {
     let reads = 0;
     findUserForDeletion.mockImplementation(async (dbOrTx: unknown, clerkId: string) => {

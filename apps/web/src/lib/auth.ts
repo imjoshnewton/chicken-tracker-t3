@@ -8,7 +8,12 @@ import { db } from "./db";
 import { isVerifiedEmail } from "./verified-email";
 import { user } from "./db/schema-postgres";
 import { withClerkIdentityLock } from "../data/user-lock";
-import { linkClerkIdentity, provisionDecision } from "../services/account-guard";
+import {
+  linkClerkIdentity,
+  provisionDecision,
+  type ProvisionDecision,
+  type ProvisionDeps,
+} from "../services/account-guard";
 
 type DbUser = typeof user.$inferSelect;
 type ClerkUserShape = {
@@ -29,8 +34,33 @@ export type CurrentUsr = ClerkUserShape & Partial<DbUser>;
 
 export { isDbBackedUser } from "./db-user";
 
+/** The parts of Clerk's signed-in user `currentUsr` reads. */
+export type ClerkUserInput = {
+  id: string;
+  fullName: string | null;
+  imageUrl: string;
+  primaryEmailAddressId: string | null;
+  primaryEmailAddress?: { emailAddress: string } | null;
+  emailAddresses: Array<{ id: string; emailAddress: string; verification?: { status?: string | null } | null }>;
+};
+
+/** What `currentUsr` runs against; tests inject their own (the real database included). */
+export type CurrentUsrDeps = {
+  currentUser: () => Promise<ClerkUserInput | null>;
+  db: typeof db;
+  /** Overrides `provisionDecision`'s lookups (tests: a fake Clerk). */
+  provisionDeps?: ProvisionDeps<DbUser>;
+  /** Test hook: runs inside the Clerk identity lock right after the decision, before any write. */
+  afterDecision?: (kind: ProvisionDecision["kind"]) => Promise<void>;
+};
+
 export async function currentUsr(): Promise<CurrentUsr> {
-  const clerkUser = await currentUser();
+  return currentUsrWith({ currentUser, db });
+}
+
+/** `currentUsr` over injected dependencies. */
+export async function currentUsrWith(deps: CurrentUsrDeps): Promise<CurrentUsr> {
+  const clerkUser = await deps.currentUser();
 
   if (!clerkUser) {
     redirect("/auth/sign-in");
@@ -61,7 +91,7 @@ export async function currentUsr(): Promise<CurrentUsr> {
   // has verified that the caller owns the address.
   const primaryEmailVerified = isVerifiedEmail(clerkUser.emailAddresses, primaryEmail);
 
-  const [usr] = await db
+  const [usr] = await deps.db
     .select()
     .from(user)
     .where(
@@ -75,8 +105,9 @@ export async function currentUsr(): Promise<CurrentUsr> {
 
   // Anything that would write runs under the Clerk identity lock, so a deletion and a second provisioning run
   // (another request, or the Clerk webhook) can't interleave with it.
-  const provisioned = await withClerkIdentityLock(db, [clerkUser.id], async (tx): Promise<DbUser | null> => {
-    const decision = await provisionDecision(tx, clerkUser.id, primaryEmail, primaryEmailVerified);
+  const provisioned = await withClerkIdentityLock(deps.db, [clerkUser.id], async (tx): Promise<DbUser | null> => {
+    const decision = await provisionDecision(tx, clerkUser.id, primaryEmail, primaryEmailVerified, deps.provisionDeps);
+    await deps.afterDecision?.(decision.kind);
     switch (decision.kind) {
       case "existing":
         return decision.row;
