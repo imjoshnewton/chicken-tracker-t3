@@ -67,6 +67,20 @@ export function weekPercent(series8: DayTotal[], target: number): number | null 
   return percentOfTarget(sum / 7, target);
 }
 
+/** The series with today's row replaced by the total the hero shows (saved or held), so card and hero agree. */
+export function withTodayTotal(series8: DayTotal[], total: number, hasLogs: boolean): DayTotal[] {
+  if (series8.length === 0) return series8;
+  const last = series8[series8.length - 1]!;
+  return [...series8.slice(0, -1), { ...last, total, hasLogs }];
+}
+
+/** Accessibility value for the whole week chart: `Monday: 3, Tuesday: 4 ... , 85% of breed target`. */
+export function weekChartValue(bars: WeekBar[], percent: number | null): string {
+  const days = bars.map(b => `${formatDateOnly(b.date, "EEEE")}: ${b.value}${b.pending ? " (not logged yet)" : ""}`);
+  if (percent !== null) days.push(`${percent}% of breed target`);
+  return days.join(", ");
+}
+
 export type ChoreTask = {
   id: string;
   title: string;

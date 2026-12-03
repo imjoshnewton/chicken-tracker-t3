@@ -6,7 +6,9 @@ import {
   choresForToday,
   prefillCount,
   sevenDayAverage,
+  weekChartValue,
   weekPercent,
+  withTodayTotal,
   type ChoreTask,
   type DayTotal,
 } from "./today";
@@ -145,5 +147,31 @@ describe("choresForToday", () => {
   });
   it("skips unparseable due dates", () => {
     expect(choresForToday([task({ id: "x", dueDate: "" })], localToday)).toEqual([]);
+  });
+});
+
+describe("withTodayTotal", () => {
+  it("replaces only today's row", () => {
+    const s = series([1, 2, 3, 4, 5, 6, 7, 0]);
+    const out = withTodayTotal(s, 9, true);
+    expect(out[7]).toMatchObject({ date: today, total: 9, hasLogs: true });
+    expect(out.slice(0, 7)).toEqual(s.slice(0, 7));
+    expect(s[7]!.total).toBe(0);
+    expect(withTodayTotal([], 1, true)).toEqual([]);
+  });
+});
+
+describe("weekChartValue", () => {
+  it("lists each day and the percent when known", () => {
+    const bars = buildWeekChart(series([0, 1, 2, 3, 4, 5, 6, 0], [true, true, true, true, true, true, true, false]), 2, 6);
+    const text = weekChartValue(bars, 50);
+    expect(text).toContain("Thursday: 1");
+    expect(text).toContain("Wednesday: 2 (not logged yet)");
+    expect(text.endsWith("50% of breed target")).toBe(true);
+    expect(text.split(", ").length).toBe(8);
+  });
+  it("omits the percent when null", () => {
+    const bars = buildWeekChart(series([1, 1, 1, 1, 1, 1, 1, 1]), 0, 0);
+    expect(weekChartValue(bars, null)).not.toContain("target");
   });
 });

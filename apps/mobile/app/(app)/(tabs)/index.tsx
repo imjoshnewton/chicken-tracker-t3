@@ -23,6 +23,7 @@ import { ChoresCard } from "../../../components/today/ChoresCard";
 import { CountPadSheet } from "../../../components/today/CountPadSheet";
 import { EggHero } from "../../../components/today/EggHero";
 import { TodayHeader } from "../../../components/today/TodayHeader";
+import { WeekCard } from "../../../components/today/WeekCard";
 import {
   Card,
   PrimaryButton,
@@ -36,7 +37,16 @@ import { createChoreCompletions, type ChoreCompletion, type CompletionState } fr
 import { choreToggleAction, idsToSettle, utcTimestamp, withTaskCompleted } from "../../../lib/choreRows";
 import { logStatus, type JustLogged } from "../../../lib/logStatus";
 import { showErrorToast } from "../../../lib/toast";
-import { buildDailySeries, choresForToday, prefillCount, sevenDayAverage, type ChoreTask } from "../../../lib/today";
+import {
+  buildDailySeries,
+  buildWeekChart,
+  choresForToday,
+  prefillCount,
+  sevenDayAverage,
+  weekPercent,
+  withTodayTotal,
+  type ChoreTask,
+} from "../../../lib/today";
 import { trpc } from "../../../lib/trpc";
 import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../providers/ThemeProvider";
@@ -284,6 +294,14 @@ export default function TodayScreen() {
 
   const target = flockQuery.data ? dailyTarget(flockQuery.data.breeds.filter((b) => !b.deleted)) : null;
 
+  // Same today values as the hero: the saved (or held) total once logged, the draft as a pending bar before.
+  const weekSeries = useMemo(
+    () => (series ? withTodayTotal(series, todayTotal, todayHasLogs) : null),
+    [series, todayTotal, todayHasLogs],
+  );
+  const weekBars = weekSeries ? buildWeekChart(weekSeries, count, target ?? 0) : null;
+  const weekPct = weekSeries ? weekPercent(weekSeries, target ?? 0) : null;
+
   const detailBreeds = (flockQuery.data?.breeds ?? []).filter((b) => !b.deleted);
   const dayTotal = (date: DateOnly) =>
     date === today ? todayTotal : (series?.find((r) => r.date === date)?.total ?? 0);
@@ -357,6 +375,7 @@ export default function TodayScreen() {
         ) : flockQuery.isError ? (
           errorCard("Couldn't load chores.", () => void flockQuery.refetch())
         ) : null}
+        {weekBars && flockQuery.data ? <WeekCard bars={weekBars} percent={weekPct} /> : null}
       </>
     );
   }
