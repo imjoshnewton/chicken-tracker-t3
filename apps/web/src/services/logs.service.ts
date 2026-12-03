@@ -1,4 +1,5 @@
 import * as logsRepo from "../data/logs.repository";
+import * as breedsRepo from "../data/breeds.repository";
 import { db } from "@lib/db";
 import { executeWithRetry } from "@lib/db/utils";
 import { createId } from "@paralleldrive/cuid2";
@@ -21,18 +22,35 @@ export const getLogs = async (userId: string, page: number, flockId?: string) =>
   return [logs, totalPages] as const;
 };
 
-export const createLog = async (data: {
-  flockId: string;
-  date: Date | string;
-  count: number;
-  breedId?: string;
-  notes?: string;
-}) => {
+/**
+ * Creates an entry only in one of the user's own flocks; a breed, when given,
+ * must belong to that flock. Both failures are NOT_FOUND.
+ */
+export const createLog = async (
+  data: {
+    flockId: string;
+    date: Date | string;
+    count: number;
+    breedId?: string;
+    notes?: string;
+  },
+  userId: string,
+) => {
+  await assertFlockOwner(data.flockId, userId);
+  if (data.breedId) {
+    const breedFlockId = await breedsRepo.getBreedFlockId(db, data.breedId);
+    if (breedFlockId !== data.flockId) {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+  }
   const id = createId();
   return logsRepo.createLog(db, {
     id,
-    ...data,
+    flockId: data.flockId,
     date: toDbDate(data.date),
+    count: data.count,
+    breedId: data.breedId,
+    notes: data.notes,
   });
 };
 

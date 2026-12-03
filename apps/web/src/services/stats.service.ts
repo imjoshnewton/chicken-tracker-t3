@@ -32,11 +32,13 @@ function getLastWeek(today: Date): [Date, Date] {
 }
 
 export const getStats = async (input: {
+  userId: string;
   flockId: string;
   range: { from: Date; to: Date };
   today: Date | string;
   breedFilter?: string[] | null;
 }) => {
+  await flocksService.assertFlockOwner(input.flockId, input.userId);
   const today = endOfDay(input.range.to);
   const from = startOfDay(input.range.from);
   const to = endOfDay(input.range.to);
@@ -66,10 +68,12 @@ export const getStats = async (input: {
 };
 
 export const getExpenseStats = async (input: {
+  userId: string;
   today: Date | string;
   flockId: string;
   numMonths: number;
 }) => {
+  await flocksService.assertFlockOwner(input.flockId, input.userId);
   const dates = [new Date(input.today)];
   for (let i = 1; i < input.numMonths; i++) {
     dates.push(subMonths(dates[i - 1]!, 1));
@@ -85,9 +89,11 @@ export const getExpenseStats = async (input: {
 };
 
 export const getBreedStats = async (input: {
+  userId: string;
   today: Date | string;
   flockId: string;
 }) => {
+  await flocksService.assertFlockOwner(input.flockId, input.userId);
   const today = new Date(input.today);
   today.setHours(23, 59, 59, 999);
   const [beginThisWeek, endThisWeek] = getThisWeek(today);
@@ -100,10 +106,12 @@ export const getBreedStats = async (input: {
 };
 
 export const getFlockSummary = async (input: {
+  userId: string;
   flockId: string;
   month: string;
   year: string;
 }) => {
+  await flocksService.assertFlockOwner(input.flockId, input.userId);
   const startOfMonth = new Date(`${input.month}/01/${input.year}`);
   const startOfNextMonth = addMonths(startOfMonth, 1);
 

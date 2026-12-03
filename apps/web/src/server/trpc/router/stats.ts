@@ -56,8 +56,9 @@ export const statsRouter = router({
         breedFilter: z.array(z.string()).nullable().optional(),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       return statsService.getStats({
+        userId: ctx.session.user.id,
         flockId: input.flockId,
         range: input.range,
         today: input.today,
@@ -72,8 +73,9 @@ export const statsRouter = router({
         numMonths: z.number().default(6),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       return statsService.getExpenseStats({
+        userId: ctx.session.user.id,
         today: input.today,
         flockId: input.flockId,
         numMonths: input.numMonths,
@@ -83,8 +85,9 @@ export const statsRouter = router({
     .input(
       z.object({ flockId: z.string(), month: z.string(), year: z.string() }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       return statsService.getFlockSummary({
+        userId: ctx.session.user.id,
         flockId: input.flockId,
         month: input.month,
         year: input.year,
@@ -94,8 +97,9 @@ export const statsRouter = router({
     .input(
       z.object({ today: z.union([z.date(), z.string()]), flockId: z.string() }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       return statsService.getBreedStats({
+        userId: ctx.session.user.id,
         today: input.today,
         flockId: input.flockId,
       });

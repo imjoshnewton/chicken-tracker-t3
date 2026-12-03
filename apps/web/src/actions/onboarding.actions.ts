@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
 
-import { currentUsr } from "@lib/auth";
 import { FLOCK_ONBOARDING_ROUTE } from "@lib/onboarding";
 import * as onboardingService from "../services/onboarding.service";
+import { assertBreedOwner } from "../services/ownership.service";
+import { requireUserId } from "./require-user";
 
 type ActionResult<T> =
   | { success: true; data: T }
@@ -24,13 +25,7 @@ function getErrorMessage(error: unknown) {
 }
 
 async function getCurrentDbUserId() {
-  const user = await currentUsr();
-
-  if (!user?.id) {
-    throw new Error("Unauthorized");
-  }
-
-  return user.id;
+  return requireUserId();
 }
 
 function revalidateOnboardingPaths() {
@@ -85,6 +80,15 @@ export async function saveBreedGroupSetup(input: {
 }): Promise<ActionResult<{ nextStep: number; flockId: string }>> {
   try {
     const userId = await getCurrentDbUserId();
+    // An existing group id is updated in place (and moved into the onboarding
+    // flock), so it must be one of the user's own breeds.
+    // Ids are trimmed the way the service's schema trims them.
+    for (const group of input.groups) {
+      const breedId = group.id?.trim();
+      if (breedId) {
+        await assertBreedOwner(breedId, userId);
+      }
+    }
     const result = await onboardingService.saveBreedGroups(userId, input);
     revalidateOnboardingPaths();
     revalidatePath(`/app/flocks/${result.flockId}`);
@@ -106,6 +110,10 @@ export async function saveOptionalEggLog(input: {
 }): Promise<ActionResult<{ nextStep: number }>> {
   try {
     const userId = await getCurrentDbUserId();
+    const breedId = input.breedId?.trim();
+    if (!input.skipped && breedId) {
+      await assertBreedOwner(breedId, userId);
+    }
     const result = await onboardingService.saveFirstEggLog(userId, input);
     revalidateOnboardingPaths();
     return { success: true, data: { nextStep: result.currentStep } };

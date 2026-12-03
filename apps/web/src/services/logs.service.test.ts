@@ -26,7 +26,11 @@ const executeWithRetry = mock(async <T>(fn: () => Promise<T>) => {
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({ executeWithRetry, withTransaction: async () => undefined }));
-mock.module("../data/logs.repository", () => ({ getFlockLogPage, deleteLog }));
+const createLogRepo = mock(async (..._args: unknown[]) => []);
+mock.module("../data/logs.repository", () => ({ getFlockLogPage, deleteLog, createLog: createLogRepo }));
+const breedFlocks: Record<string, string> = { b1: "f1", b2: "f2" };
+const getBreedFlockId = mock(async (_db: unknown, id: string) => breedFlocks[id] ?? null);
+mock.module("../data/breeds.repository", () => ({ getBreedFlockId }));
 mock.module("../data/flocks.repository", () => ({}));
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
 
@@ -108,5 +112,46 @@ describe("logs service deleteLog", () => {
     expect(await code(service.deleteLog("l1", "u1"))).toBe("NOT_FOUND");
     expect(deleteLog).toHaveBeenCalledTimes(1);
     expect(executeWithRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("logs service createLog", () => {
+  const input = { flockId: "f1", date: "2026-12-01", count: 4 };
+
+  beforeEach(() => {
+    ownerError = null;
+    assertFlockOwner.mockClear();
+    createLogRepo.mockClear();
+  });
+
+  test("another user's flock is NOT_FOUND and nothing is inserted", async () => {
+    ownerError = new TRPCError({ code: "NOT_FOUND" });
+    expect(await code(service.createLog(input, "u2"))).toBe("NOT_FOUND");
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u2"]);
+    expect(createLogRepo).not.toHaveBeenCalled();
+  });
+
+  test("a breed from another flock is NOT_FOUND", async () => {
+    expect(await code(service.createLog({ ...input, breedId: "b2" }, "u1"))).toBe("NOT_FOUND");
+    expect(createLogRepo).not.toHaveBeenCalled();
+  });
+
+  test("an unknown breed is NOT_FOUND", async () => {
+    expect(await code(service.createLog({ ...input, breedId: "nope" }, "u1"))).toBe("NOT_FOUND");
+    expect(createLogRepo).not.toHaveBeenCalled();
+  });
+
+  test("the owner logs with their flock's breed; extra fields are dropped", async () => {
+    await service.createLog({ ...input, breedId: "b1", notes: "n", id: "x" } as never, "u1");
+    const row = createLogRepo.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(row).toMatchObject({ flockId: "f1", count: 4, breedId: "b1", notes: "n" });
+    expect(row.id).not.toBe("x");
+  });
+
+  test("no breed needs no breed lookup", async () => {
+    getBreedFlockId.mockClear();
+    await service.createLog(input, "u1");
+    expect(getBreedFlockId).not.toHaveBeenCalled();
+    expect(createLogRepo).toHaveBeenCalledTimes(1);
   });
 });

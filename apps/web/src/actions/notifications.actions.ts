@@ -2,12 +2,11 @@
 
 import * as notificationsService from "../services/notifications.service";
 import { revalidatePath } from "next/cache";
-import { currentUsr } from "@lib/auth";
+import { requireUserId } from "./require-user";
 
 export async function markNotificationAsRead(input: { notificationId: string }) {
-  const user = await currentUsr();
-  if (!user.id) throw new Error("User id not found");
-  const result = await notificationsService.markNotificationAsRead(input.notificationId, user.id);
+  const userId = await requireUserId();
+  const result = await notificationsService.markNotificationAsRead(input.notificationId, userId);
   revalidatePath(`/app/flocks`);
   return result;
 }

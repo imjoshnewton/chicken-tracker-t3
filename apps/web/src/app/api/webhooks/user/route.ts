@@ -6,9 +6,7 @@ import { db } from "@lib/db";
 import { user as Users } from "@lib/db/schema-postgres";
 import { createId } from "@paralleldrive/cuid2";
 import { eq } from "drizzle-orm";
-
-const webhookSecret = "whsec_ITq1TGfSvKy1eKVfFnUkkLTDuwHWR1Rp";
-
+import { getWebhookSecret } from "@lib/clerk-webhook-secret";
 
 async function handler(request: Request) {
   const payload = await request.json();
@@ -20,7 +18,7 @@ async function handler(request: Request) {
     "svix-timestamp": headersList.get("svix-timestamp"),
     "svix-signature": headersList.get("svix-signature"),
   };
-  const wh = new Webhook(webhookSecret);
+  const wh = new Webhook(getWebhookSecret());
   let evt: Event | null = null;
 
   try {
@@ -39,9 +37,12 @@ async function handler(request: Request) {
 
     const clerkId = id as string;
     const name = `${attributes.first_name} ${attributes.last_name}`;
-    const email = (attributes.email_addresses as any).find(
+    const primaryEmailEntry = (attributes.email_addresses as any).find(
       (e: any) => e.id == attributes.primary_email_address_id,
-    )?.email_address as string;
+    );
+    const email = primaryEmailEntry?.email_address as string;
+    // Only a verified address may attach this Clerk account to an existing user.
+    const emailVerified = primaryEmailEntry?.verification?.status === "verified";
     const image = attributes.image_url as string;
 
     // For user.created, check if user with the same email exists before creating a new record
@@ -52,7 +53,11 @@ async function handler(request: Request) {
         .from(Users)
         .where(eq(Users.email, email));
       
-      if (existingUsers.length > 0) {
+      if (existingUsers.length > 0 && !emailVerified) {
+        // Never link an unverified email to an existing account (that would
+        // hand the account to whoever typed the address).
+        console.warn("user.created: unverified email matches an existing user; not linking");
+      } else if (existingUsers.length > 0) {
         // User exists with this email, update either primary or secondary ClerkId
         const existingUser = existingUsers[0];
         

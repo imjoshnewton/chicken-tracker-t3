@@ -2,17 +2,22 @@
 
 import * as flocksService from "../services/flocks.service";
 import { revalidatePath } from "next/cache";
-import { currentUsr } from "@lib/auth";
+import { requireUserId } from "./require-user";
 
 export async function createFlock(input: {
-  userId: string;
+  /** Ignored: the flock always belongs to the signed-in user. */
+  userId?: string;
   name: string;
   description: string;
   type: string;
   imageUrl: string;
 }) {
+  const userId = await requireUserId();
   const result = await flocksService.createFlock({
-    ...input,
+    userId,
+    name: input.name,
+    description: input.description,
+    type: input.type,
     imageUrl: input.imageUrl || "",
   });
   if (!result) {
@@ -29,11 +34,8 @@ export async function updateFlock(input: {
   type: string;
   imageUrl: string;
 }) {
-  const user = await currentUsr();
-  if (!user?.id) {
-    throw new Error("Unauthorized");
-  }
-  const result = await flocksService.updateFlock(input.id, user.id, {
+  const userId = await requireUserId();
+  const result = await flocksService.updateFlock(input.id, userId, {
     name: input.name,
     description: input.description,
     type: input.type,
@@ -48,6 +50,8 @@ export async function updateFlock(input: {
 }
 
 export async function deleteFlock(input: { flockId: string }) {
+  const userId = await requireUserId();
+  await flocksService.assertFlockOwner(input.flockId, userId);
   const result = await flocksService.deleteFlock(input.flockId);
   revalidatePath(`/app/flocks/`);
   revalidatePath(`/app/flocks/[flockId]`);

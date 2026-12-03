@@ -27,7 +27,13 @@ export default async function OnboardingPage(props: any) {
     ? clampFlockOnboardingStep(Math.min(requestedStep, unlockedStep))
     : unlockedStep;
   const context = normalizeFlockOnboardingContext(onboardingState.onboardingContext);
-  const flockId = context.flock?.flockId || onboardingState.defaultFlock;
+  // The saved/default flock may predate ownership checks: show it only if it
+  // is the user's own (a foreign or deleted flock counts as none).
+  const flockId = await onboardingService.findOwnedFlockId(
+    user.id,
+    context.flock?.flockId,
+    onboardingState.defaultFlock,
+  );
 
   let summaryFlock: (Flock & { breeds: Breed[] }) | null = null;
 

@@ -17,19 +17,15 @@ You have three ways to link your accounts:
 
 ### Method 1: Using the Link Accounts API Endpoint
 
-When logged in with one Clerk account, make a POST request to link another account:
+Sign in with the Clerk account you want to link (e.g. your development account) and POST the email of your existing FlockNerd user:
 
 ```bash
-# When logged in with your production account, link a development account:
-curl -X POST https://your-app-url/api/link-accounts \
-  -H "Content-Type: application/json" \
-  -d '{"secondaryClerkId": "clerk_dev_account_id"}'
-
-# Or you can link by email:
 curl -X POST https://your-app-url/api/link-accounts \
   -H "Content-Type: application/json" \
   -d '{"email": "your@email.com"}'
 ```
+
+The email must be one of the signed-in account's **verified** Clerk email addresses. Only the signed-in session's own Clerk id is ever stored (as `secondaryClerkId`); passing some other Clerk id (`secondaryClerkId`) is refused with 403, because that identity hasn't been proven.
 
 ### Method 2: Using the Utility Script
 

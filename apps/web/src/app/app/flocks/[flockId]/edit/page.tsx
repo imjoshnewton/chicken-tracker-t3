@@ -1,8 +1,10 @@
 import { currentUsr } from "@lib/auth";
+import { isDbBackedUser } from "@lib/db-user";
 import { db } from "@lib/db";
 import { breed as Breeds, flock as Flocks } from "@lib/db/schema-postgres";
 import { eq } from "drizzle-orm";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { ownsFlock } from "../../../../../services/ownership.service";
 import Card from "../../../../../components/shared/Card";
 import FlockForm from "../../FlockEditForm";
 
@@ -17,6 +19,9 @@ export default async function Edit(props: any) {
   const params = await props.params;
   const flockId = params.flockId;
   const user = await currentUsr();
+  if (typeof flockId !== "string" || !isDbBackedUser(user) || !(await ownsFlock(flockId, user.id))) {
+    notFound();
+  }
   const flock = await db.query.flock.findFirst({
     where: eq(Flocks.id, flockId),
     with: {
