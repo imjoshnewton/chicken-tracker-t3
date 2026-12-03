@@ -1,6 +1,6 @@
 const TILE = {
-  40: { tile: "h-10 w-10 rounded-xl", width: 22, height: 29 },
-  32: { tile: "h-8 w-8 rounded-[10px]", width: 18, height: 23 },
+  40: { tile: "size-[40px] rounded-xl", width: 22, height: 29 },
+  32: { tile: "size-[32px] rounded-[10px]", width: 18, height: 23 },
 } as const;
 
 /** The chicken mark on the hero tile. Decorative: the wrapping link carries the name. */

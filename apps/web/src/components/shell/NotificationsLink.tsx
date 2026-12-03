@@ -50,7 +50,7 @@ export function NotificationsLink({
       href={HREF}
       aria-label={label}
       aria-current={active ? "page" : undefined}
-      className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${FOCUS_RING} ${COLOR_TRANSITION} ${
+      className={`relative flex size-[44px] shrink-0 items-center justify-center rounded-full ${FOCUS_RING} ${COLOR_TRANSITION} ${
         active ? "bg-hs-hero text-hs-hero-text" : "text-hs-text-accent hover:bg-hs-bg"
       }`}
     >

@@ -51,6 +51,8 @@ export function AccountMenu({
   const fullName = user?.fullName ?? "FlockNerd user";
   const email = user?.primaryEmailAddress?.emailAddress ?? null;
   const initials = initialsFromName(user?.fullName, email);
+  // In the shell the trigger is a fixed 44 px icon box that does not grow with text size.
+  const avatarSize = inShell ? "size-[40px]" : "h-10 w-10";
 
   return (
     <Popover>
@@ -59,7 +61,7 @@ export function AccountMenu({
           variant="ghost"
           className={
             inShell
-              ? "h-11 w-11 shrink-0 rounded-full p-0 text-white hover:bg-slate-400/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hs-primary"
+              ? "size-[44px] shrink-0 rounded-full p-0 text-white hover:bg-slate-400/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hs-primary"
               : "h-auto rounded-full px-1 py-1 text-white hover:bg-slate-400/10 hover:text-white"
           }
           aria-label="Open account menu"
@@ -72,10 +74,10 @@ export function AccountMenu({
                 alt={fullName}
                 width={40}
                 height={40}
-                className="h-10 w-10 rounded-full border-2 border-white object-cover"
+                className={`${avatarSize} rounded-full border-2 border-white object-cover`}
               />
             ) : (
-              <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-secondary font-semibold text-white">
+              <span className={`flex ${avatarSize} items-center justify-center overflow-hidden rounded-full border-2 border-white bg-secondary font-semibold text-white`}>
                 {initials}
               </span>
             )}
