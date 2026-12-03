@@ -7,10 +7,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BreedFormModal from "../../../../components/BreedFormModal";
 import EditTaskModal from "../../../../components/EditTaskModal";
 import { BreedList } from "../../../../components/flock/BreedList";
+import { BreedsTable } from "../../../../components/flock/BreedsTable";
 import { ChoreList } from "../../../../components/flock/ChoreList";
 import { FlockPhoto } from "../../../../components/flock/FlockPhoto";
+import { RecurringChoresCard } from "../../../../components/flock/RecurringChoresCard";
 import { SummaryLink } from "../../../../components/flock/SummaryLink";
 import {
+  Card,
   PillButton,
   PushedHeader,
   ScreenColumn,
@@ -18,6 +21,9 @@ import {
   StateCard,
   StatStrip,
 } from "../../../../components/ui";
+import { Column, Columns } from "../../../../components/wide/Columns";
+import { WideHeader } from "../../../../components/wide/WideHeader";
+import { fontFamily } from "../../../../constants/theme";
 import { useIsWide } from "../../../../hooks/useIsWide";
 import { useTodayOnFocus } from "../../../../hooks/useToday";
 import { taskRowView } from "../../../../lib/choreRows";
@@ -31,6 +37,7 @@ import {
 } from "../../../../lib/flock";
 import { trendsWindow } from "../../../../lib/trends";
 import { trpc } from "../../../../lib/trpc";
+import { choreSchedule, flockAbout, flockBreedTable } from "../../../../lib/wide";
 import { useChoreCompletions } from "../../../../providers/ChoreCompletionsProvider";
 import { useCurrentFlock } from "../../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../../providers/ThemeProvider";
@@ -98,8 +105,16 @@ export default function FlockScreen() {
   };
 
   const flock = flockQuery.data;
+  const summary = summaryQuery.data;
+  const linkView = summaryLinkView(
+    month,
+    summary ? { totalEggs: summary.totalEggs, totalSpent: summary.totalSpent } : null,
+  );
+  const openSummary = () => router.push(`/(app)/flocks/${flockId}/summary`);
+
   let title = "Flock";
   let editPill: React.ReactNode = null;
+  let wideActions: React.ReactNode = null;
   let body: React.ReactNode;
 
   if (!enabled || isNotFound(flockQuery.error)) {
@@ -129,71 +144,126 @@ export default function FlockScreen() {
         onPress={() => router.push(`/(app)/flocks/${flockId}/edit`)}
       />
     );
+    wideActions = (
+      <>
+        <PillButton
+          label="Edit flock"
+          accessibilityLabel={`Edit ${flock.name}`}
+          onPress={() => router.push(`/(app)/flocks/${flockId}/edit`)}
+        />
+        <PillButton label={linkView.title} accessibilityLabel={linkView.accessibilityLabel} onPress={openSummary} />
+      </>
+    );
 
     const breeds: FlockBreed[] = flock.breeds;
     // Rates still loading or failed leave the rate out of each row (never a guessed 0).
     const rows = flockBreedRows(breeds, ratesQuery.data ?? null, w.days);
     const choreRows = recurringChores(flock.tasks);
     const taskById = (id: string) => flock.tasks.find((t) => t.id === id);
-
-    const summary = summaryQuery.data;
-    const linkView = summaryLinkView(
-      month,
-      summary ? { totalEggs: summary.totalEggs, totalSpent: summary.totalSpent } : null,
-    );
+    const openTask = (id: string) => {
+      // Checked synchronously against the controller, not the rendered row.
+      const task = taskById(id);
+      if (!task || !taskRowView(task, chores.state(id)).editable) return;
+      setEditingTask(task);
+    };
+    const ratesFailed = ratesQuery.data === undefined && ratesQuery.isError && !ratesQuery.isFetching;
+    const ratesError = ratesFailed ? (
+      <StateCard
+        message="Couldn't load eggs a day by breed."
+        actionLabel="Try again"
+        onAction={() => void ratesQuery.refetch()}
+      />
+    ) : null;
 
     const description = flock.description?.trim() ?? "";
 
-    body = (
-      <>
-        <FlockPhoto uri={displayableImage(flock.imageUrl)} name={flock.name} />
-        <StatStrip variant="card" items={flockStripItems(breeds)} />
-        {description !== "" ? (
-          <Text style={[type.body, styles.description, { color: colors.textMuted }]}>{description}</Text>
-        ) : null}
+    if (wide) {
+      const about = flockAbout(flock);
+      body = (
+        <Columns>
+          <Column basis={320}>
+            <FlockPhoto uri={displayableImage(flock.imageUrl)} name={flock.name} size="wide" />
+            <StatStrip variant="card" items={flockStripItems(breeds)} />
+            <Card padded={false} style={styles.aboutCard}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.aboutTitle, { color: colors.textAccent }]}
+                maxFontSizeMultiplier={1.4}
+              >
+                About
+              </Text>
+              <Text
+                style={[styles.aboutText, { color: about.description ? colors.text : colors.textMuted }]}
+                maxFontSizeMultiplier={1.4}
+              >
+                {about.description ?? "No description yet"}
+              </Text>
+              {about.typeLabel ? (
+                <Text style={[styles.aboutType, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+                  {about.typeLabel}
+                </Text>
+              ) : null}
+            </Card>
+          </Column>
+          <Column basis={460} grow={1.6}>
+            <BreedsTable
+              rows={flockBreedTable(breeds, ratesQuery.data ?? null, w.days)}
+              onAdd={() => openBreedForm(undefined)}
+              onEdit={(row) => openBreedForm(row.breed)}
+            />
+            {ratesError}
+            <RecurringChoresCard
+              rows={choreSchedule(flock.tasks, new Date())}
+              pending={(id) => {
+                const task = taskById(id);
+                return !task || !taskRowView(task, choreStates[id]).editable;
+              }}
+              onOpen={openTask}
+            />
+          </Column>
+        </Columns>
+      );
+    } else {
+      body = (
+        <>
+          <FlockPhoto uri={displayableImage(flock.imageUrl)} name={flock.name} />
+          <StatStrip variant="card" items={flockStripItems(breeds)} />
+          {description !== "" ? (
+            <Text style={[type.body, styles.description, { color: colors.textMuted }]}>{description}</Text>
+          ) : null}
 
-        <View style={styles.section}>
-          <SectionHeader
-            title="Breeds"
-            action={{ label: "Add breed", onPress: () => openBreedForm(undefined) }}
-          />
-          <BreedList rows={rows} onPress={(row) => openBreedForm(row.breed)} />
-          {ratesQuery.data === undefined && ratesQuery.isError && !ratesQuery.isFetching ? (
+          <View style={styles.section}>
+            <SectionHeader
+              title="Breeds"
+              action={{ label: "Add breed", onPress: () => openBreedForm(undefined) }}
+            />
+            <BreedList rows={rows} onPress={(row) => openBreedForm(row.breed)} />
+            {ratesError}
+          </View>
+
+          <View style={styles.section}>
+            <SectionHeader title="Recurring chores" />
+            <ChoreList
+              chores={choreRows}
+              isEditable={(id) => {
+                const task = taskById(id);
+                return !!task && taskRowView(task, choreStates[id]).editable;
+              }}
+              onPress={openTask}
+            />
+          </View>
+
+          <SummaryLink view={linkView} onPress={openSummary} />
+          {summary === undefined && summaryQuery.isError && !summaryQuery.isFetching ? (
             <StateCard
-              message="Couldn't load eggs a day by breed."
+              message={`Couldn't load the ${linkView.title}.`}
               actionLabel="Try again"
-              onAction={() => void ratesQuery.refetch()}
+              onAction={() => void summaryQuery.refetch()}
             />
           ) : null}
-        </View>
-
-        <View style={styles.section}>
-          <SectionHeader title="Recurring chores" />
-          <ChoreList
-            chores={choreRows}
-            isEditable={(id) => {
-              const task = taskById(id);
-              return !!task && taskRowView(task, choreStates[id]).editable;
-            }}
-            onPress={(id) => {
-              // Checked synchronously against the controller, not the rendered row.
-              const task = taskById(id);
-              if (!task || !taskRowView(task, chores.state(id)).editable) return;
-              setEditingTask(task);
-            }}
-          />
-        </View>
-
-        <SummaryLink view={linkView} onPress={() => router.push(`/(app)/flocks/${flockId}/summary`)} />
-        {summary === undefined && summaryQuery.isError && !summaryQuery.isFetching ? (
-          <StateCard
-            message={`Couldn't load the ${linkView.title}.`}
-            actionLabel="Try again"
-            onAction={() => void summaryQuery.refetch()}
-          />
-        ) : null}
-      </>
-    );
+        </>
+      );
+    }
   }
 
   return (
@@ -203,7 +273,11 @@ export default function FlockScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
         <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
-          <PushedHeader showBack={!wide} title={title} right={editPill} />
+          {wide ? (
+            <WideHeader title={title} subtitle={flock ? "Flock" : null} actions={wideActions} />
+          ) : (
+            <PushedHeader title={title} right={editPill} />
+          )}
           {body}
         </ScreenColumn>
       </ScrollView>
@@ -225,4 +299,8 @@ const styles = StyleSheet.create({
   column: { paddingHorizontal: 20, gap: 12 },
   description: { paddingHorizontal: 4 },
   section: { gap: 6 },
+  aboutCard: { borderRadius: 24, padding: 20, gap: 6 },
+  aboutTitle: { fontFamily: fontFamily.bodySemi, fontSize: 13 },
+  aboutText: { fontFamily: fontFamily.body, fontSize: 15, lineHeight: 22 },
+  aboutType: { fontFamily: fontFamily.body, fontSize: 13 },
 });
