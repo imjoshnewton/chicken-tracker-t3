@@ -271,15 +271,6 @@ export default function TodayScreen() {
   } else {
     body = (
       <>
-        <TodayHeader
-          today={today}
-          flockName={flock.name}
-          unreadCount={unreadQuery.data?.length ?? 0}
-          initial={initial || null}
-          onFlockPress={onFlockPress}
-          onBellPress={() => router.push("/(app)/notifications")}
-          onAvatarPress={() => router.push("/(app)/settings")}
-        />
         {series ? (
           <EggHero
             count={count}
@@ -324,7 +315,19 @@ export default function TodayScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
-        <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>{body}</ScreenColumn>
+        <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
+          {/* Outside the flock-dependent content, so Settings (and sign out) is reachable with no flock or a failed load. */}
+          <TodayHeader
+            today={today}
+            flockName={!isLoading && !error && flockId && flock ? flock.name : null}
+            unreadCount={unreadQuery.data?.length ?? 0}
+            initial={initial || null}
+            onFlockPress={onFlockPress}
+            onBellPress={() => router.push("/(app)/notifications")}
+            onAvatarPress={() => router.push("/(app)/settings")}
+          />
+          {body}
+        </ScreenColumn>
       </ScrollView>
       <CountPadSheet ref={pad} value={count} onSubmit={setCount} />
       {flockId && flock ? (
