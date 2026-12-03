@@ -79,8 +79,12 @@ export default function LogsScreen() {
   const breeds = defaultFlockDetail?.breeds?.filter((b) => !b.deleted) ?? [];
 
   const deleteLog = trpc.logs.deleteLog.useMutation();
+  // Ids with a delete in flight, so a second swipe on the same row sends nothing.
+  const deletingIds = React.useRef(new Set<string>());
 
   const handleDelete = async (id: string) => {
+    if (deletingIds.current.has(id)) return;
+    deletingIds.current.add(id);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     // Flock switching is blocked until the delete and the refresh after it have settled.
     const release = beginSave();
@@ -95,6 +99,7 @@ export default function LogsScreen() {
     } catch {
       showErrorToast("Failed to delete log");
     } finally {
+      deletingIds.current.delete(id);
       release();
     }
   };

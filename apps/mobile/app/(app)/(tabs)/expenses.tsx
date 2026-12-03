@@ -91,8 +91,12 @@ export default function ExpensesScreen() {
   const defaultFlock = currentFlock;
 
   const deleteExpense = trpc.expenses.deleteExpense.useMutation();
+  // Ids with a delete in flight, so a second swipe on the same row sends nothing.
+  const deletingIds = React.useRef(new Set<string>());
 
   const handleDelete = async (id: string) => {
+    if (deletingIds.current.has(id)) return;
+    deletingIds.current.add(id);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const release = beginSave();
     try {
@@ -105,6 +109,7 @@ export default function ExpensesScreen() {
     } catch {
       showErrorToast("Failed to delete expense");
     } finally {
+      deletingIds.current.delete(id);
       release();
     }
   };
