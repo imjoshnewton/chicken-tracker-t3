@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Card, Chip, IconButton, PrimaryButton, Row, SegmentedControl, StatStrip } from "../../components/ui";
+import { useAppearance, useTheme } from "../../providers/ThemeProvider";
+
+type Range = "7d" | "30d" | "90d" | "1y";
+type Kind = "expense" | "chore" | "note";
+
+const noop = () => {};
+
+export default function UiGallery() {
+  const { colors, hero, type, space } = useTheme();
+  const { appearance, setAppearance } = useAppearance();
+  const insets = useSafeAreaInsets();
+  const [range, setRange] = useState<Range>("7d");
+  const [kind, setKind] = useState<Kind>("expense");
+  const [chip, setChip] = useState("Feed");
+  const [checked, setChecked] = useState(false);
+
+  const section = (title: string) => <Text style={[type.section, { color: colors.primary }]}>{title}</Text>;
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      contentContainerStyle={{
+        paddingTop: insets.top + 16,
+        paddingBottom: insets.bottom + 40,
+        paddingHorizontal: space.screenX,
+        gap: space.gap * 1.5,
+      }}
+    >
+      <Text style={[type.screenTitle, { color: colors.primary }]}>Component kit</Text>
+
+      {section("Appearance")}
+      <View style={styles.wrap}>
+        {(["system", "light", "dark"] as const).map((a) => (
+          <Chip
+            key={a}
+            label={a === "system" ? "System" : a === "light" ? "Light" : "Dark"}
+            selected={appearance === a}
+            onPress={() => void setAppearance(a)}
+          />
+        ))}
+      </View>
+
+      {section("IconButton")}
+      <View style={styles.wrap}>
+        <IconButton icon="bell" onPress={noop} accessibilityLabel="Notifications, unread" badge />
+        <IconButton icon="settings" onPress={noop} accessibilityLabel="Settings" />
+        <IconButton icon="plus" onPress={noop} accessibilityLabel="Add" variant="primary" />
+        <IconButton icon="plus" onPress={noop} accessibilityLabel="Add" variant="warm" size={48} />
+        <View style={[styles.heroSwatch, { backgroundColor: hero.bg }]}>
+          <IconButton icon="minus" onPress={noop} accessibilityLabel="One fewer" variant="heroInset" size={56} />
+        </View>
+      </View>
+
+      {section("StatStrip, hero")}
+      <View style={[styles.heroSwatch, styles.heroBlock, { backgroundColor: hero.bg }]}>
+        <StatStrip
+          variant="hero"
+          items={[
+            { label: "Yesterday", value: "0" },
+            { label: "Average", value: "0.0" },
+            { label: "Target", value: "0", tone: "action" },
+          ]}
+        />
+      </View>
+
+      {section("StatStrip, surface")}
+      <StatStrip
+        variant="surface"
+        items={[
+          { label: "Week", value: "0" },
+          { label: "Month", value: "0" },
+          { label: "Total", value: "0" },
+        ]}
+      />
+
+      {section("SegmentedControl, compact")}
+      <SegmentedControl
+        accessibilityLabel="Date range"
+        options={[
+          { value: "7d", label: "7d" },
+          { value: "30d", label: "30d" },
+          { value: "90d", label: "90d" },
+          { value: "1y", label: "1y" },
+        ]}
+        value={range}
+        onChange={setRange}
+      />
+
+      {section("SegmentedControl, full")}
+      <SegmentedControl
+        size="full"
+        accessibilityLabel="Entry type"
+        options={[
+          { value: "expense", label: "Expense" },
+          { value: "chore", label: "Chore" },
+          { value: "note", label: "Note" },
+        ]}
+        value={kind}
+        onChange={setKind}
+      />
+
+      {section("Chip")}
+      <View style={styles.wrap}>
+        {["Feed", "Bedding", "Health", "Other"].map((c) => (
+          <Chip key={c} label={c} selected={chip === c} onPress={() => setChip(c)} />
+        ))}
+      </View>
+
+      {section("Card and Row")}
+      <Card style={styles.rows}>
+        <Row
+          title="Sample task"
+          meta="Morning"
+          metaTone="warm"
+          onPress={() => setChecked((v) => !v)}
+          done={checked}
+          accessibilityLabel="Toggle sample task"
+        />
+        <Row title="Accent meta" meta="Evening" />
+        <Row title="Muted meta" meta="Weekly" metaTone="muted" />
+        <Row title="Done row" meta="Weekly" done divider={false} />
+      </Card>
+      <Card padded={false}>
+        <View style={styles.unpadded}>
+          <Text style={[type.body, { color: colors.text }]}>Unpadded card</Text>
+        </View>
+      </Card>
+
+      {section("PrimaryButton")}
+      <PrimaryButton label="Action (one per screen)" onPress={noop} />
+      <PrimaryButton label="Primary tone" tone="primary" onPress={noop} />
+      <PrimaryButton label="Disabled" onPress={noop} disabled />
+      <PrimaryButton label="Loading" onPress={noop} loading />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
+  heroSwatch: { borderRadius: 28, padding: 8 },
+  heroBlock: { padding: 20 },
+  rows: { paddingVertical: 0 },
+  unpadded: { padding: 20 },
+});

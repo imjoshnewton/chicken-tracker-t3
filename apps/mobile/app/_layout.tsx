@@ -31,6 +31,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoaded) return;
 
+    // The component gallery is reachable without signing in, in development builds only.
+    if (__DEV__ && segments[0] === "dev") return;
+
     const inAuthGroup = segments[0] === "(auth)";
 
     if (!isSignedIn && !inAuthGroup) {
