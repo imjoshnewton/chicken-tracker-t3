@@ -40,7 +40,8 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
   const utils = trpc.useContext();
   const { beginSave } = useCurrentFlock();
   const [saving, setSaving] = React.useState(false);
-  const inFlight = React.useRef(false);
+  // The save in flight, if any. Each save holds its own token, so a finishing save never clears a newer one.
+  const inFlight = React.useRef<object | null>(null);
   const createExpense = trpc.expenses.createExpense.useMutation();
 
   // The form cannot be closed while the request is in flight.
@@ -84,23 +85,28 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
       category,
       memo: memo || undefined,
     };
-    inFlight.current = true;
+    const token = {};
+    inFlight.current = token;
     const release = beginSave();
     setSaving(true);
     setShowDatePicker(false);
     try {
       await createExpense.mutateAsync(input);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setSaving(false);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
       onClose();
-      inFlight.current = false;
       // Never rejects; the form is already closed and the save lock covers the refresh.
       await refreshAfterExpense(utils);
     } catch {
-      setSaving(false);
       showErrorToast("Failed to log expense");
     } finally {
-      inFlight.current = false;
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
       release();
     }
   };

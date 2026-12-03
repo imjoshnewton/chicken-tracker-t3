@@ -166,7 +166,8 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
   const [draft, setDraft] = useState<Draft>({ count: 0, date: today, breedId: null, notes: "" });
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
-  const inFlight = useRef(false);
+  // The save in flight, if any. Each save holds its own token, so a finishing save never clears a newer one.
+  const inFlight = useRef<object | null>(null);
   const countRef = useRef(0);
 
   // Latest values for the imperative handle and the async save.
@@ -221,7 +222,8 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
       notes: draft.notes.trim(),
       totalBefore: latest.current.dayTotal(draft.date),
     };
-    inFlight.current = true;
+    const token = {};
+    inFlight.current = token;
     setSaving(true);
     setShowPicker(false);
     const release = beginSave();
@@ -246,12 +248,16 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
         refreshed,
       );
       sheet.current?.dismiss();
-      inFlight.current = false;
-      setSaving(false);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
       await rest;
     } finally {
-      inFlight.current = false;
-      setSaving(false);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
       release();
     }
   };

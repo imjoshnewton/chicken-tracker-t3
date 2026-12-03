@@ -47,7 +47,8 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
   const utils = trpc.useContext();
   const { beginSave } = useCurrentFlock();
   const [saving, setSaving] = React.useState(false);
-  const inFlight = React.useRef(false);
+  // The save in flight, if any. Each save holds its own token, so a finishing save never clears a newer one.
+  const inFlight = React.useRef<object | null>(null);
   const createLog = trpc.logs.createLog.useMutation();
 
   // The form cannot be closed while the request is in flight.
@@ -90,7 +91,8 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
       breedId,
       notes: notes || undefined,
     };
-    inFlight.current = true;
+    const token = {};
+    inFlight.current = token;
     const release = beginSave();
     setSaving(true);
     setShowDatePicker(false);
@@ -99,16 +101,20 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // Never rejects. The form closes once the day's totals are re-read; the save lock covers the rest.
       const { rest } = await refreshAfterLog(utils, input.flockId, input.date);
-      setSaving(false);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
       onClose();
-      inFlight.current = false;
       await rest;
     } catch {
       // Keep every value and stay open.
-      setSaving(false);
       showErrorToast("Failed to log eggs");
     } finally {
-      inFlight.current = false;
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
       release();
     }
   };
