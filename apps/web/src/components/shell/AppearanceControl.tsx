@@ -17,9 +17,10 @@ export function AppearanceControl() {
   return (
     <fieldset className="min-w-0">
       <legend className="mb-2 text-sm font-semibold text-hs-text">Appearance</legend>
-      <div className="flex w-full min-w-0 rounded-full border border-hs-border bg-hs-surface p-1">
+      {/* Options share a row while each has 5.5rem (rem, so it scales with text); narrower, they wrap. */}
+      <div className="flex w-full min-w-0 flex-wrap gap-1 rounded-3xl border border-hs-border bg-hs-surface p-1">
         {OPTIONS.map((option) => (
-          <label key={option.value} className="relative flex min-w-0 flex-1 cursor-pointer">
+          <label key={option.value} className="relative flex min-w-0 flex-[1_1_5.5rem] cursor-pointer">
             <input
               type="radio"
               name={name}
@@ -28,7 +29,7 @@ export function AppearanceControl() {
               onChange={(e) => setAppearance(parseAppearance(e.target.value))}
               className="peer sr-only"
             />
-            <span className="flex min-h-11 w-full min-w-0 items-center justify-center rounded-full px-4 text-sm font-medium text-hs-text-accent peer-checked:bg-hs-hero peer-checked:font-semibold peer-checked:text-hs-hero-text peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-hs-primary motion-safe:transition-colors motion-safe:duration-150">
+            <span className="flex min-h-11 w-full min-w-0 items-center justify-center rounded-full px-3 text-sm font-medium text-hs-text-accent peer-checked:bg-hs-hero peer-checked:font-semibold peer-checked:text-hs-hero-text peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-hs-primary motion-safe:transition-colors motion-safe:duration-150">
               <span className="truncate">{option.label}</span>
             </span>
           </label>
