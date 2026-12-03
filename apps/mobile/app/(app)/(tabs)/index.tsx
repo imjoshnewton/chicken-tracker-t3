@@ -253,8 +253,10 @@ export default function TodayScreen() {
   } else if (!flockId || !flock) {
     body = (
       <StateCard
-        message="Add your first flock to start logging eggs and chores."
+        title="Add your first flock"
+        message="Add a flock to start logging eggs and chores."
         actionLabel="Add a flock"
+        actionTone="action"
         onAction={() => setShowAddFlock(true)}
       />
     );
