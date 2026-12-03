@@ -27,6 +27,22 @@ export const createTask = async (data: {
 };
 
 /**
+ * Creates a chore in the caller's own flock. Ownership is checked before the transaction so
+ * a NOT_FOUND is never retried; the owner is always the caller.
+ */
+export const createTaskForUser = async (
+  input: { flockId: string; title: string; description: string; dueDate: Date; recurrence: string },
+  userId: string,
+) => {
+  await assertFlockOwner(input.flockId, userId);
+  const result = await createTask({ ...input, userId });
+  if (!result) {
+    throw new Error("Could not create task.");
+  }
+  return result;
+};
+
+/**
  * A missing task and a task in another user's flock are both NOT_FOUND.
  * Callers run it before their transaction so a NOT_FOUND is never retried.
  */

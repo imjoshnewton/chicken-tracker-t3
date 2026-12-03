@@ -6,12 +6,16 @@ import { TRPCError } from "@trpc/server";
 const updateLog = mock(async (..._args: unknown[]) => ({ id: "l1" }));
 const updateExpense = mock(async (..._args: unknown[]) => ({ id: "e1" }));
 
+const createTaskForUser = mock(async (..._args: unknown[]) => ({ id: "t1" }));
+
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("../../../services/logs.service", () => ({ updateLog }));
 mock.module("../../../services/expenses.service", () => ({ updateExpense }));
+mock.module("../../../services/tasks.service", () => ({ createTaskForUser }));
 
 const { logsRouter } = await import("./logs");
 const { expensesRouter } = await import("./expenses");
+const { tasksRouter } = await import("./tasks");
 
 /** Resolves the session user for the known Clerk id, nobody otherwise. */
 const fakeDb = (clerkId: string | null) => ({
@@ -27,6 +31,7 @@ const fakeDb = (clerkId: string | null) => ({
 const ctx = (userId: string | null) => ({ auth: { userId }, db: fakeDb(userId) }) as never;
 const logs = (userId: string | null = "clerk_u1") => logsRouter.createCaller(ctx(userId));
 const expenses = (userId: string | null = "clerk_u1") => expensesRouter.createCaller(ctx(userId));
+const tasks = (userId: string | null = "clerk_u1") => tasksRouter.createCaller(ctx(userId));
 
 async function code(promise: Promise<unknown>) {
   const error = await promise.then(
@@ -140,5 +145,65 @@ describe("expenses.updateExpense", () => {
     expect(updateExpense).not.toHaveBeenCalled();
     await expenses().updateExpense({ ...valid, category: "a".repeat(255) });
     expect(updateExpense).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("tasks.createTask", () => {
+  const valid = {
+    flockId: "f1",
+    title: "Clean coop",
+    description: "",
+    dueDate: new Date(2026, 11, 4),
+    recurrence: "",
+  };
+
+  beforeEach(() => createTaskForUser.mockClear());
+
+  test("no session is UNAUTHORIZED and the service is never called", async () => {
+    expect(await code(tasks(null).createTask(valid))).toBe("UNAUTHORIZED");
+    expect(await code(tasks("clerk_unknown").createTask(valid))).toBe("UNAUTHORIZED");
+    expect(createTaskForUser).not.toHaveBeenCalled();
+  });
+
+  test("the service gets the session user, never one from the input", async () => {
+    await tasks().createTask({ ...valid, userId: "u2" } as never);
+    expect(createTaskForUser.mock.calls[0]?.[1]).toBe("u1");
+    expect(createTaskForUser.mock.calls[0]?.[0]).toEqual(valid);
+  });
+
+  test("a schema violation is BAD_REQUEST and the service is never called", async () => {
+    expect(await code(tasks().createTask({ ...valid, flockId: "" }))).toBe("BAD_REQUEST");
+    expect(createTaskForUser).not.toHaveBeenCalled();
+  });
+
+  test("title is 1 to 255 characters after trimming", async () => {
+    for (const title of ["", "   ", "a".repeat(256)]) {
+      expect(await code(tasks().createTask({ ...valid, title }))).toBe("BAD_REQUEST");
+    }
+    expect(createTaskForUser).not.toHaveBeenCalled();
+    await tasks().createTask({ ...valid, title: ` ${"a".repeat(255)} ` });
+    expect(createTaskForUser.mock.calls[0]?.[0]).toMatchObject({ title: "a".repeat(255) });
+  });
+
+  test("description is at most 255 characters", async () => {
+    expect(await code(tasks().createTask({ ...valid, description: "a".repeat(256) }))).toBe("BAD_REQUEST");
+    expect(createTaskForUser).not.toHaveBeenCalled();
+    await tasks().createTask({ ...valid, description: "a".repeat(255) });
+    expect(createTaskForUser).toHaveBeenCalledTimes(1);
+  });
+
+  test("dueDate must be a Date, not a string", async () => {
+    expect(await code(tasks().createTask({ ...valid, dueDate: "2026-12-04" } as never))).toBe("BAD_REQUEST");
+    expect(await code(tasks().createTask({ ...valid, dueDate: new Date("nope") }))).toBe("BAD_REQUEST");
+    expect(createTaskForUser).not.toHaveBeenCalled();
+    await tasks().createTask(valid);
+    expect(createTaskForUser).toHaveBeenCalledTimes(1);
+  });
+
+  test("recurrence is at most 16 characters", async () => {
+    expect(await code(tasks().createTask({ ...valid, recurrence: "a".repeat(17) }))).toBe("BAD_REQUEST");
+    expect(createTaskForUser).not.toHaveBeenCalled();
+    await tasks().createTask({ ...valid, recurrence: "a".repeat(16) });
+    expect(createTaskForUser).toHaveBeenCalledTimes(1);
   });
 });

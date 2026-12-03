@@ -1,7 +1,6 @@
 "use server";
 
 import * as tasksService from "../services/tasks.service";
-import { assertFlockOwner } from "../services/flocks.service";
 import { revalidatePath } from "next/cache";
 import { requireUserId } from "./require-user";
 
@@ -15,18 +14,16 @@ export async function createNewTask(input: {
   userId?: string;
 }) {
   const userId = await requireUserId();
-  await assertFlockOwner(input.flockId, userId);
-  const result = await tasksService.createTask({
-    title: input.title,
-    description: input.description,
-    dueDate: input.dueDate,
-    recurrence: input.recurrence,
-    flockId: input.flockId,
+  const result = await tasksService.createTaskForUser(
+    {
+      title: input.title,
+      description: input.description,
+      dueDate: input.dueDate,
+      recurrence: input.recurrence,
+      flockId: input.flockId,
+    },
     userId,
-  });
-  if (!result) {
-    throw new Error("Could not create task.");
-  }
+  );
   revalidatePath(`/app/tasks`);
   return result;
 }
