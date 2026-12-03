@@ -41,9 +41,10 @@ export function OnboardingScreen({
     previousStep.current = currentStep;
   }, [currentStep]);
 
+  // The page is dynamic (it reads the session and `?step`) and the router keeps no dynamic cache, so the push alone
+  // fetches the step's fresh server props; each step's save action also revalidates the route.
   const goToStep = (n: number) => {
     router.push(`/app/onboarding?step=${n}`);
-    router.refresh();
   };
 
   const flock = summaryFlockView(
