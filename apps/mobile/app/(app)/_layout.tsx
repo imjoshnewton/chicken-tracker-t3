@@ -32,7 +32,7 @@ export default function AppLayout() {
               />
               <Stack.Screen
                 name="notifications"
-                options={{ title: "Notifications" }}
+                options={{ headerShown: false, title: "Notifications" }}
               />
             </Stack>
           </AddSheetProvider>
