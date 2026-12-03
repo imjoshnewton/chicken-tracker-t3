@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NotificationRow } from "../../components/notifications/NotificationRow";
 import { Card, PushedHeader, ScreenColumn, SectionHeader, StateCard } from "../../components/ui";
 import { useTodayOnFocus } from "../../hooks/useToday";
-import { createDeleteRunner } from "../../lib/historyFeed";
+import { createDeleteRunner, isAlreadyDeleted } from "../../lib/historyFeed";
 import { groupNotifications, type NotificationRowView } from "../../lib/notifications";
 import { refreshAfterNotificationRead } from "../../lib/refresh";
 import { showErrorToast } from "../../lib/toast";
@@ -30,7 +30,15 @@ export default function NotificationsScreen() {
   deps.current = { markRead, utils };
   const [runner] = useState(() =>
     createDeleteRunner<MarkRead>({
-      send: ({ key }) => deps.current.markRead.mutateAsync({ id: key }),
+      // A notification deleted since the list loaded answers NOT_FOUND: nothing to mark, so no toast; the
+      // refresh still runs and drops it from the list.
+      send: async ({ key }) => {
+        try {
+          await deps.current.markRead.mutateAsync({ id: key });
+        } catch (e) {
+          if (!isAlreadyDeleted(e)) throw e;
+        }
+      },
       // Notification reads aren't flock-scoped saves.
       beginSave: () => () => {},
       onConfirmed: () => {},
