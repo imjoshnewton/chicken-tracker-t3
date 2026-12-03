@@ -18,8 +18,16 @@ export function formatMoney(amount: number, opts?: { whole?: boolean }): string 
   return dollars(amount, cents % 100 === 0 ? 0 : 2);
 }
 
+/** Shown when a value has a real zero denominator (no eggs, no hens). */
+export const NO_VALUE = "–";
+
+/** Screen readers say the dash as "en dash"; accessibility labels say "none" instead. */
+export function spokenValue(text: string): string {
+  return text === NO_VALUE ? "none" : text;
+}
+
 export function formatPerDozen(v: number | null): string {
-  return v === null ? "–" : dollars(v, 2);
+  return v === null ? NO_VALUE : dollars(v, 2);
 }
 
 export function formatPerDay(n: number): string {
