@@ -4,6 +4,7 @@ import { palette } from "@flocknerd/shared/src/theme";
 import {
   cssVarName,
   hexToChannels,
+  heroVars,
   homesteadBase,
   homesteadColors,
   homesteadRadius,
@@ -108,6 +109,24 @@ describe("homesteadColors", () => {
     for (const key of Object.keys(palette.light)) {
       expect(hs[cssVarName(key).slice("--hs-".length)]).toBeDefined();
     }
+  });
+  test("every hs alpha var is emitted by schemeVars or heroVars", () => {
+    const emitted = new Set([
+      ...Object.keys(schemeVars(palette.light, "light")),
+      ...Object.keys(heroVars()),
+    ]);
+    const names: string[] = [];
+    const walk = (o: Record<string, unknown>) => {
+      for (const v of Object.values(o)) {
+        if (typeof v === "string") {
+          const m = /^rgb\(var\((--hs-[a-z-]+)\) \/ <alpha-value>\)$/.exec(v);
+          if (m) names.push(m[1]!);
+        } else walk(v as Record<string, unknown>);
+      }
+    };
+    walk(homesteadColors.hs);
+    expect(names.length).toBeGreaterThan(20);
+    for (const n of names) expect(emitted.has(n)).toBe(true);
   });
   test("radius", () => {
     expect(homesteadRadius).toEqual({ card: "20px", hero: "28px", sheet: "28px", input: "14px", pill: "999px" });
