@@ -7,7 +7,7 @@ import {
   trendsSummary,
   trendsWindow,
   type DateOnly,
-} from "@flocknerd/shared";
+} from "../index";
 import { spendingRows, trendChartLabel, trendTiles } from "./trends";
 
 describe("spendingRows", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { NO_VALUE, formatMoney, formatPerDozen, type BreedInfo, type HistoryEntry } from "@flocknerd/shared";
+import { NO_VALUE, formatMoney, formatPerDozen, type BreedInfo, type HistoryEntry } from "../index";
 import { historyEmptyMessage, historyTableRow, monthStripCells } from "./history";
 
 const breeds: BreedInfo[] = [{ id: "b1", label: "Orpington", count: 4, averageProduction: 5, deleted: false }];

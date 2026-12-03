@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { NO_VALUE, utcTimestamp, type FlockBreed } from "@flocknerd/shared";
+import { NO_VALUE, utcTimestamp, type FlockBreed } from "../index";
 import { choreSchedule, flockAbout, flockBreedTable, summaryHref } from "./flock";
 
 const breed = (b: Partial<FlockBreed> & { id: string }): FlockBreed => ({
