@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -50,10 +50,20 @@ export default function NotificationsScreen() {
     void done.finally(() => setMarkingTick((t) => t + 1));
   };
 
+  // Set when View pushes a screen, so a second tap before the push lands doesn't push twice; cleared when this
+  // screen is focused again.
+  const navigating = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      navigating.current = false;
+    }, []),
+  );
+
   const onView = (row: NotificationRowView) => {
     // Captured at tap: the row's id, unread state and route.
     const { id, unread, target } = row;
-    if (target === null) return;
+    if (target === null || navigating.current) return;
+    navigating.current = true;
     router.push(target);
     if (unread) markAsRead(id);
   };
