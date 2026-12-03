@@ -4,7 +4,7 @@ import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { LuHome, LuList, LuPlus, LuReceipt } from "react-icons/lu";
+import { LuBarChart3, LuEgg, LuHistory, LuHome, LuPlus } from "react-icons/lu";
 import { primaryNav, secondaryNav, type NavKey } from "../../lib/shell/nav";
 import { useAddDialog } from "../homestead/add/AddDialogProvider";
 import { useCurrentFlock } from "./CurrentFlockProvider";
@@ -15,10 +15,11 @@ import { NotificationsLink } from "./NotificationsLink";
 
 const ICON_CLASS = "shrink-0";
 
-export const PRIMARY_ICONS: Record<string, React.ReactNode> = {
-  flock: <LuHome aria-hidden="true" size={20} className={ICON_CLASS} />,
-  logs: <LuList aria-hidden="true" size={20} className={ICON_CLASS} />,
-  expenses: <LuReceipt aria-hidden="true" size={20} className={ICON_CLASS} />,
+export const PRIMARY_ICONS: Partial<Record<NavKey, React.ReactNode>> = {
+  today: <LuHome aria-hidden="true" size={20} className={ICON_CLASS} />,
+  trends: <LuBarChart3 aria-hidden="true" size={20} className={ICON_CLASS} />,
+  history: <LuHistory aria-hidden="true" size={20} className={ICON_CLASS} />,
+  flock: <LuEgg aria-hidden="true" size={20} className={ICON_CLASS} />,
 };
 
 /** Clerk sign-out with a pending state; the look comes from the caller. */

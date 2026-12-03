@@ -7,6 +7,7 @@ import {
   toShellFlocks,
   type PendingSwitch,
 } from "./current-flock";
+import { flockIdFromLocation, flockSwitchHref } from "./nav";
 import { selectedFlockSnapshot } from "./selected-flock-store";
 
 const flocks = [{ id: "a" }, { id: "b" }, { id: "c" }];
@@ -147,6 +148,42 @@ describe("reconcileFlockSelection", () => {
 
   test("no resolved flock: nothing to write", () => {
     expect(reconcileFlockSelection(null, "b", "b")).toEqual({ store: null, cookie: null });
+  });
+});
+
+describe("Homestead ?flock (old Logs / Expenses bookmarks)", () => {
+  test("an owned ?flock wins over the cookie", () => {
+    expect(resolve({ routeFlockId: flockIdFromLocation("/app/history", "?flock=a"), selectedId: "b" })).toBe("a");
+  });
+
+  test("a foreign ?flock falls through to the cookie", () => {
+    expect(resolve({ routeFlockId: flockIdFromLocation("/app/history", "?flock=zz"), selectedId: "b" })).toBe("b");
+  });
+
+  test("cached remount: ?flock sticks for the bare Today / Trends that follow; an explicit switch replaces it", () => {
+    // Cached cookie prop a, store b, location /app/history?flock=a.
+    const store = { id: "b" as string | null, cookie: "b" as string | null };
+    const step = (pathname: string, search: string) =>
+      resolve({
+        routeFlockId: flockIdFromLocation(pathname, search),
+        selectedId: selectedFlockSnapshot(store.id, "a"),
+      });
+
+    expect(selectedFlockSnapshot(store.id, "a")).toBe("b");
+    const onHistory = step("/app/history", "?flock=a");
+    expect(onHistory).toBe("a");
+    const write = reconcileFlockSelection(onHistory, store.id, store.cookie);
+    expect(write).toEqual({ store: "a", cookie: "a" });
+    store.id = write.store ?? store.id;
+    store.cookie = write.cookie ?? store.cookie;
+
+    expect(step("/app/trends", "")).toBe("a");
+    expect(step("/app", "")).toBe("a");
+
+    // Explicit switch on the ?flock page: select(c, href) sets the store and goes to the bare path.
+    expect(flockSwitchHref("/app/history", "?flock=a", "c")).toBe("/app/history");
+    store.id = "c";
+    expect(step("/app/history", "")).toBe("c");
   });
 });
 

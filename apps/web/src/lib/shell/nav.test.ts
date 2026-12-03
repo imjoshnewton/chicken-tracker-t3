@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   activeNavKey,
   badgeText,
+  flockIdFromLocation,
   flockIdFromPath,
   flockSwitchHref,
   isHomesteadPath,
@@ -18,14 +19,22 @@ describe("activeNavKey", () => {
     ["/app/flocks/abc/breeding", "flock"],
     ["/app/flocks/abc/summary", null],
     ["/app/flocksfoo", null],
-    ["/app/logs", "logs"],
-    ["/app/logs/", "logs"],
+    ["/app/flocks/a", "flock"],
+    ["/app/flocks/a/summary", null],
+    ["/app", "today"],
+    ["/app/", "today"],
+    ["/app/trends", "trends"],
+    ["/app/trends/", "trends"],
+    ["/app/history", "history"],
+    ["/app/history/", "history"],
+    ["/app/logs", null],
+    ["/app/logs/", null],
     ["/app/logs-old", null],
-    ["/app/expenses", "expenses"],
+    ["/app/expenses", null],
     ["/app/notifications", "notifications"],
     ["/app/settings/", "settings"],
-    ["/app", null],
     ["/app/onboarding", null],
+    ["/apps", null],
   ])("%s -> %p", (path, key) => {
     expect(activeNavKey(path)).toBe(key as never);
   });
@@ -33,16 +42,18 @@ describe("activeNavKey", () => {
 
 describe("nav lists", () => {
   test("primaryNav without a flock", () => {
-    expect(primaryNav(null)[0]?.href).toBe("/app/flocks");
+    expect(primaryNav(null)[3]?.href).toBe("/app/flocks");
   });
   test("primaryNav with a flock", () => {
     const nav = primaryNav("f1");
     expect(nav.map((n) => n.href)).toEqual([
+      "/app",
+      "/app/trends",
+      "/app/history",
       "/app/flocks/f1",
-      "/app/logs",
-      "/app/expenses",
     ]);
-    expect(nav.map((n) => n.label)).toEqual(["Flock", "Logs", "Expenses"]);
+    expect(nav.map((n) => n.label)).toEqual(["Today", "Trends", "History", "Flock"]);
+    expect(nav.map((n) => n.key)).toEqual(["today", "trends", "history", "flock"]);
   });
   test("secondaryNav", () => {
     expect(secondaryNav.map((n) => n.href)).toEqual([
@@ -97,6 +108,37 @@ describe("flockSwitchHref", () => {
   test("elsewhere is null", () => {
     expect(flockSwitchHref("/app/logs", "?page=2", "b")).toBeNull();
     expect(flockSwitchHref("/app/flocks", "", "b")).toBeNull();
+  });
+  test("a Homestead page with ?flock navigates to its bare path", () => {
+    expect(flockSwitchHref("/app/history", "?flock=a", "b")).toBe("/app/history");
+    expect(flockSwitchHref("/app/trends/", "?flock=a", "b")).toBe("/app/trends/");
+    expect(flockSwitchHref("/app", "?x=1&flock=a", "b")).toBe("/app");
+  });
+  test("a Homestead page without ?flock only selects", () => {
+    expect(flockSwitchHref("/app/history", "", "b")).toBeNull();
+    expect(flockSwitchHref("/app", "?x=1", "b")).toBeNull();
+  });
+  test("?flock elsewhere is ignored", () => {
+    expect(flockSwitchHref("/app/settings", "?flock=a", "b")).toBeNull();
+  });
+});
+
+describe("flockIdFromLocation", () => {
+  test("a Homestead page's ?flock", () => {
+    expect(flockIdFromLocation("/app/history", "?flock=b")).toBe("b");
+    expect(flockIdFromLocation("/app", "?flock=b")).toBe("b");
+    expect(flockIdFromLocation("/app/trends/", "flock=b")).toBe("b");
+  });
+  test("the path's flock wins over ?flock", () => {
+    expect(flockIdFromLocation("/app/flocks/a", "?flock=b")).toBe("a");
+  });
+  test("?flock on other pages is ignored", () => {
+    expect(flockIdFromLocation("/app/settings", "?flock=b")).toBeNull();
+    expect(flockIdFromLocation("/app/logs", "?flock=b")).toBeNull();
+  });
+  test("none or empty", () => {
+    expect(flockIdFromLocation("/app/history", "")).toBeNull();
+    expect(flockIdFromLocation("/app/history", "?flock=")).toBeNull();
   });
 });
 

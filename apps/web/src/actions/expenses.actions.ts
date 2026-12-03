@@ -7,6 +7,6 @@ import { requireUserId } from "./require-user";
 export async function deleteExpense(id: string) {
   const userId = await requireUserId();
   const result = await expensesService.deleteExpense(id, userId);
-  revalidatePath(`/app/expenses`);
+  revalidatePath("/app/history");
   return result;
 }
