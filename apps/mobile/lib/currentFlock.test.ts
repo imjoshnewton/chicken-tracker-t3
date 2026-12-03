@@ -51,6 +51,28 @@ describe("createSaveLock", () => {
     expect(lock.saving()).toBe(false);
     expect(changes).toEqual([true, false]);
   });
+  it('release("failed") counts one failure even if called twice', () => {
+    const lock = createSaveLock(() => {});
+    const r = lock.begin();
+    r("failed");
+    r("failed");
+    expect(lock.failures()).toBe(1);
+    expect(lock.saving()).toBe(false);
+  });
+  it('release() and release("ok") count no failure', () => {
+    const lock = createSaveLock(() => {});
+    lock.begin()();
+    lock.begin()("ok");
+    expect(lock.failures()).toBe(0);
+    expect(lock.saving()).toBe(false);
+  });
+  it("a later failed release after an ok one is ignored", () => {
+    const lock = createSaveLock(() => {});
+    const r = lock.begin();
+    r("ok");
+    r("failed");
+    expect(lock.failures()).toBe(0);
+  });
 });
 
 describe("currentFlockState", () => {

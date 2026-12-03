@@ -114,6 +114,7 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
     inFlight.current = token;
     setBusy(true);
     const release = beginSave();
+    let ok = false;
     const settle = () => {
       if (inFlight.current === token) {
         inFlight.current = null;
@@ -123,6 +124,7 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
     try {
       try {
         await request();
+        ok = true;
       } catch {
         showErrorToast(failure);
         return;
@@ -133,7 +135,7 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
       await refreshAfterBreedChange(utils, targetFlockId);
     } finally {
       settle();
-      release();
+      release(ok ? "ok" : "failed");
     }
   };
 

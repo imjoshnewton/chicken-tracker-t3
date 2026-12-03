@@ -203,7 +203,7 @@ export function isAlreadyDeleted(e: unknown): boolean {
 
 export function createDeleteRunner<E extends { key: string }>(deps: {
   send(e: E): Promise<unknown>;
-  beginSave(): () => void;
+  beginSave(): (outcome?: "ok" | "failed") => void;
   onConfirmed(e: E): void;
   refresh(e: E): Promise<unknown>;
   onError(e: E): void;
@@ -214,11 +214,13 @@ export function createDeleteRunner<E extends { key: string }>(deps: {
     async run(e) {
       if (running.has(e.key)) return "skipped";
       running.add(e.key);
-      let release: (() => void) | null = null;
+      let release: ((outcome?: "ok" | "failed") => void) | null = null;
+      let ok = false;
       try {
         try {
           release = deps.beginSave();
           await deps.send(e);
+          ok = true;
         } catch {
           deps.onError(e);
           return "failed";
@@ -236,7 +238,8 @@ export function createDeleteRunner<E extends { key: string }>(deps: {
         return "done";
       } finally {
         running.delete(e.key);
-        release?.();
+        // A failed refresh after a confirmed delete is still "ok".
+        release?.(ok ? "ok" : "failed");
       }
     },
   };

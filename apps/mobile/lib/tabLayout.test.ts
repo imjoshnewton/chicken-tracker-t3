@@ -19,14 +19,14 @@ describe("tabLayoutFor", () => {
 describe("visibleTabRoutes", () => {
   const keys = ["index", "trends", "history", "settings", "logs", "expenses"];
   const routes = keys.map((key) => ({ key }));
-  const hidden = (r: { key: string }) => r.key === "logs" || r.key === "expenses";
+  const hidden = (r: { key: string }) => r.key === "settings" || r.key === "logs" || r.key === "expenses";
   it("drops hidden routes and keeps order", () => {
-    expect(visibleTabRoutes(routes, hidden).map((r) => r.key)).toEqual(["index", "trends", "history", "settings"]);
+    expect(visibleTabRoutes(routes, hidden).map((r) => r.key)).toEqual(["index", "trends", "history"]);
   });
-  it("returns four routes, so a 390 pt bar hides inactive labels", () => {
+  it("returns three routes, so a 390 pt bar shows inactive labels", () => {
     const visible = visibleTabRoutes(routes, hidden);
-    expect(visible).toHaveLength(4);
-    expect(tabLayoutFor(390, visible.length).showInactiveLabels).toBe(false);
+    expect(visible).toHaveLength(3);
+    expect(tabLayoutFor(390, visible.length).showInactiveLabels).toBe(true);
   });
   it("keeps everything when nothing is hidden", () => {
     expect(visibleTabRoutes(routes, () => false)).toHaveLength(6);

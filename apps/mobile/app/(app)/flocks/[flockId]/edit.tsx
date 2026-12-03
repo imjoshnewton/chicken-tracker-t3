@@ -93,9 +93,11 @@ export default function FlockEditScreen() {
     inFlight.current = token;
     setBusy(true);
     const release = beginSave();
+    let ok = false;
     try {
       try {
         await updateFlock.mutateAsync(payload);
+        ok = true;
       } catch {
         showErrorToast("Couldn't save. Try again.");
         return;
@@ -109,7 +111,7 @@ export default function FlockEditScreen() {
         inFlight.current = null;
         setBusy(false);
       }
-      release();
+      release(ok ? "ok" : "failed");
     }
   };
 

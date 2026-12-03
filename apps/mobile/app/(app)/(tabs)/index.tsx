@@ -154,9 +154,11 @@ export default function TodayScreen() {
     inFlight.current = token;
     setLogging(true);
     const release = beginSave();
+    let ok = false;
     try {
       try {
         await createLog.mutateAsync({ flockId: captured.flockId, date: captured.date, count: captured.count });
+        ok = true;
       } catch {
         showErrorToast("Couldn't log eggs. Try again.");
         return;
@@ -175,7 +177,7 @@ export default function TodayScreen() {
         inFlight.current = null;
         setLogging(false);
       }
-      release();
+      release(ok ? "ok" : "failed");
     }
   };
 
@@ -276,7 +278,7 @@ export default function TodayScreen() {
           initial={initial || null}
           onFlockPress={onFlockPress}
           onBellPress={() => router.push("/(app)/notifications")}
-          onAvatarPress={() => router.navigate("/(app)/(tabs)/settings")}
+          onAvatarPress={() => router.push("/(app)/settings")}
         />
         {series ? (
           <EggHero

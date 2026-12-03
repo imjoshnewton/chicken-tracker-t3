@@ -18,22 +18,37 @@ export function pinSelection(selectedId: string | null, flocks: { id: string }[]
   return resolvedId;
 }
 
-export function createSaveLock(onChange: (saving: boolean) => void): { begin(): () => void; saving(): boolean } {
+export type SaveOutcome = "ok" | "failed";
+export type SaveRelease = (outcome?: SaveOutcome) => void;
+
+/**
+ * Counts saves in flight. Each `begin()` returns a release, called once in a `finally` with the outcome
+ * (`"failed"` when the request threw; no argument means `"ok"`). Releases are idempotent: only the first call
+ * counts, including its outcome. `failures()` counts releases that reported `"failed"`.
+ */
+export function createSaveLock(onChange: (saving: boolean) => void): {
+  begin(): SaveRelease;
+  saving(): boolean;
+  failures(): number;
+} {
   let count = 0;
+  let failures = 0;
   return {
     begin() {
       const was = count > 0;
       count += 1;
       if (!was) onChange(true);
       let released = false;
-      return () => {
+      return (outcome: SaveOutcome = "ok") => {
         if (released) return;
         released = true;
+        if (outcome === "failed") failures += 1;
         count -= 1;
         if (count === 0) onChange(false);
       };
     },
     saving: () => count > 0,
+    failures: () => failures,
   };
 }
 

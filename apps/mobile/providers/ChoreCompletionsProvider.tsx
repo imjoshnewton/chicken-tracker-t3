@@ -40,10 +40,12 @@ export function ChoreCompletionsProvider({ children }: { children: ReactNode }) 
   const commitChore = useRef<(c: ChoreCompletion) => Promise<void>>(async () => {});
   commitChore.current = async (c) => {
     const release = beginSave();
+    let ok = false;
     try {
       let saved: { completedAt: string | null } | undefined;
       try {
         saved = await markComplete.mutateAsync({ id: c.id, recurrence: c.recurrence });
+        ok = true;
       } catch (e) {
         showErrorToast("Couldn't update the chore.");
         throw e;
@@ -57,7 +59,7 @@ export function ChoreCompletionsProvider({ children }: { children: ReactNode }) 
       // Not awaited: the save is done, so the lock isn't held through the refetch (and its retries).
       void utils.flocks.getFlock.invalidate().catch(() => {});
     } finally {
-      release();
+      release(ok ? "ok" : "failed");
     }
   };
 
