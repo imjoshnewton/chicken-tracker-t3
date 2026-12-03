@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
+import { ZodError } from "zod";
 
 type Flock = { id: string; userId: string; deleted: boolean };
 let flocks: Record<string, Flock> = {};
@@ -166,7 +167,13 @@ describe("saveFirstEggLog", () => {
 
   test("a date that isn't YYYY-MM-DD is rejected and nothing is logged", async () => {
     state = { ...state, defaultFlock: "mine" };
-    await expect(service.saveFirstEggLog("u1", { skipped: false, date: "12/01/2026", count: 3 })).rejects.toThrow();
+    const error = await service
+      .saveFirstEggLog("u1", { skipped: false, date: "12/01/2026", count: 3 })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ZodError);
+    expect((error as ZodError).issues).toEqual([
+      expect.objectContaining({ path: ["date"], message: "Choose a log date" }),
+    ]);
     expect(named("createLog")).toEqual([]);
   });
 });
