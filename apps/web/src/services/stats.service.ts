@@ -155,3 +155,25 @@ export const getDailyTotals = async (params: {
   const rows = await logsRepo.getDailyTotals(db, params.flockId, params.from, params.to);
   return rows.map((row) => ({ date: row.date, total: Number(row.total) }));
 };
+
+export const getBreedRates = async (params: {
+  userId: string;
+  flockId: string;
+  from: string;
+  to: string;
+}): Promise<{ breedId: string | null; total: number }[]> => {
+  await flocksService.assertFlockOwner(params.flockId, params.userId);
+  const rows = await logsRepo.getBreedTotals(db, params.flockId, params.from, params.to);
+  return rows.map((row) => ({ breedId: row.breedId, total: Number(row.total) }));
+};
+
+export const getRangeExpenses = async (params: {
+  userId: string;
+  flockId: string;
+  from: string;
+  to: string;
+}): Promise<{ category: string; total: number }[]> => {
+  await flocksService.assertFlockOwner(params.flockId, params.userId);
+  const rows = await expensesRepo.getCategoryTotals(db, params.flockId, params.from, params.to);
+  return rows.map((row) => ({ category: row.category, total: Number(row.total) }));
+};

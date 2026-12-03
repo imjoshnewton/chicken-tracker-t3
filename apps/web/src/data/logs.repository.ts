@@ -202,3 +202,20 @@ export async function getDailyTotals(
     .groupBy(eggLog.date)
     .orderBy(asc(eggLog.date));
 }
+
+/**
+ * Egg totals per breed for a flock over the half-open range [from, to).
+ * Logs without a breed come back with `breedId: null`.
+ */
+export async function getBreedTotals(
+  dbOrTx: DBOrTx,
+  flockId: string,
+  from: string,
+  to: string,
+) {
+  return dbOrTx
+    .select({ breedId: eggLog.breedId, total: sql<string>`sum(${eggLog.count})` })
+    .from(eggLog)
+    .where(and(eq(eggLog.flockId, flockId), gte(eggLog.date, from), lt(eggLog.date, to)))
+    .groupBy(eggLog.breedId);
+}

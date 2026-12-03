@@ -67,6 +67,15 @@ export const flocksRouter = router({
 
       return flockWithTasks;
     }),
+  getFlockBreeds: protectedProcedure
+    .input(z.object({ flockId: z.string(), includeDeleted: z.boolean().default(false) }))
+    .query(async ({ input, ctx }) => {
+      return flocksService.getFlockBreeds({
+        userId: ctx.session.user.id,
+        flockId: input.flockId,
+        includeDeleted: input.includeDeleted,
+      });
+    }),
   getFlocks: protectedProcedure.query(async ({ ctx }) => {
     return flocksService.getUserFlocks(ctx.session.user.id);
   }),

@@ -1,21 +1,33 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "../trpc";
-import { isDateOnly } from "@flocknerd/shared";
+import { dateRangeInput } from "../../../lib/date-input";
 import * as statsService from "../../../services/stats.service";
 
 export const statsRouter = router({
   getDailyTotals: protectedProcedure
-    .input(
-      z
-        .object({
-          flockId: z.string(),
-          from: z.string().refine(isDateOnly),
-          to: z.string().refine(isDateOnly),
-        })
-        .refine((v) => v.from < v.to),
-    )
+    .input(dateRangeInput)
     .query(async ({ input, ctx }) => {
       return statsService.getDailyTotals({
+        userId: ctx.session.user.id,
+        flockId: input.flockId,
+        from: input.from,
+        to: input.to,
+      });
+    }),
+  getBreedRates: protectedProcedure
+    .input(dateRangeInput)
+    .query(async ({ input, ctx }) => {
+      return statsService.getBreedRates({
+        userId: ctx.session.user.id,
+        flockId: input.flockId,
+        from: input.from,
+        to: input.to,
+      });
+    }),
+  getRangeExpenses: protectedProcedure
+    .input(dateRangeInput)
+    .query(async ({ input, ctx }) => {
+      return statsService.getRangeExpenses({
         userId: ctx.session.user.id,
         flockId: input.flockId,
         from: input.from,

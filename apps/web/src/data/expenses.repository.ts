@@ -1,5 +1,5 @@
 import { expense, flock } from "@lib/db/schema-postgres";
-import { eq, and, desc, between, sql } from "drizzle-orm";
+import { eq, and, desc, between, sql, gte, lt } from "drizzle-orm";
 import { db } from "@lib/db";
 
 type DBOrTx = typeof db;
@@ -150,5 +150,21 @@ export const getExpensesByCategory = async (
     })
     .from(expense)
     .where(and(eq(expense.flockId, flockId), between(expense.date, from, to)))
+    .groupBy(expense.category);
+};
+
+/**
+ * Expense totals per category for a flock over the half-open range [from, to).
+ */
+export const getCategoryTotals = async (
+  dbOrTx: DBOrTx,
+  flockId: string,
+  from: string,
+  to: string,
+) => {
+  return dbOrTx
+    .select({ category: expense.category, total: sql<string>`sum(${expense.amount})` })
+    .from(expense)
+    .where(and(eq(expense.flockId, flockId), gte(expense.date, from), lt(expense.date, to)))
     .groupBy(expense.category);
 };

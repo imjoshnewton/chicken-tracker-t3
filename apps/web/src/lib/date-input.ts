@@ -13,3 +13,12 @@ export const dateInput = z.union([
 /** Date-only strings pass through unchanged; Dates keep the legacy format. */
 export const toDbDate = (value: Date | string): string =>
   typeof value === "string" ? value : format(value, "yyyy-MM-dd HH:mm:ss.SSS");
+
+/** A flock plus a half-open `[from, to)` range of calendar days. */
+export const dateRangeInput = z
+  .object({
+    flockId: z.string(),
+    from: z.string().refine(isDateOnly),
+    to: z.string().refine(isDateOnly),
+  })
+  .refine((v) => v.from < v.to);
