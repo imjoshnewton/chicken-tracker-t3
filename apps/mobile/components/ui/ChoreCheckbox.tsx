@@ -33,7 +33,8 @@ export function ChoreCheckbox({
         checked
           ? { backgroundColor: colors.success, borderColor: colors.success }
           : { backgroundColor: colors.surface, borderColor: colors.sage },
-        disabled && styles.disabled,
+        // A done chore keeps its solid check (Today.html); only an open box fades when it can't be pressed.
+        disabled && !checked && styles.disabled,
         pressed && pressedStyle.pressed,
       ]}
     >
