@@ -1,23 +1,24 @@
 import { currentUsr } from "@lib/auth";
-import { redirect } from "next/navigation";
-import Flock from "./Flock";
+import { isDbBackedUser } from "@lib/db-user";
+import { notFound, redirect } from "next/navigation";
+import { FlockScreen } from "../../../../components/homestead/flock/FlockScreen";
+import { ownsFlock } from "../../../../services/ownership.service";
 
 export const metadata = {
-  title: "FlockNerd - Flock Details",
+  title: "FlockNerd - Flock",
   description: "Flock Stats for Nerds",
 };
 
-// Simplest possible approach for Next.js 15 compatibility
-export default async function Page(props: any) {
-  // Extract params and searchParams from props
-  const searchParams = await props.searchParams;
-  const params = await props.params;
-  const flockId = params.flockId;
-  
-  // const authRes = await auth();
+export const runtime = "nodejs";
+
+export default async function Page(props: { params: Promise<{ flockId: string }> }) {
+  const { flockId } = await props.params;
   const user = await currentUsr();
-
-  if (!user) redirect("/auth/sign-in");
-
-  return <Flock userId={user.id} flockId={flockId} />;
+  if (typeof flockId !== "string" || !isDbBackedUser(user)) notFound();
+  // A flock this user can't see (missing, deleted or someone else's) goes to Today, the same answer for every
+  // case so it says nothing about which. Deleting the open flock revalidates this page before the dialog's
+  // navigation lands; this keeps that render from showing a 404. Today never sends anyone to a flock they
+  // can't see, so this can't loop.
+  if (!(await ownsFlock(flockId, user.id))) redirect("/app");
+  return <FlockScreen flockId={flockId} userId={user.id} />;
 }

@@ -10,6 +10,7 @@ import {
   type BreedInfo,
   type DateOnly,
   type HistoryEntry,
+  type HistoryFilter,
 } from "@flocknerd/shared";
 
 export type HistoryTableRow = {
@@ -59,6 +60,18 @@ export function historyTableRow(e: HistoryEntry, breeds: BreedInfo[]): HistoryTa
     deleteTitle: view.deleteTitle,
     deleteMessage: view.deleteMessage,
   };
+}
+
+/** The empty table's line for the filter shown. */
+export function historyEmptyMessage(filter: HistoryFilter): string {
+  switch (filter) {
+    case "eggs":
+      return "No egg logs yet.";
+    case "expenses":
+      return "No expenses yet.";
+    default:
+      return "Nothing logged yet.";
+  }
 }
 
 export type MonthStripCell = { label: string; value: string; tone?: "action" };

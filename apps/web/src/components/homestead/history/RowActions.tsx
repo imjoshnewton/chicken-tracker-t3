@@ -63,7 +63,7 @@ export const RowActions = forwardRef<
               // Radix skips its toggle when the click is cancelled.
               if (busy) e.preventDefault();
             }}
-            className="text-hs-text-accent hover:bg-hs-bg aria-disabled:opacity-60"
+            className="text-hs-text-accent hover:bg-hs-bg"
           >
             <LuMoreHorizontal aria-hidden="true" size={20} />
           </IconButton>

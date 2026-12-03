@@ -26,19 +26,31 @@ function stateProps({ busy, disabled, type, "aria-busy": ariaBusy }: BaseProps) 
   } as const;
 }
 
-const DISABLED = "disabled:cursor-not-allowed disabled:opacity-60";
+/**
+ * The unavailable look for a control that stays focusable (`aria-disabled`, often while busy). Every button here
+ * and the outline pill carry it; raw `<button>`s that use `aria-disabled` add it themselves.
+ */
+export const ARIA_DISABLED = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
+
+const DISABLED = `disabled:cursor-not-allowed disabled:opacity-60 ${ARIA_DISABLED}`;
+
+const PRIMARY_SIZE = {
+  default: "min-h-[3.25rem] px-6 text-base",
+  /** Beside outline pills in a page header (the summary's Share). */
+  compact: "min-h-11 px-[22px] text-sm",
+} as const;
 
 /** The screen's (or dialog's) one primary action. */
-export const PrimaryButton = forwardRef<HTMLButtonElement, BaseProps>(function PrimaryButton(
-  { busy, onHero, className = "", children, ...rest },
-  ref,
-) {
+export const PrimaryButton = forwardRef<
+  HTMLButtonElement,
+  BaseProps & { size?: keyof typeof PRIMARY_SIZE }
+>(function PrimaryButton({ busy, onHero, size = "default", className = "", children, ...rest }, ref) {
   return (
     <button
       ref={ref}
       {...rest}
       {...stateProps({ busy, ...rest })}
-      className={`inline-flex min-h-[3.25rem] min-w-0 items-center justify-center gap-2 rounded-full bg-hs-action px-6 text-base font-semibold text-hs-on-action ${DISABLED} ${focusRing(onHero)} ${COLOR_TRANSITION} ${className}`}
+      className={`inline-flex min-w-0 items-center justify-center gap-2 rounded-full bg-hs-action ${PRIMARY_SIZE[size]} font-semibold text-hs-on-action ${DISABLED} ${focusRing(onHero)} ${COLOR_TRANSITION} ${className}`}
     >
       {children}
     </button>
@@ -62,7 +74,7 @@ export const OutlineButton = forwardRef<HTMLButtonElement, BaseProps & { tone?: 
 });
 
 /** The outline pill shape without a text colour (callers add one). */
-export const OUTLINE_PILL_BASE = `inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-full border border-hs-border bg-hs-surface px-[18px] text-sm font-semibold hover:bg-hs-bg ${COLOR_TRANSITION}`;
+export const OUTLINE_PILL_BASE = `inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-full border border-hs-border bg-hs-surface px-[18px] text-sm font-semibold hover:bg-hs-bg ${ARIA_DISABLED} ${COLOR_TRANSITION}`;
 
 /** The outline pill look, for links styled as outline buttons. */
 export const OUTLINE_PILL = `${OUTLINE_PILL_BASE} text-hs-primary`;

@@ -20,6 +20,11 @@ type ChoreCompletionsValue = {
   states: Record<string, CompletionState>;
   /** Stable for the provider's lifetime (safe in effect dependencies). */
   controller: ChoreCompletions;
+  /**
+   * How many completions have failed to save in this shell. Bumped before the failed entry is
+   * dropped from `states`, so a check made on that change already sees it. Stable.
+   */
+  failures(): number;
 };
 
 const ChoreCompletionsContext = createContext<ChoreCompletionsValue | null>(null);
@@ -44,6 +49,9 @@ export function ChoreCompletionsProvider({ children }: { children: ReactNode }) 
   const committed = useRef(new Map<string, string>());
   const [committedTick, setCommittedTick] = useState(0);
 
+  const failureCount = useRef(0);
+  const [failures] = useState(() => () => failureCount.current);
+
   const commitRef = useRef<(c: ChoreCompletion) => Promise<void>>(async () => {});
   commitRef.current = (c) =>
     commitCompletion(c, {
@@ -54,7 +62,10 @@ export function ChoreCompletionsProvider({ children }: { children: ReactNode }) 
         committed.current.set(id, fid);
         setCommittedTick((n) => n + 1);
       },
-      onError: () => toast.error("Couldn't update the chore."),
+      onError: () => {
+        failureCount.current += 1;
+        toast.error("Couldn't update the chore.");
+      },
       now: () => new Date(),
     });
 
@@ -93,7 +104,7 @@ export function ChoreCompletionsProvider({ children }: { children: ReactNode }) 
     }
   }, [controller, states, committedTick, flockId, flockQuery.data]);
 
-  const value = useMemo(() => ({ states, controller }), [states, controller]);
+  const value = useMemo(() => ({ states, controller, failures }), [states, controller, failures]);
   return <ChoreCompletionsContext.Provider value={value}>{children}</ChoreCompletionsContext.Provider>;
 }
 

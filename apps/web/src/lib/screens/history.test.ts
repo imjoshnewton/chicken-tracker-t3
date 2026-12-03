@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { NO_VALUE, formatMoney, formatPerDozen, type BreedInfo, type HistoryEntry } from "@flocknerd/shared";
-import { historyTableRow, monthStripCells } from "./history";
+import { historyEmptyMessage, historyTableRow, monthStripCells } from "./history";
 
 const breeds: BreedInfo[] = [{ id: "b1", label: "Orpington", count: 4, averageProduction: 5, deleted: false }];
 
@@ -106,5 +106,13 @@ describe("monthStripCells", () => {
       expect(cells.map((c) => c.label)).toEqual(["December", "Spent", "Per dozen", "Days logged"]);
       expect(cells.map((c) => c.value)).toEqual([NO_VALUE, NO_VALUE, NO_VALUE, NO_VALUE]);
     }
+  });
+});
+
+describe("historyEmptyMessage", () => {
+  test("one message per filter", () => {
+    expect(historyEmptyMessage("all")).toBe("Nothing logged yet.");
+    expect(historyEmptyMessage("eggs")).toBe("No egg logs yet.");
+    expect(historyEmptyMessage("expenses")).toBe("No expenses yet.");
   });
 });

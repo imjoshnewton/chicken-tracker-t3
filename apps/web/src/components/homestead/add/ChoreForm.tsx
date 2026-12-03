@@ -19,7 +19,7 @@ import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
 import { PrimaryButton } from "../ui/Buttons";
 import { Chip } from "../ui/Chip";
 import { ConfirmDialog } from "../ui/HsDialog";
-import { DATE_PILL, FieldError, FIELD_LABEL, TEXT_INPUT } from "./ExpenseForm";
+import { DATE_PILL, FieldError, FIELD_LABEL, TEXT_INPUT } from "../flock/fields";
 
 const MESSAGES = {
   title: "Give the chore a name.",

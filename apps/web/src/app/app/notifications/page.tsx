@@ -1,4 +1,4 @@
-import NotificationsPage from "./NotificationsPage";
+import { NotificationsScreen } from "../../../components/homestead/notifications/NotificationsScreen";
 
 export const metadata = {
   title: "FlockNerd - Notifications",
@@ -8,5 +8,5 @@ export const metadata = {
 export const runtime = "nodejs";
 
 export default function Page() {
-  return <NotificationsPage />;
+  return <NotificationsScreen />;
 }

@@ -47,3 +47,11 @@ export const expenseCategoryOptions: readonly { value: string; label: string }[]
   { value: "medication", label: "Medication" },
   { value: "other", label: "Other" },
 ];
+
+/** Flock types the flock form offers, in order. */
+export const flockTypeOptions: readonly { value: string; label: string }[] = [
+  { value: "chickens", label: "Chickens" },
+  { value: "ducks", label: "Ducks" },
+  { value: "quail", label: "Quail" },
+  { value: "other", label: "Other" },
+];

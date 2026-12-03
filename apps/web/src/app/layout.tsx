@@ -38,13 +38,15 @@ const display = Bricolage_Grotesque({
   weight: ["600", "800"],
   subsets: ["latin"],
   display: "swap",
+  preload: false,
   variable: "--font-display",
 });
 
 const body = Instrument_Sans({
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
   display: "swap",
+  preload: false,
   variable: "--font-body",
 });
 

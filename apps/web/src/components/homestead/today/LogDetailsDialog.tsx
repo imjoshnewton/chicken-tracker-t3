@@ -6,7 +6,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { LuMinus, LuPlus } from "react-icons/lu";
 import { parseHeroCount } from "../../../lib/screens/today";
 import { FOCUS_RING } from "../../shell/NavPill";
-import { DATE_PILL, FIELD_LABEL, FieldError, TEXT_INPUT } from "../add/ExpenseForm";
+import { DATE_PILL, FIELD_LABEL, FieldError, TEXT_INPUT } from "../flock/fields";
 import { IconButton, PrimaryButton } from "../ui/Buttons";
 import { Chip } from "../ui/Chip";
 import { HsDialog } from "../ui/HsDialog";

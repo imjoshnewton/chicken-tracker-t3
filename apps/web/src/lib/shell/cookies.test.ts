@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { APPEARANCE_COOKIE, FLOCK_COOKIE, cookieString, cookieValueFrom } from "./cookies";
+import { APPEARANCE_COOKIE, FLOCK_COOKIE, cookieString, cookieValueFrom, expiredCookieString } from "./cookies";
 
 describe("cookies", () => {
   test("cookie names", () => {
@@ -11,6 +11,10 @@ describe("cookies", () => {
     expect(cookieString("fn-flock", "a b")).toBe(
       "fn-flock=a%20b; Path=/; Max-Age=31536000; SameSite=Lax",
     );
+  });
+
+  test("expiredCookieString clears the cookie at the same path", () => {
+    expect(expiredCookieString("fn-flock")).toBe("fn-flock=; Path=/; Max-Age=0; SameSite=Lax");
   });
 });
 

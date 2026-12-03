@@ -4,12 +4,13 @@ import { useState } from "react";
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { MdLogout, MdManageAccounts } from "react-icons/md";
 
 import { useClerk, useUser } from "@clerk/nextjs";
 
 import { Button } from "@components/ui/button";
+
+import { signOutClearingSelection } from "../../lib/shell/sign-out";
 import {
   Popover,
   PopoverContent,
@@ -43,7 +44,6 @@ export function AccountMenu({
   /** Inside the app shell: 44 px trigger and items, no popover animation under reduced motion. */
   inShell?: boolean;
 }) {
-  const router = useRouter();
   const { signOut } = useClerk();
   const { user } = useUser();
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -118,13 +118,15 @@ export function AccountMenu({
             setIsSigningOut(true);
 
             try {
-              await signOut({
-                redirectUrl: "/",
-              });
-              router.replace("/");
-            } finally {
+              // The next person on this browser starts on their own default flock.
+              await signOutClearingSelection(() => signOut({ redirectUrl: "/" }));
+            } catch {
+              // The helper put the selection back; the button offers it again.
               setIsSigningOut(false);
+              return;
             }
+            // A hard load: drops every cache and module singleton (the sign-out latch included).
+            window.location.assign("/");
           }}
         >
           <MdLogout className="text-lg" />

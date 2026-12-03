@@ -6,9 +6,11 @@ export type NavKey =
   | "notifications"
   | "settings";
 
+export type PrimaryNavKey = "today" | "trends" | "history" | "flock";
+
 export type NavItem = { key: NavKey; label: string; href: string };
 
-export function primaryNav(currentFlockId: string | null): NavItem[] {
+export function primaryNav(currentFlockId: string | null): (NavItem & { key: PrimaryNavKey })[] {
   return [
     { key: "today", label: "Today", href: "/app" },
     { key: "trends", label: "Trends", href: "/app/trends" },
@@ -54,13 +56,30 @@ export function activeNavKey(pathname: string): NavKey | null {
   }
 }
 
-/** The redesigned screens, which render without the legacy light island. */
-const HOMESTEAD_PATHS = new Set(["/app", "/app/trends", "/app/history"]);
+/**
+ * The redesigned screens, which render without the legacy light island: one anchored pattern per
+ * route, each tolerating one trailing slash.
+ */
+export const HOMESTEAD_ROUTES: readonly RegExp[] = [
+  /^\/app\/?$/,
+  /^\/app\/trends\/?$/,
+  /^\/app\/history\/?$/,
+  /^\/app\/notifications\/?$/,
+  /^\/app\/settings\/?$/,
+  // The Flock screen and its monthly summary: the list, /edit and /breeding stay legacy.
+  /^\/app\/flocks\/[^/]+\/?$/,
+  /^\/app\/flocks\/[^/]+\/summary\/?$/,
+];
 
-/** `true` for exactly `/app`, `/app/trends` and `/app/history` (one trailing slash tolerated). */
 export function isHomesteadPath(pathname: string): boolean {
-  const trimmed = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
-  return HOMESTEAD_PATHS.has(trimmed);
+  return HOMESTEAD_ROUTES.some((route) => route.test(pathname));
+}
+
+/** The pages that read an old Logs / Expenses bookmark's `?flock=`: exactly `/app`, `/app/trends` and `/app/history`. */
+const FLOCK_QUERY_ROUTES: readonly RegExp[] = [/^\/app\/?$/, /^\/app\/trends\/?$/, /^\/app\/history\/?$/];
+
+export function acceptsFlockQuery(pathname: string): boolean {
+  return FLOCK_QUERY_ROUTES.some((route) => route.test(pathname));
 }
 
 export function flockIdFromPath(pathname: string): string | null {
@@ -70,13 +89,13 @@ export function flockIdFromPath(pathname: string): string | null {
 }
 
 /**
- * The flock a location names: the path's (`/app/flocks/{id}/…`), else on a Homestead page its
+ * The flock a location names: the path's (`/app/flocks/{id}/…`), else on a page that accepts it its
  * `?flock=` (from an old Logs / Expenses bookmark), else null.
  */
 export function flockIdFromLocation(pathname: string, search: string): string | null {
   const fromPath = flockIdFromPath(pathname);
   if (fromPath) return fromPath;
-  if (!isHomesteadPath(pathname)) return null;
+  if (!acceptsFlockQuery(pathname)) return null;
   return new URLSearchParams(search).get("flock") || null;
 }
 
@@ -95,7 +114,7 @@ export function flockSwitchHref(
   search: string,
   flockId: string,
 ): string | null {
-  if (isHomesteadPath(pathname)) {
+  if (acceptsFlockQuery(pathname)) {
     // Navigate to the bare path so the old ?flock stops applying; otherwise only select.
     return new URLSearchParams(search).has("flock") ? pathname : null;
   }

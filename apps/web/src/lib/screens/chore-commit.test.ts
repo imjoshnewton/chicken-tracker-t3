@@ -82,4 +82,16 @@ describe("commitCompletion", () => {
     await commitCompletion(C, nullCase.d);
     expect(nullCase.updates[0]!<Flock>(flock())!.tasks[0]!.completedAt).toBe(utcTimestamp(NOW));
   });
+  test("a failed save reports through onError before the returned promise rejects", async () => {
+    const order: string[] = [];
+    const { d } = deps({ markComplete: () => Promise.reject(new Error("offline")) });
+    d.onError.mockImplementation(() => {
+      order.push("onError");
+    });
+    const run = commitCompletion(C, d).catch(() => {
+      order.push("rejected");
+    });
+    await run;
+    expect(order).toEqual(["onError", "rejected"]);
+  });
 });

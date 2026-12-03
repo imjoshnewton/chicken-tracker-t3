@@ -3,11 +3,12 @@
 import { expenseCategoryOptions, refreshAfterExpense } from "@flocknerd/shared";
 import { trpc } from "@utils/trpc";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import { emptyExpenseForm, expenseSubmission, type ExpenseFormState } from "../../../lib/screens/add-forms";
 import type { SaveLock } from "../../../lib/screens/save-lock";
 import { FOCUS_RING } from "../../shell/NavPill";
+import { DATE_PILL, FIELD_LABEL, FieldError, TEXT_INPUT } from "../flock/fields";
 import { PrimaryButton } from "../ui/Buttons";
 import { Chip } from "../ui/Chip";
 import { useToday } from "../ui/useToday";
@@ -174,21 +175,3 @@ export function ExpenseForm({
     </form>
   );
 }
-
-/** A form label, 13 px accent. */
-export const FIELD_LABEL = "min-w-0 text-[0.8125rem] font-semibold text-hs-text-accent";
-
-/** A text field. */
-export const TEXT_INPUT = `min-h-12 w-full min-w-0 rounded-[14px] border border-hs-border bg-hs-surface px-3.5 text-base text-hs-text placeholder:text-hs-text-muted ${FOCUS_RING}`;
-
-/** An error under a field, or under the form when a save fails. */
-export function FieldError({ id, children }: { id?: string; children: ReactNode }) {
-  return (
-    <p id={id} role="alert" className="min-w-0 text-sm font-medium text-hs-warm-text">
-      {children}
-    </p>
-  );
-}
-
-/** A native date/time input shown as the muted pill. */
-export const DATE_PILL = `min-h-11 min-w-0 rounded-full bg-hs-surface-muted px-3 text-sm font-semibold tabular-nums text-hs-primary ${FOCUS_RING}`;

@@ -9,6 +9,16 @@ export function cookieString(name: string, value: string): string {
   return `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${ONE_YEAR_SECONDS}; SameSite=Lax`;
 }
 
+/** Expires `name` at the same path, so the browser drops it. */
+export function expiredCookieString(name: string): string {
+  return `${name}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
+/** Client only. */
+export function clearCookie(name: string): void {
+  document.cookie = expiredCookieString(name);
+}
+
 /** Client only. */
 export function writeCookie(name: string, value: string): void {
   document.cookie = cookieString(name, value);

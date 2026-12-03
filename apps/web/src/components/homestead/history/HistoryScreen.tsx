@@ -27,7 +27,7 @@ import { trpc } from "@utils/trpc";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import toast from "react-hot-toast";
-import { historyTableRow, monthStripCells } from "../../../lib/screens/history";
+import { historyEmptyMessage, historyTableRow, monthStripCells } from "../../../lib/screens/history";
 import { isAlreadyDeleted, snapshotOf } from "../../../lib/screens/history-query";
 import type { ShellFlock } from "../../../lib/shell/current-flock";
 import { FOCUS_RING } from "../../shell/NavPill";
@@ -297,10 +297,12 @@ function HistoryForFlock({
     table = (
       <Card>
         <div className="flex min-w-0 flex-col items-start gap-3.5">
-          <p className="min-w-0 text-[0.9375rem] text-hs-text-accent">Nothing logged yet.</p>
-          <Link href="/app" className={`${OUTLINE_PILL} ${FOCUS_RING}`}>
-            Log today&apos;s eggs
-          </Link>
+          <p className="min-w-0 text-[0.9375rem] text-hs-text-accent">{historyEmptyMessage(filter)}</p>
+          {filter !== "expenses" ? (
+            <Link href="/app" className={`${OUTLINE_PILL} ${FOCUS_RING}`}>
+              Log today&apos;s eggs
+            </Link>
+          ) : null}
         </div>
       </Card>
     );

@@ -2,29 +2,20 @@
 
 import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { LuBarChart3, LuEgg, LuHistory, LuHome, LuPlus } from "react-icons/lu";
+import { LuPlus } from "react-icons/lu";
 import { primaryNav, secondaryNav, type NavKey } from "../../lib/shell/nav";
+import { signOutClearingSelection } from "../../lib/shell/sign-out";
 import { useAddDialog } from "../homestead/add/AddDialogProvider";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 import { FlockSwitcher } from "./FlockSwitcher";
 import { LogoMark } from "./LogoMark";
-import { COLOR_TRANSITION, FOCUS_RING, NavPill, sidebarItemClass } from "./NavPill";
+import { PRIMARY_ICONS } from "./nav-icons";
+import { COLOR_TRANSITION, FOCUS_RING, NavPill } from "./NavPill";
 import { NotificationsLink } from "./NotificationsLink";
 
-const ICON_CLASS = "shrink-0";
-
-export const PRIMARY_ICONS: Partial<Record<NavKey, React.ReactNode>> = {
-  today: <LuHome aria-hidden="true" size={20} className={ICON_CLASS} />,
-  trends: <LuBarChart3 aria-hidden="true" size={20} className={ICON_CLASS} />,
-  history: <LuHistory aria-hidden="true" size={20} className={ICON_CLASS} />,
-  flock: <LuEgg aria-hidden="true" size={20} className={ICON_CLASS} />,
-};
-
-/** Clerk sign-out with a pending state; the look comes from the caller. */
+/** Clerk sign-out with a pending state, for onboarding (the shell signs out from Settings); the look comes from the caller. */
 export function SignOutButton({ className }: { className: string }) {
-  const router = useRouter();
   const { signOut } = useClerk();
   const [pending, setPending] = useState(false);
 
@@ -36,11 +27,15 @@ export function SignOutButton({ className }: { className: string }) {
       onClick={async () => {
         setPending(true);
         try {
-          await signOut({ redirectUrl: "/" });
-          router.replace("/");
-        } finally {
+          // The next person on this browser starts on their own default flock.
+          await signOutClearingSelection(() => signOut({ redirectUrl: "/" }));
+        } catch {
+          // Nothing was cleared for good (the helper put the selection back); the button offers it again.
           setPending(false);
+          return;
         }
+        // A hard load: drops every cache and module singleton (the sign-out latch included).
+        window.location.assign("/");
       }}
     >
       <span className="min-w-0 truncate">{pending ? "Signing out…" : "Sign out"}</span>
@@ -107,9 +102,6 @@ export function Sidebar({ active }: { active: NavKey | null }) {
             label={settings.label}
             active={active === "settings"}
           />
-        </li>
-        <li>
-          <SignOutButton className={sidebarItemClass(false)} />
         </li>
       </ul>
     </nav>

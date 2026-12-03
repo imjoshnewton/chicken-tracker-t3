@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  acceptsFlockQuery,
   activeNavKey,
   badgeText,
   flockIdFromLocation,
@@ -121,6 +122,11 @@ describe("flockSwitchHref", () => {
   test("?flock elsewhere is ignored", () => {
     expect(flockSwitchHref("/app/settings", "?flock=a", "b")).toBeNull();
   });
+  test("summary keeps an old notification link's month", () => {
+    expect(flockSwitchHref("/app/flocks/a/summary", "?month=11&year=2026", "b")).toBe(
+      "/app/flocks/b/summary?month=11&year=2026",
+    );
+  });
 });
 
 describe("flockIdFromLocation", () => {
@@ -159,13 +165,56 @@ describe("unread badge", () => {
 });
 
 describe("isHomesteadPath", () => {
-  test.each(["/app", "/app/", "/app/trends", "/app/trends/", "/app/history", "/app/history/"])("%s -> true", (path) => {
+  test.each([
+    "/app",
+    "/app/",
+    "/app/trends",
+    "/app/trends/",
+    "/app/history",
+    "/app/history/",
+    "/app/notifications",
+    "/app/notifications/",
+    "/app/flocks/a",
+    "/app/flocks/a/",
+    "/app/flocks/a/summary",
+    "/app/flocks/a/summary/",
+    "/app/settings",
+    "/app/settings/",
+  ])("%s -> true", (path) => {
     expect(isHomesteadPath(path)).toBe(true);
   });
-  test.each(["/app/flocks", "/app/history/x", "/app/trendsx", "/app/settings", "/app//", "/", "", "/apps"])(
+  test.each([
+    "/app/flocks",
+    "/app/flocks/",
+    "/app/flocks/a/edit",
+    "/app/flocks/a/breeding",
+    "/app/flocks/a/summary/x",
+    "/app/flocks//summary",
+    "/app/flocks/a//",
+    "/app/flocks//",
+    "/app/history/x",
+    "/app/trendsx",
+    "/app/notificationsx",
+    "/app/notifications/x",
+    "/app/settings/x",
+    "/app/settingsx",
+    "/app//",
+    "/",
+    "",
+    "/apps",
+  ])(
     "%p -> false",
     (path) => {
       expect(isHomesteadPath(path)).toBe(false);
     },
   );
+});
+
+describe("acceptsFlockQuery", () => {
+  test.each(["/app", "/app/trends/", "/app/history"])("%s -> true", (path) => {
+    expect(acceptsFlockQuery(path)).toBe(true);
+  });
+  test.each(["/app/flocks/a", "/app/settings", "/app/notifications"])("%s -> false", (path) => {
+    expect(acceptsFlockQuery(path)).toBe(false);
+  });
 });
