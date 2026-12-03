@@ -6,6 +6,7 @@ import {
   toShellFlocks,
   type PendingSwitch,
 } from "./current-flock";
+import { selectedFlockSnapshot } from "./selected-flock-store";
 
 const flocks = [{ id: "a" }, { id: "b" }, { id: "c" }];
 
@@ -54,6 +55,27 @@ describe("resolveShellFlockId", () => {
 
   test("selection on Logs (no href, no pending): the selection", () => {
     expect(resolve({ selectedId: "b", routeFlockId: null })).toBe("b");
+  });
+});
+
+describe("remount with a stored selection (cached server prop is stale)", () => {
+  test("stored B beats the stale prop A", () => {
+    const selectedId = selectedFlockSnapshot("b", "a");
+    expect(resolve({ selectedId, defaultFlockId: "c" })).toBe("b");
+  });
+
+  test("a stored id that is no longer owned falls back past the stale prop to the default", () => {
+    const selectedId = selectedFlockSnapshot("gone", "a");
+    expect(resolve({ selectedId, defaultFlockId: "c" })).toBe("c");
+  });
+
+  test("the route's flock still wins over a stored selection", () => {
+    const selectedId = selectedFlockSnapshot("b", "a");
+    expect(resolve({ routeFlockId: "c", selectedId })).toBe("c");
+  });
+
+  test("nothing stored: the server prop applies as before", () => {
+    expect(resolve({ selectedId: selectedFlockSnapshot(null, "a"), defaultFlockId: "c" })).toBe("a");
   });
 });
 

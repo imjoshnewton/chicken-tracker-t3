@@ -8,6 +8,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   useTransition,
   type ReactNode,
 } from "react";
@@ -20,6 +21,7 @@ import {
   type ShellFlock,
 } from "../../lib/shell/current-flock";
 import { flockIdFromPath } from "../../lib/shell/nav";
+import { selectedFlockSnapshot, selectedFlockStore } from "../../lib/shell/selected-flock-store";
 
 type CurrentFlockContextValue = {
   flocks: ShellFlock[];
@@ -51,7 +53,11 @@ export function CurrentFlockProvider({
   const search = params ? `?${params}` : "";
   const [isPending, startTransition] = useTransition();
 
-  const [selectedId, setSelectedId] = useState<string | null>(initialCookieFlockId);
+  const selectedId = useSyncExternalStore(
+    selectedFlockStore.subscribe,
+    () => selectedFlockSnapshot(selectedFlockStore.get(), initialCookieFlockId),
+    () => initialCookieFlockId,
+  );
   const [pending, setPending] = useState<PendingSwitch | null>(null);
   const [cookieValue, setCookieValue] = useState<string | null>(initialCookieFlockId);
 
@@ -72,13 +78,13 @@ export function CurrentFlockProvider({
     if (currentId !== null && shouldWriteFlockCookie(currentId, cookieValue)) {
       writeCookie(FLOCK_COOKIE, currentId);
       setCookieValue(currentId);
-      setSelectedId(currentId);
+      selectedFlockStore.set(currentId);
     }
   }, [currentId, cookieValue]);
 
   const select = useCallback(
     (id: string, href: string | null) => {
-      setSelectedId(id);
+      selectedFlockStore.set(id);
       writeCookie(FLOCK_COOKIE, id);
       setCookieValue(id);
       if (href !== null) {
