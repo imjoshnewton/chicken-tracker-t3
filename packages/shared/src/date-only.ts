@@ -56,3 +56,8 @@ export function utcTimestampToDateOnly(ts: string): DateOnly | null {
   if (Number.isNaN(date.getTime())) return null;
   return toDateOnly(date);
 }
+
+/** `YYYY-MM-DD HH:mm:ss.SSS` in UTC, the format the server stores timestamps (e.g. `completedAt`) in. */
+export function utcTimestamp(now: Date): string {
+  return now.toISOString().replace("T", " ").replace("Z", "");
+}

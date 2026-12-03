@@ -1,5 +1,5 @@
 import { useUser } from "@clerk/clerk-expo";
-import { addDaysDateOnly, dailyTarget, formatDateOnly, type DateOnly } from "@flocknerd/shared";
+import { addDaysDateOnly, dailyTarget, formatDateOnly, utcTimestamp, type DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -34,7 +34,7 @@ import {
 } from "../../../components/ui";
 import { useTodayOnFocus } from "../../../hooks/useToday";
 import { createChoreCompletions, type ChoreCompletion, type CompletionState } from "../../../lib/choreCompletions";
-import { choreToggleAction, idsToSettle, utcTimestamp, withTaskCompleted } from "../../../lib/choreRows";
+import { choreToggleAction, idsToSettle, withTaskCompleted } from "../../../lib/choreRows";
 import { logStatus, type JustLogged } from "../../../lib/logStatus";
 import { showErrorToast } from "../../../lib/toast";
 import {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { todayDateOnly, utcTimestampToDateOnly } from "@flocknerd/shared";
+import { todayDateOnly, utcTimestamp } from "@flocknerd/shared";
 
-import { choreRowView, choresLeft, choreToggleAction, idsToSettle, utcTimestamp, withTaskCompleted } from "./choreRows";
+import { choreRowView, choresLeft, choreToggleAction, idsToSettle, withTaskCompleted } from "./choreRows";
 import { choresForToday, type ChoreItem, type ChoreTask } from "./today";
 
 function task(id: string, over: Partial<ChoreTask> = {}): ChoreTask {
@@ -103,18 +103,6 @@ describe("idsToSettle", () => {
   it("never settles a chore that is not saving", () => {
     expect(idsToSettle(new Map([["a", "f1"]]), { a: "undoable" }, "f1", [])).toEqual([]);
     expect(idsToSettle(new Map([["a", "f1"]]), {}, "f1", [])).toEqual([]);
-  });
-});
-
-describe("utcTimestamp", () => {
-  it("formats an instant as the server's UTC timestamp string", () => {
-    expect(utcTimestamp(new Date(Date.UTC(2026, 11, 2, 23, 30, 0, 5)))).toBe("2026-12-02 23:30:00.005");
-  });
-  it("round-trips through utcTimestampToDateOnly to the local day", () => {
-    const now = new Date(2026, 11, 2, 0, 30);
-    expect(utcTimestampToDateOnly(utcTimestamp(now))).toBe("2026-12-02");
-    const late = new Date(2026, 11, 2, 23, 30);
-    expect(utcTimestampToDateOnly(utcTimestamp(late))).toBe("2026-12-02");
   });
 });
 

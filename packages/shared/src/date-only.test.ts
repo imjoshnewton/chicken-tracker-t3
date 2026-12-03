@@ -6,6 +6,7 @@ import {
   isDateOnly,
   toDateOnly,
   todayDateOnly,
+  utcTimestamp,
   utcTimestampToDateOnly,
 } from "./date-only";
 
@@ -43,5 +44,14 @@ describe("date-only", () => {
     expect(utcTimestampToDateOnly("2026-12-02 23:30:00")).toBe(local);
     expect(utcTimestampToDateOnly("")).toBeNull();
     expect(utcTimestampToDateOnly("nope")).toBeNull();
+  });
+  it("formats an instant as a UTC timestamp string", () => {
+    expect(utcTimestamp(new Date(Date.UTC(2026, 11, 2, 23, 30, 0, 5)))).toBe("2026-12-02 23:30:00.005");
+  });
+  it("round-trips a UTC timestamp to the local day", () => {
+    const early = new Date(2026, 11, 2, 0, 30);
+    expect(utcTimestampToDateOnly(utcTimestamp(early))).toBe("2026-12-02");
+    const late = new Date(2026, 11, 2, 23, 30);
+    expect(utcTimestampToDateOnly(utcTimestamp(late))).toBe("2026-12-02");
   });
 });

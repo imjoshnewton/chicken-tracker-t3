@@ -1,4 +1,4 @@
-import { addDaysDateOnly, dateOnlyToLocalDate, type DateOnly } from "@flocknerd/shared";
+import { addDaysDateOnly, dateOnlyToLocalDate, utcTimestamp, type DateOnly } from "@flocknerd/shared";
 import { Redirect } from "expo-router";
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -29,7 +29,6 @@ import { WeekCard } from "../../components/today/WeekCard";
 import { useToday } from "../../hooks/useToday";
 import { emptyExpenseDraft, type ExpenseDraft } from "../../lib/addDraft";
 import type { CompletionState } from "../../lib/choreCompletions";
-import { utcTimestamp } from "../../lib/choreRows";
 import { logStatus } from "../../lib/logStatus";
 import {
   buildDailySeries,
