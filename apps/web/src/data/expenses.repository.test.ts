@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 // The repository only needs a query builder: no connection is made.
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 
-const { deleteExpense, getFlockExpensePage } = await import("./expenses.repository");
+const { deleteExpense, getFlockExpensePage, updateExpense } = await import("./expenses.repository");
 const builder = drizzle.mock() as never;
 
 describe("expenses repository", () => {
@@ -23,4 +23,25 @@ describe("expenses repository", () => {
     expect(sql).toContain("offset");
     expect(params).toEqual(["f1", 26, 50]);
   });
+
+  test("updateExpense only matches expenses in the user's own flocks and never moves the expense", () => {
+    const { sql, params } = updateExpense(builder, "e1", "u1", {
+      date: "2026-12-01",
+      amount: 12.5,
+      category: "feed",
+      memo: null,
+    }).toSQL();
+    expect(sql).toContain('"userId"');
+    expect(sql).toContain('"flockId" in (select');
+    expect(sql).toContain("returning");
+    expect(params).toContain("e1");
+    expect(params).toContain("u1");
+    const setClause = sql.slice(sql.indexOf(" set "), sql.indexOf(" where "));
+    expect(setClause).not.toContain('"flockId" =');
+    expect(setClause).toContain('"date" =');
+    expect(setClause).toContain('"amount" =');
+    expect(setClause).toContain('"category" =');
+    expect(setClause).toContain('"memo" =');
+  });
 });
+

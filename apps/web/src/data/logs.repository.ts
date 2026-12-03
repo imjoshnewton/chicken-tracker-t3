@@ -103,6 +103,51 @@ export function deleteLog(dbOrTx: DBOrTx, logId: string, userId: string) {
     .returning();
 }
 
+export type EggLogRow = typeof eggLog.$inferSelect;
+
+/** The flock id of a log in one of the user's flocks, as a query (one row or none). */
+export function ownedLogFlockIdQuery(dbOrTx: DBOrTx, logId: string, userId: string) {
+  return dbOrTx
+    .select({ flockId: eggLog.flockId })
+    .from(eggLog)
+    .innerJoin(flock, eq(flock.id, eggLog.flockId))
+    .where(and(eq(eggLog.id, logId), eq(flock.userId, userId)))
+    .limit(1);
+}
+
+/** The flock id of a log in one of the user's flocks; null when missing or another user's. */
+export async function getOwnedLogFlockId(
+  dbOrTx: DBOrTx,
+  logId: string,
+  userId: string,
+): Promise<string | null> {
+  const [row] = await ownedLogFlockIdQuery(dbOrTx, logId, userId);
+  return row?.flockId ?? null;
+}
+
+/**
+ * Updates a log only when it belongs to one of the user's flocks; returns the
+ * updated row, or nothing when the id is missing or belongs to another user.
+ * The log's flock is never changed.
+ */
+export function updateLog(
+  dbOrTx: DBOrTx,
+  logId: string,
+  userId: string,
+  data: { date: string; count: number; breedId: string | null; notes: string | null },
+) {
+  return dbOrTx
+    .update(eggLog)
+    .set({ date: data.date, count: data.count, breedId: data.breedId, notes: data.notes })
+    .where(
+      and(
+        eq(eggLog.id, logId),
+        inArray(eggLog.flockId, dbOrTx.select({ id: flock.id }).from(flock).where(eq(flock.userId, userId))),
+      ),
+    )
+    .returning();
+}
+
 export type FlockLogItem = {
   id: string;
   date: string;

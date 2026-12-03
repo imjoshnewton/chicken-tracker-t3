@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { dateInput } from "../../../lib/date-input";
+import { EGG_COUNT_MAX, ENTRY_NOTE_MAX } from "@flocknerd/shared";
+import { dateInput, dateOnlyInput } from "../../../lib/date-input";
 import { protectedProcedure, router } from "../trpc";
 import * as logsService from "../../../services/logs.service";
 
@@ -41,6 +42,19 @@ export const logsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       return logsService.deleteLog(input.id, ctx.session.user.id);
+    }),
+  updateLog: protectedProcedure
+    .input(
+      z.object({
+        id: z.string().min(1),
+        date: dateOnlyInput,
+        count: z.number().int().min(0).max(EGG_COUNT_MAX),
+        breedId: z.string().min(1).nullable(),
+        notes: z.string().max(ENTRY_NOTE_MAX),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      return logsService.updateLog(input, ctx.session.user.id);
     }),
   getFlockLogPage: protectedProcedure
     .input(z.object({ flockId: z.string(), cursor: z.number().int().min(0).default(0) }))

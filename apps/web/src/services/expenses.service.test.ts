@@ -27,10 +27,13 @@ const executeWithRetry = mock(async <T>(fn: () => Promise<T>) => {
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({ executeWithRetry, withTransaction: async () => undefined }));
 const createExpenseRepo = mock(async (..._args: unknown[]) => []);
+let updated: (typeof ownExpense)[] = [];
+const updateExpenseRepo = mock(async (..._args: unknown[]) => updated);
 mock.module("../data/expenses.repository", () => ({
   getFlockExpensePage,
   deleteExpense,
   createExpense: createExpenseRepo,
+  updateExpense: updateExpenseRepo,
 }));
 mock.module("../data/flocks.repository", () => ({}));
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
@@ -139,3 +142,40 @@ describe("expenses service createExpense", () => {
     expect(row.id).not.toBe("x");
   });
 });
+
+describe("expenses service updateExpense", () => {
+  const input = { id: "e1", date: "2026-12-02", amount: 20, category: "feed", memo: "" };
+  const updatedRow = { ...ownExpense, date: "2026-12-02", amount: 20 };
+
+  beforeEach(() => {
+    updated = [updatedRow];
+    updateExpenseRepo.mockClear();
+    executeWithRetry.mockClear();
+  });
+
+  test("another user's expense or a missing id is NOT_FOUND, without a retry", async () => {
+    updated = [];
+    expect(await code(service.updateExpense(input, "u1"))).toBe("NOT_FOUND");
+    expect(updateExpenseRepo).toHaveBeenCalledTimes(1);
+    expect(executeWithRetry).toHaveBeenCalledTimes(1);
+  });
+
+  test("the repository gets ids, user and only the edit fields; empty memo is null", async () => {
+    await service.updateExpense({ ...input, flockId: "f9", userId: "u2" } as never, "u1");
+    expect(updateExpenseRepo.mock.calls[0]?.slice(1)).toEqual([
+      "e1",
+      "u1",
+      { date: "2026-12-02", amount: 20, category: "feed", memo: null },
+    ]);
+  });
+
+  test("memo and category are trimmed", async () => {
+    await service.updateExpense({ ...input, memo: "  bag ", category: " feed  " }, "u1");
+    expect(updateExpenseRepo.mock.calls[0]?.[3]).toMatchObject({ memo: "bag", category: "feed" });
+  });
+
+  test("the updated row is returned", async () => {
+    expect(await service.updateExpense(input, "u1")).toEqual(updatedRow);
+  });
+});
+

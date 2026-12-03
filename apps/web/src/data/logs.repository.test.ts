@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 // The repository only needs a query builder: no connection is made.
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 
-const { deleteLog, getFlockLogPage } = await import("./logs.repository");
+const { deleteLog, getFlockLogPage, ownedLogFlockIdQuery, updateLog } = await import("./logs.repository");
 const builder = drizzle.mock() as never;
 
 describe("logs repository", () => {
@@ -23,4 +23,33 @@ describe("logs repository", () => {
     expect(sql).toContain("offset");
     expect(params).toEqual(["f1", 26, 50]);
   });
+
+  test("updateLog only matches logs in the user's own flocks and never moves the log", () => {
+    const { sql, params } = updateLog(builder, "l1", "u1", {
+      date: "2026-12-01",
+      count: 4,
+      breedId: null,
+      notes: null,
+    }).toSQL();
+    expect(sql).toContain('"userId"');
+    expect(sql).toContain('"flockId" in (select');
+    expect(sql).toContain("returning");
+    expect(params).toContain("l1");
+    expect(params).toContain("u1");
+    const setClause = sql.slice(sql.indexOf(" set "), sql.indexOf(" where "));
+    expect(setClause).not.toContain('"flockId" =');
+    expect(setClause).toContain('"date" =');
+    expect(setClause).toContain('"count" =');
+    expect(setClause).toContain('"breedId" =');
+    expect(setClause).toContain('"notes" =');
+  });
+
+  test("getOwnedLogFlockId reads the log's flock only through a flock of the user", () => {
+    const { sql, params } = ownedLogFlockIdQuery(builder, "l1", "u1").toSQL();
+    expect(sql).toContain('"flockId"');
+    expect(sql).toContain("join");
+    expect(sql).toContain('"userId"');
+    expect(params).toEqual(["l1", "u1", 1]);
+  });
 });
+
