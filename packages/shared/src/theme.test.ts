@@ -27,6 +27,9 @@ describe("palette contrast", () => {
     expect(contrastRatio(palette.hero.text, palette.hero.strip)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(palette.light.action, palette.hero.strip)).toBeGreaterThanOrEqual(3);
   });
+  it("Add button icon on the fixed warm fill (non-text 3:1)", () => {
+    expect(contrastRatio(palette.hero.onWarm, palette.hero.warm)).toBeGreaterThanOrEqual(3);
+  });
   it("selected controls (hero fill) in both themes", () => {
     expect(contrastRatio(palette.hero.text, palette.hero.bg)).toBeGreaterThanOrEqual(4.5);
   });

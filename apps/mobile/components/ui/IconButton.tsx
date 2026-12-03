@@ -25,7 +25,7 @@ export function IconButton({
   const look = {
     surface: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, color: colors.primary },
     primary: { backgroundColor: colors.primary, borderColor: colors.primary, borderWidth: 0, color: colors.onPrimary },
-    warm: { backgroundColor: colors.warm, borderColor: colors.warm, borderWidth: 0, color: hero.text },
+    warm: { backgroundColor: hero.warm, borderColor: hero.warm, borderWidth: 0, color: hero.onWarm },
     heroInset: { backgroundColor: hero.inset, borderColor: hero.inset, borderWidth: 0, color: hero.text },
   }[variant];
 

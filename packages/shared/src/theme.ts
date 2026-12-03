@@ -77,6 +77,9 @@ export const palette = {
     inset: "rgba(255,255,255,0.14)",
     /** Solid fill for the stat strip inside the hero card (the rgba overlay fails 4.5:1 for 12pt labels). */
     strip: "#466573",
+    /** The round Add button keeps its warm fill in both themes (dark mockup), with a white icon. */
+    warm: "#B5553D",
+    onWarm: "#FFFFFF",
   },
 } as const;
 
