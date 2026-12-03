@@ -1,6 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { utcTimestamp } from "../date-only";
-import { groupNotifications, notificationPath, type NotificationItem } from "./notifications";
+import { groupNotifications, markAllRead, notificationPath, type NotificationItem } from "./notifications";
 
 describe("notificationPath", () => {
   it("keeps a local path with its query", () => {
@@ -100,5 +100,59 @@ describe("groupNotifications", () => {
     expect(groups[0]!.key).toBe("earlier");
     expect(groups[0]!.rows[0]!.when).toBe("Fri, Nov 28, 2025");
     expect(groups[0]!.rows[0]!.target).toBeNull();
+  });
+});
+
+describe("markAllRead", () => {
+  const DONE = { done: true };
+  const isDone = (e: unknown) => e === DONE;
+
+  test("sends one at a time in order; an accepted rejection counts as done", async () => {
+    const events: string[] = [];
+    const settle: Record<string, () => void> = {};
+    const send = (id: string) => {
+      events.push(`start ${id}`);
+      return new Promise<void>((resolve, reject) => {
+        settle[id] = () => {
+          events.push(`end ${id}`);
+          if (id === "b") reject(new Error("x"));
+          else if (id === "c") reject(DONE);
+          else resolve();
+        };
+      });
+    };
+    const running = markAllRead(["a", "b", "c"], send, isDone);
+    await Promise.resolve();
+    expect(events).toEqual(["start a"]);
+    settle.a!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(events).toEqual(["start a", "end a", "start b"]);
+    settle.b!();
+    await new Promise((r) => setTimeout(r, 0));
+    settle.c!();
+    expect(await running).toEqual({ failed: ["b"] });
+    expect(events).toEqual(["start a", "end a", "start b", "end b", "start c", "end c"]);
+  });
+
+  test("a send that throws synchronously counts as failed", async () => {
+    const send = (id: string) => {
+      if (id === "a") throw new Error("sync");
+      return Promise.resolve();
+    };
+    expect(await markAllRead(["a", "b"], send, isDone)).toEqual({ failed: ["a"] });
+  });
+
+  test("an empty list sends nothing", async () => {
+    let sent = 0;
+    const result = await markAllRead(
+      [],
+      () => {
+        sent += 1;
+        return Promise.resolve();
+      },
+      isDone,
+    );
+    expect(sent).toBe(0);
+    expect(result).toEqual({ failed: [] });
   });
 });

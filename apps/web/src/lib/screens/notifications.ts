@@ -17,23 +17,4 @@ export function rowLabels(row: { title: string; target: string | null; unread: b
   };
 }
 
-/**
- * Marks each id read, one request at a time in order (the next starts once the previous settles). A rejection
- * `isDone` accepts (the notification is already gone) counts as done; any other failure is listed in `failed`.
- * Never rejects.
- */
-export async function markAllRead(
-  ids: string[],
-  send: (id: string) => Promise<unknown>,
-  isDone: (e: unknown) => boolean,
-): Promise<{ failed: string[] }> {
-  const failed: string[] = [];
-  for (const id of ids) {
-    try {
-      await send(id);
-    } catch (e) {
-      if (!isDone(e)) failed.push(id);
-    }
-  }
-  return { failed };
-}
+export { markAllRead } from "@flocknerd/shared";
