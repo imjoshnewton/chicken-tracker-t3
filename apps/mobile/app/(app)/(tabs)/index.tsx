@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import AddFlockModal from "../../../components/AddFlockModal";
 import { FlockSwitcherSheet } from "../../../components/sheets/FlockSwitcherSheet";
+import { LogDetailsSheet } from "../../../components/sheets/LogDetailsSheet";
 import { CountPadSheet } from "../../../components/today/CountPadSheet";
 import { EggHero } from "../../../components/today/EggHero";
 import { TodayHeader } from "../../../components/today/TodayHeader";
@@ -41,6 +42,7 @@ export default function TodayScreen() {
 
   const switcher = useRef<SheetHandle>(null);
   const pad = useRef<SheetHandle>(null);
+  const details = useRef<SheetHandle>(null);
   const [showAddFlock, setShowAddFlock] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -100,6 +102,16 @@ export default function TodayScreen() {
     justLogged,
   });
 
+  // Shared by the hero's Log button and the details sheet once the server has confirmed a log for `c`.
+  const recordLogged = (c: { flockId: string; date: DateOnly; count: number; totalBefore: number }, refreshed: boolean) => {
+    const totalAfter = c.totalBefore + c.count;
+    if (!refreshed) setUnrefreshed({ key: `${c.flockId}|${c.date}`, totalAfter, at: Date.now() });
+    setJustLogged({ flockId: c.flockId, date: c.date, count: c.count, totalAfter });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    AccessibilityInfo.announceForAccessibility(`Logged ${c.count} ${c.count === 1 ? "egg" : "eggs"}`);
+    if (!refreshed) showErrorToast("Saved. Couldn't refresh.");
+  };
+
   const onLog = async () => {
     if (inFlight.current || !flockId || !key || !series || status.buttonDisabled) return;
     // The target is captured now; the result applies only to it.
@@ -119,7 +131,6 @@ export default function TodayScreen() {
         showErrorToast("Couldn't log eggs. Try again.");
         return;
       }
-      const totalAfter = captured.totalBefore + captured.count;
       let refreshed = true;
       try {
         // fetch (unlike invalidate) rejects when the refetch fails.
@@ -127,21 +138,18 @@ export default function TodayScreen() {
       } catch {
         refreshed = false;
       }
-      if (!refreshed) setUnrefreshed({ key: captured.key, totalAfter, at: Date.now() });
-      setJustLogged({ flockId: captured.flockId, date: captured.date, count: captured.count, totalAfter });
-      setLogging(false);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      AccessibilityInfo.announceForAccessibility(
-        `Logged ${captured.count} ${captured.count === 1 ? "egg" : "eggs"}`,
-      );
-      if (!refreshed) showErrorToast("Saved. Couldn't refresh.");
-      await Promise.all([
-        utils.stats.getDailyTotals.invalidate(),
-        utils.stats.getStats.invalidate(),
-        utils.flocks.getFlock.invalidate(),
-        utils.logs.getLogs.invalidate(),
-        utils.logs.getLogsByFlock.invalidate(),
-      ]);
+      recordLogged(captured, refreshed);
+      try {
+        await Promise.all([
+          utils.stats.getDailyTotals.invalidate(),
+          utils.stats.getStats.invalidate(),
+          utils.flocks.getFlock.invalidate(),
+          utils.logs.getLogs.invalidate(),
+          utils.logs.getLogsByFlock.invalidate(),
+        ]);
+      } catch {
+        // The log is saved; stale queries refresh on their next fetch.
+      }
     } finally {
       inFlight.current = false;
       setLogging(false);
@@ -173,6 +181,10 @@ export default function TodayScreen() {
     .toUpperCase();
 
   const target = flockQuery.data ? dailyTarget(flockQuery.data.breeds.filter((b) => !b.deleted)) : null;
+
+  const detailBreeds = (flockQuery.data?.breeds ?? []).filter((b) => !b.deleted);
+  const dayTotal = (date: DateOnly) =>
+    date === today ? todayTotal : (series?.find((r) => r.date === date)?.total ?? 0);
 
   const errorCard = (message: string, onRetry: () => void) => (
     <Card style={styles.messageCard}>
@@ -227,7 +239,9 @@ export default function TodayScreen() {
             status={status}
             onLog={onLog}
             logging={logging}
-            onAddDetails={() => {}}
+            onAddDetails={() => {
+              if (!inFlight.current) details.current?.present();
+            }}
           />
         ) : totalsQuery.isError ? (
           errorCard("Couldn't load today's eggs.", () => void totalsQuery.refetch())
@@ -251,6 +265,18 @@ export default function TodayScreen() {
         <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>{body}</ScreenColumn>
       </ScrollView>
       <CountPadSheet ref={pad} value={count} onSubmit={setCount} />
+      {flockId && flock ? (
+        <LogDetailsSheet
+          ref={details}
+          flockId={flockId}
+          initialCount={count}
+          breeds={detailBreeds}
+          dayTotal={dayTotal}
+          onLogged={(c, refreshed) => {
+            if (c.date === today && c.flockId === flockId) recordLogged(c, refreshed);
+          }}
+        />
+      ) : null}
       <FlockSwitcherSheet
         ref={switcher}
         onOpenFlock={(id) => router.push(`/(app)/flocks/${id}`)}
