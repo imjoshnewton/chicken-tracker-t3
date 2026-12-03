@@ -68,8 +68,8 @@ export default function AddFlockModal({ visible, onClose }: AddFlockModalProps) 
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>New Flock</Text>
-          <TouchableOpacity onPress={handleSubmit} disabled={!name.trim() || createFlock.isLoading} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Create flock" accessibilityRole="button" accessibilityState={{ disabled: !name.trim() || createFlock.isLoading }}>
-            <Text style={[styles.headerAction, (!name.trim() || createFlock.isLoading) && { opacity: 0.4 }]}>Create</Text>
+          <TouchableOpacity onPress={handleSubmit} disabled={!name.trim() || createFlock.isPending} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Create flock" accessibilityRole="button" accessibilityState={{ disabled: !name.trim() || createFlock.isPending }}>
+            <Text style={[styles.headerAction, (!name.trim() || createFlock.isPending) && { opacity: 0.4 }]}>Create</Text>
           </TouchableOpacity>
         </View>
 

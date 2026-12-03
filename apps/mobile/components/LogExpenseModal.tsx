@@ -83,8 +83,8 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Log Expense</Text>
-          <TouchableOpacity onPress={handleSubmit} disabled={!isValid || createExpense.isLoading} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Log expense" accessibilityRole="button" accessibilityState={{ disabled: !isValid || createExpense.isLoading }}>
-            <Text style={[styles.headerAction, (!isValid || createExpense.isLoading) && { opacity: 0.4 }]}>Log</Text>
+          <TouchableOpacity onPress={handleSubmit} disabled={!isValid || createExpense.isPending} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Log expense" accessibilityRole="button" accessibilityState={{ disabled: !isValid || createExpense.isPending }}>
+            <Text style={[styles.headerAction, (!isValid || createExpense.isPending) && { opacity: 0.4 }]}>Log</Text>
           </TouchableOpacity>
         </View>
 

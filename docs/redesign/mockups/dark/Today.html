@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today, dark mode</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&amp;family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer;border:0}
+a{color:#9CC2BC}a:hover{color:#F2EDE8}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #131F25; color: #F2EDE8; font-family: 'Instrument Sans', system-ui, sans-serif; padding: 24px 20px 0; display: flex; flex-direction: column; gap: 12px">
+
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; font-weight: 500; color: #9CC2BC">Tuesday, December 1</div>
+<a href="D-Flock.dc.html" aria-label="Main Coop, open flock" style="text-decoration: none; background: none; padding: 0; display: flex; align-items: center; gap: 6px; height: 44px; color: #9CC2BC; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; font-weight: 800">Main Coop
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+</a>
+</div>
+<div style="display: flex; gap: 8px">
+<a href="D-Notifications.dc.html" aria-label="Notifications, 2 unread" style="position: relative; width: 44px; height: 44px; border-radius: 22px; background: #1D2E36; border: 1px solid #2C434E; color: #9CC2BC; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 20a2 2 0 004 0"></path></svg>
+<span style="position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 5px; background: #B5553D; border: 2px solid #1D2E36"></span>
+</a>
+<a href="D-Settings.dc.html" aria-label="Settings and account" style="width: 44px; height: 44px; border-radius: 22px; background: #385968; color: #FFFFFF; font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; font-weight: 800; text-decoration: none; display: flex; align-items: center; justify-content: center">J</a>
+</div>
+</div>
+
+<div style="background: #385968; color: #FFFFFF; border-radius: 28px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="font-size: 14px; font-weight: 600">Today's eggs</div>
+<div style="font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 12px; background: rgba(255,255,255,0.14)">{{status}}</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between">
+<button aria-label="One fewer egg" onClick="{{minus}}" style="width: 56px; height: 56px; border-radius: 28px; background: rgba(255,255,255,0.14); color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14"></path></svg>
+</button>
+<div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 80px; line-height: 80px; font-weight: 800; font-variant-numeric: tabular-nums">{{count}}</div>
+<button aria-label="One more egg" onClick="{{plus}}" style="width: 56px; height: 56px; border-radius: 28px; background: rgba(255,255,255,0.14); color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: rgba(255,255,255,0.1); border-radius: 16px; padding: 10px 0; text-align: center">
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 12px; color: #D5E3E0">Yesterday</div><div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; font-weight: 800">8</div></div>
+<div style="display: flex; flex-direction: column; gap: 2px; border-left: 1px solid rgba(255,255,255,0.2); border-right: 1px solid rgba(255,255,255,0.2)"><div style="font-size: 12px; color: #D5E3E0">7-day avg</div><div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; font-weight: 800">8.3</div></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 12px; color: #D5E3E0">Target</div><div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; font-weight: 800; color: #E9C46A">12</div></div>
+</div>
+<button onClick="{{log}}" style="height: 52px; border-radius: 26px; background: #E9C46A; color: #24353D; font-size: 16px; font-weight: 600">{{logLabel}}</button>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px">
+<div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; font-weight: 600; color: #9CC2BC">Chores</div>
+<div style="font-size: 13px; color: #9CC2BC">2 of 3 left</div>
+</div>
+<div style="background: #1D2E36; border: 1px solid #2C434E; border-radius: 20px; padding: 0 14px; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 12px; height: 46px; border-bottom: 1px solid #263A44">
+<button aria-label="Mark Refill feeder done" style="width: 26px; height: 26px; border-radius: 13px; background: #1D2E36; border: 2px solid #6F9690"></button>
+<div style="flex-grow: 1; font-size: 15px; font-weight: 500">Refill feeder</div>
+<div style="font-size: 13px; color: #E39A85">Morning</div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; height: 46px; border-bottom: 1px solid #263A44">
+<button aria-label="Mark Collect eggs done" style="width: 26px; height: 26px; border-radius: 13px; background: #1D2E36; border: 2px solid #6F9690"></button>
+<div style="flex-grow: 1; font-size: 15px; font-weight: 500">Collect eggs</div>
+<div style="font-size: 13px; color: #9CC2BC">Evening</div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; height: 46px">
+<button aria-label="Clean waterer, done" style="width: 26px; height: 26px; border-radius: 13px; background: #44706A; color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg>
+</button>
+<div style="flex-grow: 1; font-size: 15px; color: #8FA0A6; text-decoration: line-through">Clean waterer</div>
+<div style="font-size: 13px; color: #8FA0A6">Weekly</div>
+</div>
+</div>
+</div>
+
+<div style="background: #1D2E36; border: 1px solid #2C434E; border-radius: 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<div style="font-size: 14px; font-weight: 600; color: #9CC2BC">Last 7 days</div>
+<div style="font-size: 13px; color: #9CC2BC">69% of breed target</div>
+</div>
+<div style="display: flex; gap: 10px; font-size: 13px; font-weight: 600; color: #F2EDE8; text-align: center; font-variant-numeric: tabular-nums">
+<div style="flex: 1">10</div><div style="flex: 1">8</div><div style="flex: 1">7</div><div style="flex: 1">8</div><div style="flex: 1">8</div><div style="flex: 1">8</div><div style="flex: 1; color: #E39A85">{{count}}</div>
+</div>
+<div style="display: flex; align-items: flex-end; gap: 10px; height: 44px; margin-top: -4px">
+<div style="flex: 1; height: 83%; border-radius: 6px; background: #84A8A3"></div>
+<div style="flex: 1; height: 67%; border-radius: 6px; background: #84A8A3"></div>
+<div style="flex: 1; height: 58%; border-radius: 6px; background: #84A8A3"></div>
+<div style="flex: 1; height: 67%; border-radius: 6px; background: #84A8A3"></div>
+<div style="flex: 1; height: 67%; border-radius: 6px; background: #84A8A3"></div>
+<div style="flex: 1; height: 67%; border-radius: 6px; background: #84A8A3"></div>
+<div style="flex: 1; height: 75%; border-radius: 6px; box-sizing: border-box; border: 2px dashed #B5553D"></div>
+</div>
+<div style="display: flex; gap: 10px; font-size: 12px; color: #A3B3B8; text-align: center">
+<div style="flex: 1">W</div><div style="flex: 1">T</div><div style="flex: 1">F</div><div style="flex: 1">S</div><div style="flex: 1">S</div><div style="flex: 1">M</div><div style="flex: 1; color: #E39A85; font-weight: 600">T</div>
+</div>
+</div>
+
+<div style="position: absolute; left: 16px; right: 16px; bottom: 22px; height: 64px; border-radius: 32px; background: #1D2E36; border: 1px solid #2C434E; box-shadow: 0 10px 28px rgba(0,0,0,0.45); display: flex; align-items: center; gap: 4px; padding: 0 8px">
+<a href="D-Today.dc.html" aria-current="page" style="height: 48px; padding: 0 16px; border-radius: 24px; background: #385968; color: #FFFFFF; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"></path></svg>Today</a>
+<a href="D-Trends.dc.html" style="flex: 1; height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #9CC2BC; font-size: 14px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"></path></svg>Trends</a>
+<a href="D-History.dc.html" style="flex: 1; height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #9CC2BC; font-size: 14px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"></path></svg>History</a>
+<a href="D-Add.dc.html" aria-label="Add expense, chore or note" style="width: 48px; height: 48px; border-radius: 24px; background: #B5553D; color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+</a>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { count: 9, logged: false };
+renderVals() {
+const c = this.state.count, done = this.state.logged;
+return {
+count: c,
+status: done ? 'Logged just now' : 'Not logged yet',
+logLabel: done ? 'Logged ' + c + ' eggs' : 'Log ' + c + ' eggs',
+minus: () => this.setState({ count: Math.max(0, c - 1), logged: false }),
+plus: () => this.setState({ count: c + 1, logged: false }),
+log: () => this.setState({ logged: true })
+};
+}
+}
+</script>
+</body>
+</html>

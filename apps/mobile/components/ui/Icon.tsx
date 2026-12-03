@@ -1,0 +1,51 @@
+import {
+  Bell,
+  BarChart3,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Home,
+  Info,
+  List,
+  Minus,
+  Plus,
+  Receipt,
+  Settings,
+  Sun,
+  Trash2,
+  X,
+  type LucideIcon,
+} from "lucide-react-native";
+
+const icons = {
+  today: Sun,
+  trends: BarChart3,
+  history: List,
+  plus: Plus,
+  minus: Minus,
+  bell: Bell,
+  chevronDown: ChevronDown,
+  chevronRight: ChevronRight,
+  check: Check,
+  flock: Home,
+  settings: Settings,
+  receipt: Receipt,
+  close: X,
+  info: Info,
+  trash: Trash2,
+} satisfies Record<string, LucideIcon>;
+
+export type IconName = keyof typeof icons;
+
+type IconProps = {
+  name: IconName;
+  size?: number;
+  color: string;
+  strokeWidth?: number;
+};
+
+/** Decorative stroke icon. Put the accessibility label on the control that wraps it. */
+export function Icon({ name, size = 20, color, strokeWidth = 2 }: IconProps) {
+  const Glyph = icons[name];
+  return <Glyph size={size} color={color} strokeWidth={strokeWidth} accessible={false} />;
+}

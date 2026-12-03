@@ -46,7 +46,7 @@ export default function NotificationsScreen() {
                 if (!item.read) markAsRead.mutate({ id: item.id });
               }}
               activeOpacity={item.read ? 1 : 0.7}
-              accessibilityLabel={`${item.message}, ${formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}${!item.read ? ", unread" : ""}`}
+              accessibilityLabel={`${item.message}, ${formatDistanceToNow(new Date(item.date), { addSuffix: true })}${!item.read ? ", unread" : ""}`}
               accessibilityRole="button"
             >
               <View style={styles.rowContent}>
@@ -54,7 +54,7 @@ export default function NotificationsScreen() {
                 <View style={styles.textContent}>
                   <Text style={[styles.message, !item.read && styles.messageUnread]}>{item.message}</Text>
                   <Text style={styles.time}>
-                    {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+                    {formatDistanceToNow(new Date(item.date), { addSuffix: true })}
                   </Text>
                 </View>
               </View>

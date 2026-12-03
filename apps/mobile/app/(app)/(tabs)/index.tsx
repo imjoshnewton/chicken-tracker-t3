@@ -9,12 +9,14 @@ import {
   RefreshControl,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { useTabBarInset } from "../../../components/ui";
 import { Image } from "expo-image";
 import { trpc } from "../../../lib/trpc";
 import { colors } from "../../../constants/Colors";
 import AddFlockModal from "../../../components/AddFlockModal";
 
 export default function FlocksScreen() {
+  const inset = useTabBarInset();
   const router = useRouter();
   const [showAddFlock, setShowAddFlock] = React.useState(false);
   const { data: flocks, isLoading, refetch, isRefetching } = trpc.flocks.getFlocks.useQuery();
@@ -33,7 +35,7 @@ export default function FlocksScreen() {
         data={flocks}
         keyExtractor={(item) => item.id}
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: inset.fabContentPaddingBottom }]}
         renderItem={({ item }) => (
           <TouchableOpacity style={styles.card} onPress={() => router.push(`/(app)/flocks/${item.id}`)} activeOpacity={0.7} accessibilityLabel={item.name} accessibilityHint="View flock details" accessibilityRole="button">
             {item.imageUrl ? (
@@ -56,7 +58,7 @@ export default function FlocksScreen() {
           </View>
         }
       />
-      <TouchableOpacity style={styles.fab} onPress={() => setShowAddFlock(true)} accessibilityLabel="Add flock" accessibilityRole="button">
+      <TouchableOpacity style={[styles.fab, { bottom: inset.fabBottom }]} onPress={() => setShowAddFlock(true)} accessibilityLabel="Add flock" accessibilityRole="button">
         <Text style={styles.fabText}>+</Text>
       </TouchableOpacity>
       <AddFlockModal visible={showAddFlock} onClose={() => setShowAddFlock(false)} />
@@ -78,6 +80,6 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", paddingTop: 64 },
   emptyText: { fontSize: 18, fontWeight: "600", color: colors.text.muted },
   emptySubtext: { fontSize: 14, color: colors.text.muted, marginTop: 8 },
-  fab: { position: "absolute", bottom: 24, right: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, justifyContent: "center", alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 5 },
+  fab: { position: "absolute", right: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, justifyContent: "center", alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 5 },
   fabText: { color: colors.white, fontSize: 28, fontWeight: "300", marginTop: -2 },
 });

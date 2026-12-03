@@ -43,7 +43,7 @@ export default function FlockEditScreen() {
       setName(flock.name);
       setDescription(flock.description || "");
       setType(flock.type || "chickens");
-      setImageUrl(flock.image || null);
+      setImageUrl(flock.imageUrl || null);
       setInitialized(true);
     }
   }, [flock, initialized]);
@@ -144,9 +144,9 @@ export default function FlockEditScreen() {
           <TouchableOpacity
             style={[styles.saveButton, !name.trim() && styles.saveButtonDisabled]}
             onPress={handleSave}
-            disabled={!name.trim() || updateFlock.isLoading}
+            disabled={!name.trim() || updateFlock.isPending}
           >
-            {updateFlock.isLoading ? (
+            {updateFlock.isPending ? (
               <ActivityIndicator color={colors.white} />
             ) : (
               <Text style={styles.saveButtonText}>Save Changes</Text>

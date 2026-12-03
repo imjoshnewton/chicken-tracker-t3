@@ -2,7 +2,7 @@ import React from "react";
 import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl, TouchableOpacity, Alert } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Swipeable } from "react-native-gesture-handler";
-import { Ionicons } from "@expo/vector-icons";
+import { Icon, useTabBarInset } from "../../../components/ui";
 import { format } from "date-fns";
 import { trpc } from "../../../lib/trpc";
 import { colors } from "../../../constants/Colors";
@@ -29,7 +29,7 @@ function SwipeableExpenseRow({ item, onDelete }: { item: any; onDelete: (id: str
         ]);
       }}
     >
-      <Ionicons name="trash-outline" size={22} color={colors.white} />
+      <Icon name="trash" size={22} color={colors.white} />
     </TouchableOpacity>
   );
 
@@ -61,6 +61,7 @@ function SwipeableExpenseRow({ item, onDelete }: { item: any; onDelete: (id: str
 }
 
 export default function ExpensesScreen() {
+  const inset = useTabBarInset();
   const [showLogExpense, setShowLogExpense] = React.useState(false);
   const { data: flocks } = trpc.flocks.getFlocks.useQuery();
   const utils = trpc.useContext();
@@ -110,14 +111,14 @@ export default function ExpensesScreen() {
         data={allExpenses}
         keyExtractor={(item) => item.id}
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => refetch()} tintColor={colors.primary} />}
-        contentContainerStyle={[styles.list, { paddingBottom: 80 }]}
+        contentContainerStyle={[styles.list, { paddingBottom: inset.fabContentPaddingBottom }]}
         renderItem={({ item }) => <SwipeableExpenseRow item={item} onDelete={handleDelete} />}
         ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyText}>No expenses yet</Text></View>}
         onEndReached={() => { if (hasNextPage) fetchNextPage(); }}
         onEndReachedThreshold={0.5}
         ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ paddingVertical: 16 }} color={colors.primary} /> : null}
       />
-      <TouchableOpacity style={styles.fab} onPress={() => setShowLogExpense(true)} activeOpacity={0.8} accessibilityLabel="Log expense" accessibilityRole="button">
+      <TouchableOpacity style={[styles.fab, { bottom: inset.fabBottom }]} onPress={() => setShowLogExpense(true)} activeOpacity={0.8} accessibilityLabel="Log expense" accessibilityRole="button">
         <Text style={styles.fabPlus}>+</Text>
       </TouchableOpacity>
       {defaultFlock && (
@@ -147,6 +148,6 @@ const styles = StyleSheet.create({
   deleteAction: { backgroundColor: "#dc2626", justifyContent: "center", alignItems: "center", width: 80, borderRadius: 12, marginLeft: 8 },
   empty: { alignItems: "center", paddingTop: 64 },
   emptyText: { fontSize: 16, color: colors.text.muted },
-  fab: { position: "absolute", bottom: 24, right: 16, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.tertiary, justifyContent: "center", alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 5 },
+  fab: { position: "absolute", right: 16, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.tertiary, justifyContent: "center", alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 5 },
   fabPlus: { color: colors.white, fontSize: 30, fontWeight: "300", marginTop: -2 },
 });

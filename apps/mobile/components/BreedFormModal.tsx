@@ -140,7 +140,7 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
     }
   };
 
-  const isSubmitting = createBreed.isLoading || updateBreed.isLoading;
+  const isSubmitting = createBreed.isPending || updateBreed.isPending;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>

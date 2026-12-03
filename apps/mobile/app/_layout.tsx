@@ -1,13 +1,15 @@
-import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { ClerkProvider, ClerkLoaded, useAuth } from "@clerk/clerk-expo";
 import { useFonts } from "expo-font";
 import { Slot, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 
+import { fontAssets } from "../constants/theme";
 import { tokenCache } from "../lib/auth";
+import { ThemeProvider, useTheme } from "../providers/ThemeProvider";
 import { TRPCProvider } from "../providers/TRPCProvider";
 
 const CLERK_PUBLISHABLE_KEY = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
@@ -28,6 +30,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoaded) return;
 
+    // The component gallery is reachable without signing in, in development builds only.
+    if (__DEV__ && segments[0] === "dev") return;
+
     const inAuthGroup = segments[0] === "(auth)";
 
     if (!isSignedIn && !inAuthGroup) {
@@ -40,10 +45,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function AppStatusBar() {
+  const { scheme } = useTheme();
+  return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
+}
+
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
-    ...FontAwesome.font,
+    ...fontAssets,
   });
 
   useEffect(() => {
@@ -64,11 +73,14 @@ export default function RootLayout() {
     <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY} tokenCache={tokenCache}>
       <ClerkLoaded>
         <GestureHandlerRootView style={{ flex: 1 }}>
-          <TRPCProvider>
-            <AuthGate>
-              <Slot />
-            </AuthGate>
-          </TRPCProvider>
+          <ThemeProvider>
+            <AppStatusBar />
+            <TRPCProvider>
+              <AuthGate>
+                <Slot />
+              </AuthGate>
+            </TRPCProvider>
+          </ThemeProvider>
         </GestureHandlerRootView>
       </ClerkLoaded>
     </ClerkProvider>

@@ -1,17 +1,17 @@
-import { Link, Stack } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { Link, Stack } from "expo-router";
+import { StyleSheet, Text, View } from "react-native";
 
-import { Text, View } from '@/components/Themed';
+import { useTheme } from "../providers/ThemeProvider";
 
 export default function NotFoundScreen() {
+  const { colors, type } = useTheme();
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
-        <Text style={styles.title}>This screen doesn't exist.</Text>
-
-        <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen!</Text>
+      <Stack.Screen options={{ title: "Not found" }} />
+      <View style={[styles.container, { backgroundColor: colors.bg }]}>
+        <Text style={[type.pushedTitle, { color: colors.text }]}>This screen doesn't exist.</Text>
+        <Link href="/" accessibilityRole="link" accessibilityLabel="Go to the home screen" style={styles.link}>
+          <Text style={[type.rowTitle, { color: colors.textAccent }]}>Go to the home screen</Text>
         </Link>
       </View>
     </>
@@ -19,22 +19,6 @@ export default function NotFoundScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-  linkText: {
-    fontSize: 14,
-    color: '#2e78b7',
-  },
+  container: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20 },
+  link: { marginTop: 16, paddingVertical: 14, minHeight: 44 },
 });
