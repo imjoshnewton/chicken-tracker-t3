@@ -38,6 +38,7 @@ import {
 import { trendsWindow } from "../../../../lib/trends";
 import { trpc } from "../../../../lib/trpc";
 import { choreSchedule, flockAbout, flockBreedTable } from "../../../../lib/wide";
+import { useAddSheet } from "../../../../providers/AddSheetProvider";
 import { useChoreCompletions } from "../../../../providers/ChoreCompletionsProvider";
 import { useCurrentFlock } from "../../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../../providers/ThemeProvider";
@@ -73,6 +74,7 @@ export default function FlockScreen() {
   // A breed save closes its form before the refresh after it finishes (the lock is still held then); opening the
   // form in that window would fill it from the pre-save breed, so taps wait for the lock.
   const { isSaving } = useCurrentFlock();
+  const { open: openAdd } = useAddSheet();
   const openBreedForm = (breed: FlockBreed | undefined) => {
     if (isSaving()) return;
     setBreedForm({ open: true, breed });
@@ -159,6 +161,8 @@ export default function FlockScreen() {
     // Rates still loading or failed leave the rate out of each row (never a guessed 0).
     const rows = flockBreedRows(breeds, ratesQuery.data ?? null, w.days);
     const choreRows = recurringChores(flock.tasks);
+    // Started from Recurring chores, so the new chore repeats weekly unless changed.
+    const addChore = () => openAdd({ flock: { id: flock.id, name: flock.name }, recurrence: "weekly" });
     const taskById = (id: string) => flock.tasks.find((t) => t.id === id);
     const openTask = (id: string) => {
       // Checked synchronously against the controller, not the rendered row.
@@ -227,6 +231,7 @@ export default function FlockScreen() {
                 return !task || !taskRowView(task, choreStates[id]).editable;
               }}
               onOpen={openTask}
+              onAdd={addChore}
             />
             {summaryError}
           </Column>
@@ -251,7 +256,7 @@ export default function FlockScreen() {
           </View>
 
           <View style={styles.section}>
-            <SectionHeader title="Recurring chores" />
+            <SectionHeader title="Recurring chores" action={{ label: "Add chore", onPress: addChore }} />
             <ChoreList
               chores={choreRows}
               isEditable={(id) => {

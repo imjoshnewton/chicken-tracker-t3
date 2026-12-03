@@ -10,6 +10,9 @@ export const dateInput = z.union([
   z.string().refine(isDateOnly, "Expected YYYY-MM-DD"),
 ]);
 
+/** A calendar day as `YYYY-MM-DD` only: no Date, no time. */
+export const dateOnlyInput = z.string().refine(isDateOnly, "Expected YYYY-MM-DD");
+
 /** Date-only strings pass through unchanged; Dates keep the legacy format. */
 export const toDbDate = (value: Date | string): string =>
   typeof value === "string" ? value : format(value, "yyyy-MM-dd HH:mm:ss.SSS");

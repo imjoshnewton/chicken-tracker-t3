@@ -158,29 +158,34 @@ function refreshPaths(utils: RefreshUtils, paths: readonly string[], keep?: Reco
 }
 
 /**
- * After an egg log the server confirmed: re-reads the logged day's totals range and resolves once that read is
- * done, with `refreshed` (true when it succeeded) and `rest`, the cancel and refresh of everything else a log
- * changes. Callers show success right away and hold the save lock until `rest` settles, so a slow refetch never
- * keeps the user waiting. The range just read is not invalidated again; after a failed read every range is, so
- * it is retried. Neither promise rejects.
+ * After an egg log the server confirmed: re-reads the totals range of each logged day (an edit that moved the
+ * date passes both days) in parallel and resolves once those reads are done, with `refreshed` (true when every
+ * read succeeded) and `rest`, one cancel and refresh of everything else a log changes. Callers show success right
+ * away and hold the save lock until `rest` settles, so a slow refetch never keeps the user waiting. The ranges
+ * just read are not invalidated again; a range whose read failed is, so it is retried. Neither promise rejects.
  */
 export async function refreshAfterLog(
   utils: RefreshUtils,
   flockId: string,
-  date: DateOnly,
+  date: DateOnly | readonly DateOnly[],
 ): Promise<{ refreshed: boolean; rest: Promise<void> }> {
-  const input = totalsRangeFor(flockId, date);
-  let refreshed = true;
-  try {
-    await fetchAfterSave({
-      cancel: () => utils.stats.getDailyTotals.cancel(input),
-      fetch: () => utils.stats.getDailyTotals.fetch(input, { staleTime: 0 }),
-    });
-  } catch {
-    refreshed = false;
-  }
-  const keep = refreshed ? { "stats.getDailyTotals": notQueryFor(input) } : undefined;
-  return { refreshed, rest: refreshPaths(utils, LOG_CHANGE_QUERIES, keep) };
+  const days: readonly DateOnly[] = typeof date === "string" ? [date] : date;
+  const inputs = [...new Set(days)].map((day) => totalsRangeFor(flockId, day));
+  const results = await Promise.all(
+    inputs.map((input) =>
+      fetchAfterSave({
+        cancel: () => utils.stats.getDailyTotals.cancel(input),
+        fetch: () => utils.stats.getDailyTotals.fetch(input, { staleTime: 0 }),
+      }).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  );
+  const fresh = inputs.filter((_, i) => results[i]).map((input) => notQueryFor(input));
+  const keep: Record<string, Predicate> | undefined =
+    fresh.length > 0 ? { "stats.getDailyTotals": (q) => fresh.every((notThis) => notThis(q)) } : undefined;
+  return { refreshed: results.every(Boolean), rest: refreshPaths(utils, LOG_CHANGE_QUERIES, keep) };
 }
 
 /** After an expense create, edit or delete the server confirmed. Never rejects. */

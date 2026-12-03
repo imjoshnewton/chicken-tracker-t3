@@ -27,7 +27,17 @@ const executeWithRetry = mock(async <T>(fn: () => Promise<T>) => {
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({ executeWithRetry, withTransaction: async () => undefined }));
 const createLogRepo = mock(async (..._args: unknown[]) => []);
-mock.module("../data/logs.repository", () => ({ getFlockLogPage, deleteLog, createLog: createLogRepo }));
+let ownedFlockId: string | null = "f1";
+const getOwnedLogFlockId = mock(async (..._args: unknown[]) => ownedFlockId);
+let updated: (typeof ownLog)[] = [];
+const updateLogRepo = mock(async (..._args: unknown[]) => updated);
+mock.module("../data/logs.repository", () => ({
+  getFlockLogPage,
+  deleteLog,
+  createLog: createLogRepo,
+  getOwnedLogFlockId,
+  updateLog: updateLogRepo,
+}));
 const breedFlocks: Record<string, string> = { b1: "f1", b2: "f2" };
 const getBreedFlockId = mock(async (_db: unknown, id: string) => breedFlocks[id] ?? null);
 mock.module("../data/breeds.repository", () => ({ getBreedFlockId }));
@@ -155,3 +165,68 @@ describe("logs service createLog", () => {
     expect(createLogRepo).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("logs service updateLog", () => {
+  const input = { id: "l1", date: "2026-12-02", count: 6, breedId: null as string | null, notes: "" };
+  const updatedRow = { ...ownLog, date: "2026-12-02", count: 6 };
+
+  beforeEach(() => {
+    ownedFlockId = "f1";
+    updated = [updatedRow];
+    getOwnedLogFlockId.mockClear();
+    updateLogRepo.mockClear();
+    getBreedFlockId.mockClear();
+    executeWithRetry.mockClear();
+  });
+
+  test("a log the user doesn't own (or a missing id) is NOT_FOUND and nothing is updated", async () => {
+    ownedFlockId = null;
+    expect(await code(service.updateLog(input, "u1"))).toBe("NOT_FOUND");
+    expect(getOwnedLogFlockId.mock.calls[0]?.slice(1)).toEqual(["l1", "u1"]);
+    expect(updateLogRepo).not.toHaveBeenCalled();
+  });
+
+  test("a breed of another flock is NOT_FOUND and nothing is updated", async () => {
+    expect(await code(service.updateLog({ ...input, breedId: "b2" }, "u1"))).toBe("NOT_FOUND");
+    expect(updateLogRepo).not.toHaveBeenCalled();
+  });
+
+  test("an unknown breed is NOT_FOUND", async () => {
+    expect(await code(service.updateLog({ ...input, breedId: "nope" }, "u1"))).toBe("NOT_FOUND");
+    expect(updateLogRepo).not.toHaveBeenCalled();
+  });
+
+  test("a breed of the log's own flock is accepted", async () => {
+    await service.updateLog({ ...input, breedId: "b1" }, "u1");
+    expect(updateLogRepo.mock.calls[0]?.[3]).toMatchObject({ breedId: "b1" });
+  });
+
+  test("an empty update result is NOT_FOUND, without a retry", async () => {
+    updated = [];
+    expect(await code(service.updateLog(input, "u1"))).toBe("NOT_FOUND");
+    expect(updateLogRepo).toHaveBeenCalledTimes(1);
+    expect(executeWithRetry).toHaveBeenCalledTimes(1);
+  });
+
+  test("notes are trimmed; blank notes become null", async () => {
+    await service.updateLog({ ...input, notes: "  hi " }, "u1");
+    expect(updateLogRepo.mock.calls[0]?.[3]).toMatchObject({ notes: "hi" });
+    await service.updateLog({ ...input, notes: "   " }, "u1");
+    expect(updateLogRepo.mock.calls[1]?.[3]).toMatchObject({ notes: null });
+  });
+
+  test("no breed needs no breed lookup; the repository gets ids, user and only the edit fields", async () => {
+    await service.updateLog({ ...input, flockId: "f9", userId: "u2" } as never, "u1");
+    expect(getBreedFlockId).not.toHaveBeenCalled();
+    expect(updateLogRepo.mock.calls[0]?.slice(1)).toEqual([
+      "l1",
+      "u1",
+      { date: "2026-12-02", count: 6, breedId: null, notes: null },
+    ]);
+  });
+
+  test("the updated row is returned", async () => {
+    expect(await service.updateLog(input, "u1")).toEqual(updatedRow);
+  });
+});
+

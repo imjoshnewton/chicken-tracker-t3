@@ -17,7 +17,10 @@ mock.module("../services/flocks.service", () => ({ assertFlockOwner }));
 const own = (taskId: string, userId: string) => {
   if (taskOwners[taskId] !== userId) throw new TRPCError({ code: "NOT_FOUND" });
 };
-const createTask = mock(async (data: Record<string, unknown>) => ({ id: "new", ...data }));
+const createTaskForUser = mock(async (data: Record<string, unknown>, userId: string) => {
+  if (flockOwners[data.flockId as string] !== userId) throw new TRPCError({ code: "NOT_FOUND" });
+  return { id: "new", ...data, userId };
+});
 const updateTask = mock(async (data: Record<string, unknown>, userId: string) => {
   own(data.id as string, userId);
   return { ...data };
@@ -31,7 +34,7 @@ const markTaskAsComplete = mock(async (taskId: string, _r: string, userId: strin
   return { id: taskId };
 });
 mock.module("../services/tasks.service", () => ({
-  createTask,
+  createTaskForUser,
   updateTask,
   deleteTask,
   markTaskAsComplete,
@@ -51,7 +54,7 @@ const editTask = {
   completed: false,
 };
 
-const all = [assertFlockOwner, createTask, updateTask, deleteTask, markTaskAsComplete];
+const all = [assertFlockOwner, createTaskForUser, updateTask, deleteTask, markTaskAsComplete];
 
 beforeEach(() => {
   sessionUser = { id: "u1", clerkId: "clerk_u1" };
@@ -67,7 +70,7 @@ describe("signed out", () => {
     await expect(actions.markTaskAsComplete({ taskId: "t1", recurrence: "" })).rejects.toThrow(
       "Unauthorized",
     );
-    for (const m of [createTask, updateTask, deleteTask, markTaskAsComplete]) {
+    for (const m of [createTaskForUser, updateTask, deleteTask, markTaskAsComplete]) {
       expect(m).not.toHaveBeenCalled();
     }
   });
@@ -78,12 +81,12 @@ describe("createNewTask", () => {
     await expect(actions.createNewTask({ ...newTask, flockId: "f2" })).rejects.toBeInstanceOf(
       TRPCError,
     );
-    expect(createTask).not.toHaveBeenCalled();
+    expect(createTaskForUser.mock.calls[0]?.[1]).toBe("u1");
   });
 
   test("ignores a client userId and uses the session user", async () => {
     await actions.createNewTask({ ...newTask, userId: "u2" });
-    expect(createTask.mock.calls[0]?.[0]).toEqual({ ...newTask, userId: "u1" });
+    expect(createTaskForUser.mock.calls[0]).toEqual([newTask, "u1"]);
   });
 });
 

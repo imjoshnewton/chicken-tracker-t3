@@ -229,24 +229,40 @@ describe("markTaskAsComplete is idempotent", () => {
   });
 });
 
-describe("createTask", () => {
+describe("createTaskForUser", () => {
   const input = {
     title: "Water",
     description: "",
     dueDate: new Date(Date.UTC(2026, 11, 3, 15, 0)),
     recurrence: "never",
     flockId: "f1",
-    userId: "u1",
   };
 
+  test("another user's flock is NOT_FOUND and nothing is written", async () => {
+    await notFound(tasksService.createTaskForUser({ ...input, flockId: "f9" }, "u1"));
+    await notFound(tasksService.createTaskForUser(input, "u2"));
+    expectNoWrites();
+  });
+
+  test("the row belongs to the caller", async () => {
+    const row = await tasksService.createTaskForUser(input, "u1");
+    expect(createTask.mock.calls[0]?.[1]).toMatchObject({ userId: "u1", flockId: "f1" });
+    expect(row).toMatchObject({ userId: "u1" });
+  });
+
   test('stores "never" as ""', async () => {
-    await tasksService.createTask(input);
+    await tasksService.createTaskForUser(input, "u1");
     expect(createTask.mock.calls[0]?.[1]).toMatchObject({ recurrence: "" });
   });
 
   test("stores the due date as a UTC timestamp", async () => {
-    await tasksService.createTask(input);
+    await tasksService.createTaskForUser(input, "u1");
     expect(createTask.mock.calls[0]?.[1]).toMatchObject({ dueDate: "2026-12-03 15:00:00.000" });
+  });
+
+  test("throws when nothing is created", async () => {
+    createTask.mockImplementation(async () => []);
+    await expect(tasksService.createTaskForUser(input, "u1")).rejects.toThrow("Could not create task.");
   });
 });
 

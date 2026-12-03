@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { dateInput } from "../../../lib/date-input";
+import { CATEGORY_MAX, ENTRY_NOTE_MAX } from "@flocknerd/shared";
+import { dateInput, dateOnlyInput } from "../../../lib/date-input";
 import { protectedProcedure, router } from "../trpc";
 import * as expensesService from "../../../services/expenses.service";
 
@@ -31,6 +32,21 @@ export const expensesRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       return expensesService.deleteExpense(input.id, ctx.session.user.id);
+    }),
+  updateExpense: protectedProcedure
+    .input(
+      z.object({
+        id: z.string().min(1),
+        date: dateOnlyInput,
+        // No stricter than createExpense, so any stored expense can be saved again; the
+        // category is only capped at its varchar(255) column.
+        amount: z.number(),
+        category: z.string().trim().max(CATEGORY_MAX),
+        memo: z.string().max(ENTRY_NOTE_MAX),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      return expensesService.updateExpense(input, ctx.session.user.id);
     }),
   getFlockExpensePage: protectedProcedure
     .input(z.object({ flockId: z.string(), cursor: z.number().int().min(0).default(0) }))

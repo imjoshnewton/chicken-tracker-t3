@@ -1,7 +1,7 @@
 import type { DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { useReducer, useRef, useState } from "react";
+import { useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -13,6 +13,7 @@ import { WeekSection } from "../../../components/history/WeekSection";
 import { waitFor } from "../../../components/wide/waitFor";
 import { WideHeader } from "../../../components/wide/WideHeader";
 import { fontFamily } from "../../../constants/theme";
+import { EditLogSheet, type EditLogSheetHandle } from "../../../components/sheets/EditLogSheet";
 import { FlockSwitcherSheet } from "../../../components/sheets/FlockSwitcherSheet";
 import {
   ScreenColumn,
@@ -36,6 +37,7 @@ import {
   type HistoryFilter,
   type WeekGroup,
 } from "../../../lib/history";
+import { pendingHistoryEdits } from "../../../lib/historyEdits";
 import { createDeleteRunner, isAlreadyDeleted } from "../../../lib/historyFeed";
 import { flatHistoryRows, historyTableLayout } from "../../../lib/historyTable";
 import { SIDEBAR_WIDTH } from "../../../lib/layout";
@@ -43,6 +45,7 @@ import { refreshAfterExpense, refreshAfterLog } from "../../../lib/refresh";
 import { showErrorToast } from "../../../lib/toast";
 import { trpc } from "../../../lib/trpc";
 import { historyEmptyMessage, historyTableRow, monthStripCells } from "../../../lib/wide";
+import { useAddSheet } from "../../../providers/AddSheetProvider";
 import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../providers/ThemeProvider";
 
@@ -79,6 +82,12 @@ export default function HistoryScreen() {
   const utils = trpc.useUtils();
 
   const switcher = useRef<SheetHandle>(null);
+  const editLogSheet = useRef<EditLogSheetHandle>(null);
+  const { editExpense, expenseEditBusy } = useAddSheet();
+  // True while an egg-log edit is saving and until History's refresh after it settles.
+  const [logEditBusy, setLogEditBusy] = useState(false);
+  // Re-renders when an edited row is marked as awaiting History's re-read, or released.
+  useSyncExternalStore(pendingHistoryEdits.subscribe, pendingHistoryEdits.version);
   const [showAddFlock, setShowAddFlock] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<HistoryFilter>("all");
@@ -177,34 +186,57 @@ export default function HistoryScreen() {
     flockId: flockId ?? "",
     date: e.date,
   });
+  // Also captured at render: the entry as shown, in the flock it belongs to.
+  const editTarget = (e: HistoryEntry) => ({ ...e, flockId: flockId ?? "" });
+  // An edit just saved leaves these rows stale until its refresh lands; reopening one could write old values back.
+  // After a failed refresh only the edited row stays off, until History re-reads it.
+  const editBusy = (e: HistoryEntry) =>
+    (e.kind === "egg" ? logEditBusy : expenseEditBusy) || pendingHistoryEdits.isPending(e.kind, e.id);
+  const onEdit = (e: ReturnType<typeof editTarget>) => {
+    if (!e.flockId || runner.current!.inFlight(entryKey(e)) || editBusy(e)) return;
+    if (e.kind === "egg") {
+      const { kind: _kind, ...log } = e;
+      editLogSheet.current?.present(log);
+    } else {
+      const { kind: _kind, ...expense } = e;
+      editExpense(expense);
+    }
+  };
+
   const renderRow = (e: HistoryEntry, last: boolean) => {
     const view = historyRowView(e, breeds);
     const key = entryKey(e);
     const target = deleteTarget(e);
+    const edit = editTarget(e);
     return (
       <HistoryRow
         key={key}
         view={view}
         divider={!last}
         deleting={runner.current!.inFlight(key)}
+        editBusy={editBusy(e)}
         onDelete={() => {
           if (target.flockId) void onDelete(target);
         }}
+        onEdit={() => onEdit(edit)}
       />
     );
   };
 
   const renderTableRow = (e: HistoryEntry, last: boolean) => {
     const target = deleteTarget(e);
+    const edit = editTarget(e);
     return (
       <HistoryTableRow
         row={historyTableRow(e, breeds)}
         layout={tableLayout}
         last={last}
         deleting={runner.current!.inFlight(target.key)}
+        editBusy={editBusy(e)}
         onDelete={() => {
           if (target.flockId) void onDelete(target);
         }}
+        onEdit={() => onEdit(edit)}
       />
     );
   };
@@ -310,7 +342,7 @@ export default function HistoryScreen() {
             <PrimaryButton tone="primary" label="Try again" onPress={feed.retry} />
           </View>
         ) : null}
-        {wide ? null : <Text style={[styles.note, { color: colors.textMuted }]}>Swipe a row to delete</Text>}
+        {wide ? null : <Text style={[styles.note, { color: colors.textMuted }]}>Swipe a row to edit or delete</Text>}
       </ScreenColumn>
     ) : null;
 
@@ -346,6 +378,7 @@ export default function HistoryScreen() {
         onOpenFlock={(id) => router.push(`/(app)/flocks/${id}`)}
         onAddFlock={() => setShowAddFlock(true)}
       />
+      <EditLogSheet ref={editLogSheet} today={today} onLockedChange={setLogEditBusy} />
       <AddFlockModal visible={showAddFlock} onClose={() => setShowAddFlock(false)} />
     </View>
   );

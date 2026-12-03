@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
 
 import { fontFamily } from "../../constants/theme";
+import { HISTORY_COL as COL } from "../../lib/historyTable";
 import type { HistoryTableRow as HistoryTableRowView } from "../../lib/wide";
 import { useTheme } from "../../providers/ThemeProvider";
 import { IconButton } from "../ui";
@@ -8,20 +9,24 @@ import { confirmDelete } from "./HistoryRow";
 
 type Layout = "columns" | "stacked";
 
-const COL = { date: 120, detail: 160, amount: 90, action: 44 } as const;
+// The action column holds two 44 pt buttons and the 8 pt between them.
 
 type HistoryTableRowProps = {
   row: HistoryTableRowView;
   layout: Layout;
   deleting: boolean;
+  /** An edit of this kind is still saving or refreshing: Edit reads as dimmed and does nothing. */
+  editBusy: boolean;
   /** The table's last row: rounds the card's bottom corners. */
   last: boolean;
   /** Called once the user has confirmed the delete in the alert. */
   onDelete(): void;
+  /** Opens the entry for editing. */
+  onEdit(): void;
 };
 
-/** One History table row on wide screens: one accessible element for the entry, plus a trash button. */
-export function HistoryTableRow({ row, layout, deleting, last, onDelete }: HistoryTableRowProps) {
+/** One History table row on wide screens: one accessible element for the entry, plus edit and trash buttons. */
+export function HistoryTableRow({ row, layout, deleting, editBusy, last, onDelete, onEdit }: HistoryTableRowProps) {
   const { colors } = useTheme();
   const egg = row.tone === "egg";
   const stacked = layout === "stacked";
@@ -79,13 +84,22 @@ export function HistoryTableRow({ row, layout, deleting, last, onDelete }: Histo
           {row.amount}
         </Text>
       </View>
-      <IconButton
-        icon="trash"
-        size={COL.action}
-        loading={deleting}
-        accessibilityLabel={`Delete ${row.title}, ${row.spokenDate}`}
-        onPress={() => confirmDelete(row, onDelete)}
-      />
+      <View style={styles.actions}>
+        <IconButton
+          icon="edit"
+          size={COL.button}
+          disabled={deleting || editBusy}
+          accessibilityLabel={`Edit ${row.title}, ${row.spokenDate}`}
+          onPress={onEdit}
+        />
+        <IconButton
+          icon="trash"
+          size={COL.button}
+          loading={deleting}
+          accessibilityLabel={`Delete ${row.title}, ${row.spokenDate}`}
+          onPress={() => confirmDelete(row, onDelete)}
+        />
+      </View>
     </View>
   );
 }
@@ -127,7 +141,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: COL.gap,
     paddingHorizontal: 20,
     paddingVertical: 4,
     borderLeftWidth: 1,
@@ -135,7 +149,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   last: { borderBottomLeftRadius: 24, borderBottomRightRadius: 24, paddingBottom: 12 },
-  entry: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 },
+  entry: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: COL.gap },
   deleting: { opacity: 0.5 },
   date: { width: COL.date },
   main: { flex: 1, minWidth: 0, gap: 2 },
@@ -164,7 +178,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   capStacked: { height: 12 },
-  header: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1 },
+  header: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: COL.gap, borderBottomWidth: 1 },
   headerText: { fontFamily: fontFamily.bodySemi, fontSize: 13 },
+  actions: { width: COL.action, flexDirection: "row", justifyContent: "space-between", flexShrink: 0 },
   actionSpace: { width: COL.action },
 });

@@ -1,6 +1,7 @@
 import {
   groupNotifications as groupSharedNotifications,
   isMonthString,
+  markAllRead,
   type DateOnly,
   type NotificationGroup as SharedNotificationGroup,
   type NotificationItem,
@@ -82,4 +83,65 @@ export type NotificationGroup = SharedNotificationGroup<NotificationTarget>;
  */
 export function groupNotifications(items: NotificationItem[], today: DateOnly): NotificationGroup[] {
   return groupSharedNotifications(items, today, notificationTarget);
+}
+
+/** Ids with a mark-read request in flight. Shared by Mark read, View and Mark all read so no id is sent twice at once. */
+export type IdGuard = { tryBegin(id: string): boolean; end(id: string): void; has(id: string): boolean };
+
+export function createIdGuard(): IdGuard {
+  const held = new Set<string>();
+  return {
+    tryBegin(id) {
+      if (held.has(id)) return false;
+      held.add(id);
+      return true;
+    },
+    end(id) {
+      held.delete(id);
+    },
+    has(id) {
+      return held.has(id);
+    },
+  };
+}
+
+export type MarkAllResult = { done: string[]; failed: string[]; pending: string[] };
+
+/**
+ * Mark all read over `ids`, one at a time in order. Each id is claimed in `guard` right before it is sent and
+ * released once its request settles; an id something else already holds is not sent and is listed in `pending`.
+ * A rejection `isDone` accepts counts as done. Never rejects.
+ */
+export async function markAllGuarded(
+  ids: string[],
+  guard: IdGuard,
+  send: (id: string) => Promise<unknown>,
+  isDone: (e: unknown) => boolean,
+): Promise<MarkAllResult> {
+  const pending: string[] = [];
+  const { failed } = await markAllRead(
+    ids,
+    async (id) => {
+      if (!guard.tryBegin(id)) {
+        pending.push(id);
+        return;
+      }
+      try {
+        return await send(id);
+      } finally {
+        guard.end(id);
+      }
+    },
+    isDone,
+  );
+  const skippedOrFailed = new Set([...pending, ...failed]);
+  return { done: ids.filter((id) => !skippedOrFailed.has(id)), failed, pending };
+}
+
+/** What Mark all read tells the person: a toast on any failure, else an announcement of its own done count. */
+export function markAllMessage(r: MarkAllResult): { toast: string | null; announce: string | null } {
+  if (r.failed.length > 0) return { toast: "Couldn't mark every notification read. Try again.", announce: null };
+  const n = r.done.length;
+  if (n === 0) return { toast: null, announce: null };
+  return { toast: null, announce: `${n} ${n === 1 ? "notification" : "notifications"} marked read` };
 }

@@ -4,6 +4,8 @@ import {
   flockSavePayload,
   flockTypeOptions,
   formatEggsPerYear,
+  IMAGE_EXTENSIONS,
+  IMAGE_MAX_BYTES,
   parseEggsPerYear,
   type BreedCreateInput,
   type BreedUpdateInput,
@@ -13,14 +15,7 @@ import {
 /** The longest text the flock and breed columns hold. */
 const MAX_TEXT = 255;
 
-const IMAGE_EXTENSIONS: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/gif": "gif",
-  "image/webp": "webp",
-};
-
-export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export { IMAGE_MAX_BYTES };
 
 /** The `accept` list for the photo input. */
 export const IMAGE_ACCEPT = Object.keys(IMAGE_EXTENSIONS).join(",");

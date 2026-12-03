@@ -135,9 +135,9 @@ export function Sidebar() {
         </View>
 
         <Pressable
-          onPress={openAdd}
+          onPress={() => openAdd()}
           accessibilityRole="button"
-          accessibilityLabel="Add expense"
+          accessibilityLabel="Add expense or chore"
           style={({ pressed }) => [styles.add, { backgroundColor: hero.warm }, pressed && pressedStyle.pressed]}
         >
           <Icon name="plus" size={20} color={hero.onWarm} />

@@ -71,6 +71,46 @@ export const deleteLog = async (logId: string, userId: string) => {
   return row;
 };
 
+/** Trimmed text, or null when nothing is left. */
+const optionalText = (value: string): string | null => value.trim() || null;
+
+/**
+ * Edits an entry only when it is in one of the user's own flocks; a breed,
+ * when given, must belong to that same flock (a removed breed of the flock is
+ * allowed). The entry never moves to another flock. Every failure is
+ * NOT_FOUND, thrown outside the retry so it is never retried.
+ */
+export const updateLog = async (
+  input: { id: string; date: string; count: number; breedId: string | null; notes: string },
+  userId: string,
+): Promise<logsRepo.EggLogRow> => {
+  const flockId = await logsRepo.getOwnedLogFlockId(db, input.id, userId);
+  if (!flockId) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
+  if (input.breedId !== null) {
+    const breedFlockId = await breedsRepo.getBreedFlockId(db, input.breedId);
+    if (breedFlockId !== flockId) {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+  }
+  const data = {
+    date: input.date,
+    count: input.count,
+    breedId: input.breedId,
+    notes: optionalText(input.notes),
+  };
+  const result = await executeWithRetry(
+    () => logsRepo.updateLog(db, input.id, userId, data),
+    { maxRetries: 2, operation: "Update log" },
+  );
+  const row = result[0];
+  if (!row) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
+  return row;
+};
+
 /**
  * One page of the flock's History entries for an infinite query: `cursor` is
  * the page number, `nextCursor` is null on the last page.

@@ -352,6 +352,53 @@ describe("refresh helpers (recording utils)", () => {
     expect(totals[0]!.args[1]).toBeUndefined();
   });
 
+  it("refreshAfterLog with two days reads both ranges in parallel, then runs one refresh keeping both", async () => {
+    const { utils, calls } = recordingUtils();
+    const pending: (() => void)[] = [];
+    (utils.stats.getDailyTotals as { fetch: unknown }).fetch = (...args: unknown[]) => {
+      calls.push({ op: "fetch", path: "stats.getDailyTotals", args });
+      return new Promise<unknown[]>((resolve) => pending.push(() => resolve([])));
+    };
+    const before = totalsRangeFor("f1", "2026-12-03");
+    const after = totalsRangeFor("f1", "2026-11-20");
+    const done = refreshAfterLog(utils, "f1", ["2026-12-03", "2026-11-20"]);
+    await settle();
+    // Both reads are running before either answers.
+    expect(calls.filter((c) => c.op === "fetch").map((c) => c.args[0])).toEqual([before, after]);
+    for (const resolve of pending) resolve();
+    const result = await done;
+    expect(result.refreshed).toBe(true);
+    await result.rest;
+    const totalsInvalidates = calls.filter((c) => c.op === "invalidate" && c.path === "stats.getDailyTotals");
+    expect(totalsInvalidates.length).toBe(1);
+    const cancels = calls.filter((c) => c.op === "cancel" && c.args[0] === undefined);
+    expect(cancels.map((c) => c.path)).toEqual([...LOG_CHANGE_QUERIES]);
+    const predicate = (totalsInvalidates[0]!.args[1] as { predicate: (q: { queryKey: readonly unknown[] }) => boolean })
+      .predicate;
+    const q = (input: unknown) => ({ queryKey: [["stats", "getDailyTotals"], { input, type: "query" }] });
+    expect(predicate(q(before))).toBe(false);
+    expect(predicate(q(after))).toBe(false);
+    expect(predicate(q(totalsRangeFor("f1", "2026-10-01")))).toBe(true);
+  });
+
+  it("refreshAfterLog with two days reports not refreshed and re-invalidates the range whose read failed", async () => {
+    const { utils, calls } = recordingUtils();
+    const failing = totalsRangeFor("f1", "2026-11-20");
+    (utils.stats.getDailyTotals as { fetch: unknown }).fetch = async (input: unknown) => {
+      if (JSON.stringify(input) === JSON.stringify(failing)) throw new Error("offline");
+      return [];
+    };
+    const result = await refreshAfterLog(utils, "f1", ["2026-12-03", "2026-11-20"]);
+    expect(result.refreshed).toBe(false);
+    await result.rest;
+    const totals = calls.filter((c) => c.op === "invalidate" && c.path === "stats.getDailyTotals");
+    expect(totals.length).toBe(1);
+    const predicate = (totals[0]!.args[1] as { predicate: (q: { queryKey: readonly unknown[] }) => boolean }).predicate;
+    const q = (input: unknown) => ({ queryKey: [["stats", "getDailyTotals"], { input, type: "query" }] });
+    expect(predicate(q(totalsRangeFor("f1", "2026-12-03")))).toBe(false);
+    expect(predicate(q(failing))).toBe(true);
+  });
+
   it("refreshAfterBreedChange cancels and invalidates only that flock's flock, breed and breed-dependent Trends reads", async () => {
     const { utils, calls } = recordingUtils();
     await refreshAfterBreedChange(utils, "f1");

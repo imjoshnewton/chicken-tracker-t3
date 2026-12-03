@@ -1,14 +1,21 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NotificationRow } from "../../components/notifications/NotificationRow";
-import { Card, PushedHeader, ScreenColumn, SectionHeader, StateCard } from "../../components/ui";
+import { Card, PillButton, PushedHeader, ScreenColumn, SectionHeader, StateCard } from "../../components/ui";
 import { useIsWide } from "../../hooks/useIsWide";
 import { useTodayOnFocus } from "../../hooks/useToday";
 import { createDeleteRunner, isAlreadyDeleted } from "../../lib/historyFeed";
-import { groupNotifications, type NotificationRowView } from "../../lib/notifications";
+import {
+  createIdGuard,
+  groupNotifications,
+  markAllGuarded,
+  markAllMessage,
+  type IdGuard,
+  type NotificationRowView,
+} from "../../lib/notifications";
 import { refreshAfterNotificationRead } from "../../lib/refresh";
 import { showErrorToast } from "../../lib/toast";
 import { trpc } from "../../lib/trpc";
@@ -49,15 +56,54 @@ export default function NotificationsScreen() {
       onError: () => showErrorToast("Couldn't mark as read."),
     }),
   );
-  // `inFlight` isn't state; bump this so rows re-render when a read starts and ends.
+  // The guard isn't state; bump this so rows re-render whenever an id is claimed or released.
   const [, setMarkingTick] = useState(0);
+  // One guard for the screen's life, shared by Mark read, View and Mark all read: an id already in flight is
+  // never sent again until its request settles.
+  const [guard] = useState<IdGuard>(() => {
+    const ids = createIdGuard();
+    return {
+      tryBegin: (id) => {
+        const claimed = ids.tryBegin(id);
+        if (claimed) setMarkingTick((t) => t + 1);
+        return claimed;
+      },
+      end: (id) => {
+        ids.end(id);
+        setMarkingTick((t) => t + 1);
+      },
+      has: (id) => ids.has(id),
+    };
+  });
 
   const markAsRead = (id: string) => {
-    // A second tap while the first is in flight sends nothing.
-    if (runner.inFlight(id)) return;
-    const done = runner.run({ key: id });
-    setMarkingTick((t) => t + 1);
-    void done.finally(() => setMarkingTick((t) => t + 1));
+    // A second tap, or a row Mark all read is sending, sends nothing.
+    if (!guard.tryBegin(id)) return;
+    void runner.run({ key: id }).finally(() => guard.end(id));
+  };
+
+  // One Mark all read at a time (a ref, so a second tap in the same frame is refused too).
+  const markingAll = useRef(false);
+  const [markingAllShown, setMarkingAllShown] = useState(false);
+  const markAll = async (unreadIds: string[]) => {
+    if (markingAll.current) return;
+    markingAll.current = true;
+    setMarkingAllShown(true);
+    try {
+      const result = await markAllGuarded(
+        unreadIds,
+        guard,
+        (id) => deps.current.markRead.mutateAsync({ id }),
+        isAlreadyDeleted,
+      );
+      await refreshAfterNotificationRead(deps.current.utils);
+      const message = markAllMessage(result);
+      if (message.toast) showErrorToast(message.toast);
+      if (message.announce) AccessibilityInfo.announceForAccessibility(message.announce);
+    } finally {
+      markingAll.current = false;
+      setMarkingAllShown(false);
+    }
   };
 
   // Set when View pushes a screen, so a second tap before the push lands doesn't push twice; cleared when this
@@ -89,6 +135,7 @@ export default function NotificationsScreen() {
   };
 
   const items = query.data;
+  let unreadIds: string[] = [];
   let body: React.ReactNode;
   if (items === undefined) {
     body =
@@ -103,6 +150,8 @@ export default function NotificationsScreen() {
       );
   } else {
     const groups = groupNotifications(items, today);
+    // Only the rows on screen: Mark all read never touches a notification the person hasn't seen listed.
+    unreadIds = groups.flatMap((g) => g.rows.filter((r) => r.unread).map((r) => r.id));
     body =
       groups.length === 0 ? (
         <Card>
@@ -120,7 +169,7 @@ export default function NotificationsScreen() {
                   key={row.id}
                   view={row}
                   divider={index < group.rows.length - 1}
-                  marking={runner.inFlight(row.id)}
+                  marking={guard.has(row.id)}
                   onView={() => onView(row)}
                   onMarkRead={() => markAsRead(row.id)}
                 />
@@ -138,7 +187,22 @@ export default function NotificationsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
         <ScreenColumn wideMaxWidth={760} style={[styles.column, { paddingTop: 24 + top }]}>
-          <PushedHeader showBack={!wide} title="Notifications" />
+          <PushedHeader
+            showBack={!wide}
+            title="Notifications"
+            right={
+              // Kept while the bulk runs, so the spinner doesn't vanish when a refresh empties the unread list.
+              unreadIds.length > 0 || markingAllShown ? (
+                <PillButton
+                  tone="surface"
+                  size="sm"
+                  label="Mark all read"
+                  loading={markingAllShown}
+                  onPress={() => void markAll(unreadIds)}
+                />
+              ) : null
+            }
+          />
           {body}
         </ScreenColumn>
       </ScrollView>

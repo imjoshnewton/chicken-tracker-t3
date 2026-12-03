@@ -153,6 +153,27 @@ describe("createExpenseComposer", () => {
     expect(s.saving).toEqual([]);
   });
 
+  it("refuses an amount over $1,000,000 before sending, without taking the lock", async () => {
+    const s = stubs();
+    const composer = createExpenseComposer(s.deps);
+    const input = Object.freeze(draft({ amount: "2000000" }));
+    expect(await composer.save(input, "f1", today)).toBe("invalid");
+    expect(input.amount).toBe("2000000");
+    expect(s.sent).toHaveLength(0);
+    expect(s.calls).not.toContain("begin");
+    expect(s.saving).toEqual([]);
+    expect(composer.inFlight()).toBe(false);
+  });
+
+  it("refuses a note over 500 characters before sending", async () => {
+    const s = stubs();
+    const composer = createExpenseComposer(s.deps);
+    expect(await composer.save(draft({ memo: "a".repeat(501) }), "f1", today)).toBe("invalid");
+    expect(s.sent).toHaveLength(0);
+    expect(s.calls).not.toContain("begin");
+    expect(await composer.save(draft({ amount: "1000000", memo: "a".repeat(500) }), "f1", today)).toBe("saved");
+  });
+
   it("leaves out an empty memo", async () => {
     const s = stubs();
     await createExpenseComposer(s.deps).save(draft({ memo: "   " }), "f1", today);

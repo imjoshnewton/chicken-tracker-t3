@@ -1,7 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { format } from "date-fns";
 import { utcTimestamp } from "@flocknerd/shared";
-import { groupNotifications, notificationTarget, type NotificationItem } from "./notifications";
+import {
+  createIdGuard,
+  groupNotifications,
+  markAllGuarded,
+  markAllMessage,
+  notificationTarget,
+  type NotificationItem,
+} from "./notifications";
 
 describe("notificationTarget", () => {
   it("opens the month a summary link names", () => {
@@ -158,5 +165,152 @@ describe("groupNotifications", () => {
       "Unread. Summary ready! Check out your flock stats for November. 12:00 PM",
     );
     expect(group.rows[1].accessibilityLabel).toBe("Unread. Due? Refill feeder. 12:00 PM");
+  });
+});
+
+describe("createIdGuard", () => {
+  it("claims an id once until it is released", () => {
+    const guard = createIdGuard();
+    expect(guard.has("a")).toBe(false);
+    expect(guard.tryBegin("a")).toBe(true);
+    expect(guard.has("a")).toBe(true);
+    expect(guard.tryBegin("a")).toBe(false);
+    expect(guard.tryBegin("b")).toBe(true);
+    guard.end("a");
+    expect(guard.has("a")).toBe(false);
+    expect(guard.tryBegin("a")).toBe(true);
+  });
+});
+
+describe("markAllGuarded", () => {
+  const DONE = { done: true };
+  const isDone = (e: unknown) => e === DONE;
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it("skips an id a single mark already holds and reports it pending", async () => {
+    const guard = createIdGuard();
+    expect(guard.tryBegin("b")).toBe(true);
+    const sent: string[] = [];
+    const result = await markAllGuarded(
+      ["a", "b", "c"],
+      guard,
+      (id) => {
+        sent.push(id);
+        return Promise.resolve();
+      },
+      isDone,
+    );
+    expect(sent).toEqual(["a", "c"]);
+    expect(result).toEqual({ done: ["a", "c"], failed: [], pending: ["b"] });
+    // The bulk never releases a claim it didn't make.
+    expect(guard.has("b")).toBe(true);
+    expect(guard.has("a")).toBe(false);
+    expect(guard.has("c")).toBe(false);
+  });
+
+  it("holds the id it is sending, so a single mark of it sends nothing; a later id claimed meanwhile is pending", async () => {
+    const guard = createIdGuard();
+    const sent: string[] = [];
+    const settle: Record<string, () => void> = {};
+    const send = (id: string) => {
+      sent.push(id);
+      return new Promise<void>((resolve) => {
+        settle[id] = resolve;
+      });
+    };
+    const running = markAllGuarded(["a", "b", "c"], guard, send, isDone);
+    await tick();
+    expect(sent).toEqual(["a"]);
+    expect(guard.has("a")).toBe(true);
+    // A single mark of `a` while the bulk is sending it: refused, so it sends nothing.
+    expect(guard.tryBegin("a")).toBe(false);
+    // A single mark of `c` while the bulk is still on `a`: allowed.
+    expect(guard.tryBegin("c")).toBe(true);
+    settle.a!();
+    await tick();
+    expect(guard.has("a")).toBe(false);
+    expect(sent).toEqual(["a", "b"]);
+    settle.b!();
+    const result = await running;
+    expect(sent).toEqual(["a", "b"]);
+    expect(result).toEqual({ done: ["a", "b"], failed: [], pending: ["c"] });
+    expect(guard.has("b")).toBe(false);
+    expect(guard.has("c")).toBe(true);
+    guard.end("c");
+  });
+
+  it("partial failure lists only the failed id; an accepted rejection counts as done; every claim is released", async () => {
+    const guard = createIdGuard();
+    const result = await markAllGuarded(
+      ["a", "b", "c"],
+      guard,
+      (id) => (id === "b" ? Promise.reject(new Error("x")) : id === "c" ? Promise.reject(DONE) : Promise.resolve()),
+      isDone,
+    );
+    expect(result).toEqual({ done: ["a", "c"], failed: ["b"], pending: [] });
+    for (const id of ["a", "b", "c"]) expect(guard.has(id)).toBe(false);
+  });
+
+  it("a send that throws synchronously fails that id and releases it", async () => {
+    const guard = createIdGuard();
+    const result = await markAllGuarded(
+      ["a", "b"],
+      guard,
+      (id) => {
+        if (id === "a") throw new Error("sync");
+        return Promise.resolve();
+      },
+      isDone,
+    );
+    expect(result).toEqual({ done: ["b"], failed: ["a"], pending: [] });
+    expect(guard.has("a")).toBe(false);
+  });
+
+  it("an empty list sends nothing", async () => {
+    let sent = 0;
+    const result = await markAllGuarded(
+      [],
+      createIdGuard(),
+      () => {
+        sent += 1;
+        return Promise.resolve();
+      },
+      isDone,
+    );
+    expect(sent).toBe(0);
+    expect(result).toEqual({ done: [], failed: [], pending: [] });
+  });
+});
+
+describe("markAllMessage", () => {
+  it("toasts on any failure and announces nothing", () => {
+    expect(markAllMessage({ done: ["a"], failed: ["b"], pending: [] })).toEqual({
+      toast: "Couldn't mark every notification read. Try again.",
+      announce: null,
+    });
+    expect(markAllMessage({ done: [], failed: ["b"], pending: ["c"] })).toEqual({
+      toast: "Couldn't mark every notification read. Try again.",
+      announce: null,
+    });
+  });
+  it("announces its own done count, singular and plural", () => {
+    expect(markAllMessage({ done: ["a"], failed: [], pending: [] })).toEqual({
+      toast: null,
+      announce: "1 notification marked read",
+    });
+    expect(markAllMessage({ done: ["a", "b", "c"], failed: [], pending: [] })).toEqual({
+      toast: null,
+      announce: "3 notifications marked read",
+    });
+  });
+  it("leaves pending out of the count", () => {
+    expect(markAllMessage({ done: ["a"], failed: [], pending: ["b", "c"] })).toEqual({
+      toast: null,
+      announce: "1 notification marked read",
+    });
+  });
+  it("says nothing when none were done", () => {
+    expect(markAllMessage({ done: [], failed: [], pending: [] })).toEqual({ toast: null, announce: null });
+    expect(markAllMessage({ done: [], failed: [], pending: ["a"] })).toEqual({ toast: null, announce: null });
   });
 });
