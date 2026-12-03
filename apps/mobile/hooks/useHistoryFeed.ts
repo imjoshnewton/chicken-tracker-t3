@@ -33,7 +33,8 @@ export type HistoryFeed = {
   refresh(): Promise<void>;
   onEndReached(): void;
   loadingMore: boolean;
-  markDeleted(key: string): void;
+  /** Hides a confirmed delete under the flock it was made in (captured at tap). */
+  markDeleted(key: string, flockId: string): void;
 };
 
 type PageQuery = {
@@ -132,7 +133,13 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
     if (fetch) {
       awaitingRender.current = true;
       const q = fetch === "eggs" ? cur.logs : cur.expenses;
-      void q.fetchNextPage().catch(() => {});
+      // Also cleared here in case the fetch is cancelled before a render reports it.
+      void q
+        .fetchNextPage()
+        .catch(() => {})
+        .finally(() => {
+          awaitingRender.current = false;
+        });
     }
   }, []);
 
@@ -161,14 +168,19 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
 
   const flockRef = useRef(flockId);
   flockRef.current = flockId;
-  /** Each page query's `dataUpdatedAt` when the last delete was confirmed; null when nothing waits on a refresh. */
+  /**
+   * Each page query's `dataUpdatedAt` when the last delete in the shown flock was confirmed; null when nothing waits
+   * on a refresh. A delete confirmed after the user switched flocks records no mark, and if a page query never
+   * advances its keys stay hidden for the session. Harmless: those rows were deleted.
+   */
   const deleteMark = useRef<{ logs: number; expenses: number } | null>(null);
 
-  const markDeleted = useCallback((k: string) => {
-    const id = flockRef.current;
-    if (!id) return;
+  const markDeleted = useCallback((k: string, id: string) => {
     setHidden((h) => hideDeleted(h, id, k));
-    deleteMark.current = { logs: latest.current.logs.dataUpdatedAt, expenses: latest.current.expenses.dataUpdatedAt };
+    // The page queries' timestamps belong to the flock on screen; only they can tell when this delete's refresh lands.
+    if (id === flockRef.current) {
+      deleteMark.current = { logs: latest.current.logs.dataUpdatedAt, expenses: latest.current.expenses.dataUpdatedAt };
+    }
   }, []);
 
   useEffect(() => {
@@ -189,7 +201,9 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
   const expensesFailed = filter !== "eggs" && firstPageFailed(expensesSnap);
   const error = eggsFailed || expensesFailed || stalled;
   // Nothing showable yet while a source the merge still needs is loading or about to page.
-  const isLoading = enabled && !error && merged.shown.length === 0 && merged.needs !== null;
+  // Also while every row left is hidden by a delete whose refresh hasn't landed: the list may not really be empty.
+  const awaitingRelease = deleteMark.current !== null && groups.length === 0 && hiddenFor(hidden, flockId).size > 0;
+  const isLoading = enabled && !error && ((merged.shown.length === 0 && merged.needs !== null) || awaitingRelease);
   const loadingMore =
     (filter !== "expenses" && logs.isFetchingNextPage) || (filter !== "eggs" && expenses.isFetchingNextPage);
 

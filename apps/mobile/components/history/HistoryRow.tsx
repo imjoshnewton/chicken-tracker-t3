@@ -49,7 +49,9 @@ export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProp
     <Swipeable ref={swipe} enabled={!deleting} renderRightActions={renderRightActions} overshootRight={false}>
       <View
         accessible
+        accessibilityRole="button"
         accessibilityLabel={view.accessibilityLabel}
+        accessibilityHint="Actions available: delete"
         accessibilityState={{ busy: deleting }}
         accessibilityActions={[{ name: "delete", label: "Delete" }]}
         onAccessibilityAction={(e) => {

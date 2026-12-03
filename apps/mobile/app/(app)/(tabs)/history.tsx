@@ -98,7 +98,7 @@ export default function HistoryScreen() {
       beginSave: () => deps.current.beginSave(),
       onConfirmed: (t) => {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        deps.current.markDeleted(t.key);
+        deps.current.markDeleted(t.key, t.flockId);
       },
       refresh: async (t) => {
         const u = deps.current.utils;
