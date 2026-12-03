@@ -41,6 +41,7 @@ import {
   buildDailySeries,
   buildWeekChart,
   choresForToday,
+  notQueryFor,
   prefillCount,
   sevenDayAverage,
   weekPercent,
@@ -191,8 +192,12 @@ export default function TodayScreen() {
   // Shared by the hero's Log button and the details sheet once the server has confirmed a log for `c`.
   const recordLogged = (c: { flockId: string; date: DateOnly; count: number; totalBefore: number }, refreshed: boolean) => {
     const totalAfter = c.totalBefore + c.count;
-    if (!refreshed) setUnrefreshed({ key: `${c.flockId}|${c.date}`, totalAfter, at: Date.now() });
+    const loggedKey = `${c.flockId}|${c.date}`;
+    if (!refreshed) setUnrefreshed({ key: loggedKey, totalAfter, at: Date.now() });
     setJustLogged({ flockId: c.flockId, date: c.date, count: c.count, totalAfter });
+    // The draft starts again from 0, so one + after "Logged 7 eggs" means "Add 1 more", not "Add 8 more". The
+    // hero shows the logged count (status.heroCount) while "Logged just now" is up.
+    setDraft((d) => (d && d.key === loggedKey ? { key: loggedKey, count: 0 } : d));
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     AccessibilityInfo.announceForAccessibility(`Logged ${c.count} ${c.count === 1 ? "egg" : "eggs"}`);
     if (!refreshed) showErrorToast("Saved. Couldn't refresh.");
@@ -225,9 +230,10 @@ export default function TodayScreen() {
         refreshed = false;
       }
       recordLogged(captured, refreshed);
-      // Not awaited: the save is done, so the lock and the hero are released now.
+      // Not awaited: the save is done, so the lock and the hero are released now. The range just fetched is
+      // skipped (other ranges still refresh); after a failed fetch everything is invalidated so it retries.
       void Promise.all([
-        utils.stats.getDailyTotals.invalidate(),
+        utils.stats.getDailyTotals.invalidate(undefined, refreshed ? { predicate: notQueryFor(totalsInput) } : undefined),
         utils.stats.getStats.invalidate(),
         utils.flocks.getFlock.invalidate(),
         utils.logs.getLogs.invalidate(),
@@ -358,7 +364,9 @@ export default function TodayScreen() {
             }}
             status={status}
             onLog={onLog}
-            logging={logging || saving}
+            logging={logging}
+            // Another save (a chore, an edit, a delete) holds the app-wide lock: disabled, no spinner.
+            locked={saving && !logging}
             onAddDetails={() => {
               if (!inFlight.current) details.current?.present();
             }}

@@ -4,6 +4,7 @@ import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "
 import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 
 import { showErrorToast } from "../../lib/toast";
+import { notQueryFor } from "../../lib/today";
 import { trpc } from "../../lib/trpc";
 import { useCurrentFlock } from "../../providers/CurrentFlockProvider";
 import { useTheme } from "../../providers/ThemeProvider";
@@ -246,9 +247,10 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
         refreshed,
       );
       sheet.current?.dismiss();
-      // Not awaited: the save is done, so the lock and the sheet's busy state are released now.
+      // Not awaited: the save is done, so the lock and the sheet's busy state are released now. The range just
+      // fetched is skipped (other ranges still refresh); after a failed fetch everything is invalidated so it retries.
       void Promise.all([
-        utils.stats.getDailyTotals.invalidate(),
+        utils.stats.getDailyTotals.invalidate(undefined, refreshed ? { predicate: notQueryFor(totalsInput) } : undefined),
         utils.stats.getStats.invalidate(),
         utils.flocks.getFlock.invalidate(),
         utils.logs.getLogs.invalidate(),

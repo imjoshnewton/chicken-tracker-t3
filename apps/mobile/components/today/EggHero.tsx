@@ -15,16 +15,30 @@ type EggHeroProps = {
   readouts: { yesterday: number; average: number; target: number | null };
   status: LogStatus;
   onLog(): void;
+  /** The hero's own log request is in flight: spinner and busy on Log, everything else frozen. */
   logging: boolean;
+  /** Another save holds the app-wide lock: every control is disabled, with no spinner. */
+  locked?: boolean;
   onAddDetails(): void;
 };
 
-export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, logging, onAddDetails }: EggHeroProps) {
+export function EggHero({
+  count,
+  onChange,
+  onOpenPad,
+  readouts,
+  status,
+  onLog,
+  logging,
+  locked = false,
+  onAddDetails,
+}: EggHeroProps) {
   const { hero, radius, type } = useTheme();
+  const frozen = logging || locked;
 
   // While a log is saving the count is frozen, so the hero can't show one number and save another.
   const step = (delta: 1 | -1) => {
-    if (logging) return;
+    if (frozen) return;
     const next = Math.max(0, count + delta);
     if (next === count) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -57,17 +71,17 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
           iconSize={22}
           iconStrokeWidth={2.5}
           onPress={() => step(-1)}
-          disabled={count <= 0 || logging}
+          disabled={count <= 0 || frozen}
           accessibilityLabel="One fewer egg"
         />
         <Pressable
           onPress={onOpenPad}
-          disabled={logging}
-          accessibilityState={{ disabled: logging }}
+          disabled={frozen}
+          accessibilityState={{ disabled: frozen }}
           accessibilityRole="adjustable"
           accessibilityLabel="Today's egg count"
           accessibilityHint="Opens a number pad"
-          accessibilityValue={{ now: count }}
+          accessibilityValue={{ now: status.heroCount }}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
           onAccessibilityAction={onAccessibilityAction}
           style={({ pressed }) => [styles.countPress, pressed && pressedStyle.pressed]}
@@ -79,7 +93,7 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
             adjustsFontSizeToFit
             maxFontSizeMultiplier={1}
           >
-            {count}
+            {status.heroCount}
           </Text>
         </Pressable>
         <IconButton
@@ -89,7 +103,7 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
           iconSize={22}
           iconStrokeWidth={2.5}
           onPress={() => step(1)}
-          disabled={logging}
+          disabled={frozen}
           accessibilityLabel="One more egg"
         />
       </View>
@@ -103,18 +117,18 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
         ]}
       />
 
-      <PrimaryButton label={status.button} onPress={onLog} disabled={status.buttonDisabled} loading={logging} />
+      <PrimaryButton label={status.button} onPress={onLog} disabled={status.buttonDisabled || locked} loading={logging} />
 
       <Pressable
         onPress={onAddDetails}
-        disabled={logging}
+        disabled={frozen}
         accessibilityRole="link"
         accessibilityLabel="Add details"
-        accessibilityState={{ disabled: logging }}
+        accessibilityState={{ disabled: frozen }}
         style={({ pressed }) => [
           styles.detailsLink,
-          logging && styles.detailsDisabled,
-          pressed && !logging && pressedStyle.pressed,
+          frozen && styles.detailsDisabled,
+          pressed && !frozen && pressedStyle.pressed,
         ]}
       >
         <Text style={[type.label, { color: hero.muted }]} maxFontSizeMultiplier={1.6}>

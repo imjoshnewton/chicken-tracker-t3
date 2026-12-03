@@ -1,7 +1,13 @@
 import type { DateOnly } from "@flocknerd/shared";
 
 export type JustLogged = { flockId: string; date: DateOnly; count: number; totalAfter: number };
-export type LogStatus = { pill: string; button: string; buttonDisabled: boolean };
+export type LogStatus = {
+  pill: string;
+  button: string;
+  buttonDisabled: boolean;
+  /** The hero's big number: the logged count while "Logged just now" shows, otherwise the draft. */
+  heroCount: number;
+};
 
 const eggs = (n: number) => `${n} ${n === 1 ? "egg" : "eggs"}`;
 
@@ -21,14 +27,15 @@ export function logStatus(input: {
     todayHasLogs &&
     todayTotal >= justLogged.totalAfter
   ) {
-    return { pill: "Logged just now", button: `Logged ${eggs(justLogged.count)}`, buttonDisabled: true };
+    return { pill: "Logged just now", button: `Logged ${eggs(justLogged.count)}`, buttonDisabled: true, heroCount: justLogged.count };
   }
   if (!todayHasLogs) {
-    return { pill: "Not logged yet", button: `Log ${eggs(count)}`, buttonDisabled: false };
+    return { pill: "Not logged yet", button: `Log ${eggs(count)}`, buttonDisabled: false, heroCount: count };
   }
   return {
     pill: `${todayTotal} logged today`,
     button: count > 0 ? `Add ${count} more` : "Add more",
     buttonDisabled: count <= 0,
+    heroCount: count,
   };
 }

@@ -118,3 +118,19 @@ export function choresForToday(tasks: ChoreTask[], today: DateOnly): ChoreItem[]
     ...done.map(task => ({ task, state: "done" as const, meta: "Done" })),
   ];
 }
+
+/**
+ * A react-query `predicate` matching every query except the tRPC query whose input is exactly `input` (shallow,
+ * same keys). Used to invalidate the other ranges of a procedure after one range was just fetched.
+ */
+export function notQueryFor(input: Record<string, unknown>) {
+  const keys = Object.keys(input);
+  return (query: { queryKey: readonly unknown[] }): boolean => {
+    const queryInput = (query.queryKey[1] as { input?: unknown } | undefined)?.input;
+    if (!queryInput || typeof queryInput !== "object") return true;
+    const other = queryInput as Record<string, unknown>;
+    const otherKeys = Object.keys(other);
+    const same = otherKeys.length === keys.length && keys.every((k) => other[k] === input[k]);
+    return !same;
+  };
+}

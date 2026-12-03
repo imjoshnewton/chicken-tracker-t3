@@ -4,6 +4,7 @@ import {
   buildDailySeries,
   buildWeekChart,
   choresForToday,
+  notQueryFor,
   prefillCount,
   sevenDayAverage,
   weekChartValue,
@@ -170,5 +171,22 @@ describe("weekChartValue", () => {
   it("omits the percent when null", () => {
     const bars = buildWeekChart(series([1, 1, 1, 1, 1, 1, 1, 1]), 0, 0);
     expect(weekChartValue(bars, null)).not.toContain("target");
+  });
+});
+
+describe("notQueryFor", () => {
+  const input = { flockId: "f1", from: "2026-11-25", to: "2026-12-03" };
+  const key = (i: unknown) => ({ queryKey: [["stats", "getDailyTotals"], { input: i, type: "query" }] as const });
+  it("skips only the query with exactly that input", () => {
+    const keep = notQueryFor(input);
+    expect(keep(key({ ...input }))).toBe(false);
+    expect(keep(key({ ...input, from: "2026-11-01" }))).toBe(true);
+    expect(keep(key({ ...input, flockId: "f2" }))).toBe(true);
+    expect(keep(key({ ...input, extra: 1 }))).toBe(true);
+  });
+  it("matches queries with no input", () => {
+    const keep = notQueryFor(input);
+    expect(keep({ queryKey: [["stats", "getDailyTotals"]] })).toBe(true);
+    expect(keep(key(undefined))).toBe(true);
   });
 });
