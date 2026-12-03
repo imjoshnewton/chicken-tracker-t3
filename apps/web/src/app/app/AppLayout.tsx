@@ -99,7 +99,7 @@ export default function AppLayout({
                     className="grid flex-1 grid-cols-[minmax(0,1fr)] focus:outline-none"
                   >
                     <LegacyPage>
-                      <div className="max-w-[1080px] pb-[calc(96px+env(safe-area-inset-bottom))] wide:p-8 wide:pb-8">
+                      <div className="max-w-[1080px] pb-[calc(5rem+16px+env(safe-area-inset-bottom))] wide:p-8 wide:pb-8">
                         {children}
                       </div>
                     </LegacyPage>
