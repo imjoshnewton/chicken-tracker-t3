@@ -1,19 +1,11 @@
-import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { Tabs } from "expo-router";
-import { useColorScheme } from "react-native";
-import Colors from "../../../constants/Colors";
-import { trpc } from "../../../lib/trpc";
 
-function TabBarIcon(props: {
-  name: React.ComponentProps<typeof FontAwesome>["name"];
-  color: string;
-}) {
-  return <FontAwesome size={24} style={{ marginBottom: -3 }} {...props} />;
-}
+import { FloatingTabBar } from "../../../components/ui";
+import { trpc } from "../../../lib/trpc";
+import { useTheme } from "../../../providers/ThemeProvider";
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  const theme = Colors[colorScheme ?? "light"];
+  const { colors, type } = useTheme();
 
   const { data: unread } = trpc.auth.getUserUnreadNotifications.useQuery(undefined, {
     refetchInterval: 30000,
@@ -22,18 +14,21 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
-        tabBarActiveTintColor: theme.tint,
-        tabBarInactiveTintColor: theme.tabIconDefault,
-        tabBarStyle: { backgroundColor: theme.card, borderTopColor: theme.border },
-        headerStyle: { backgroundColor: theme.card },
-        headerTintColor: theme.text,
+        headerStyle: { backgroundColor: colors.bg },
+        headerShadowVisible: false,
+        headerTintColor: colors.primary,
+        headerTitleStyle: type.section,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Flocks", tabBarIcon: ({ color }) => <TabBarIcon name="home" color={color} /> }} />
-      <Tabs.Screen name="logs" options={{ title: "Logs", tabBarIcon: ({ color }) => <TabBarIcon name="list" color={color} /> }} />
-      <Tabs.Screen name="expenses" options={{ title: "Expenses", tabBarIcon: ({ color }) => <TabBarIcon name="dollar" color={color} /> }} />
-      <Tabs.Screen name="settings" options={{ title: "Settings", tabBarIcon: ({ color }) => <TabBarIcon name="gear" color={color} />, tabBarBadge: unreadCount > 0 ? unreadCount : undefined }} />
+      <Tabs.Screen name="index" options={{ title: "Flocks", tabBarAccessibilityLabel: "Flocks" }} />
+      <Tabs.Screen name="logs" options={{ title: "Logs", tabBarAccessibilityLabel: "Logs" }} />
+      <Tabs.Screen name="expenses" options={{ title: "Expenses", tabBarAccessibilityLabel: "Expenses" }} />
+      <Tabs.Screen
+        name="settings"
+        options={{ title: "Settings", tabBarAccessibilityLabel: "Settings", tabBarBadge: unreadCount > 0 ? unreadCount : undefined }}
+      />
     </Tabs>
   );
 }

@@ -1,4 +1,3 @@
-import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { ClerkProvider, ClerkLoaded, useAuth } from "@clerk/clerk-expo";
 import { useFonts } from "expo-font";
 import { Slot, useRouter, useSegments } from "expo-router";
@@ -54,7 +53,6 @@ function ThemedStatusBar() {
 export default function RootLayout() {
   const [loaded, error] = useFonts({
     ...fontAssets,
-    ...FontAwesome.font,
   });
 
   useEffect(() => {

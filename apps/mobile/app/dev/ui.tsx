@@ -3,13 +3,26 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Card, Chip, IconButton, PrimaryButton, Row, SegmentedControl, StatStrip } from "../../components/ui";
+import { Card, Chip, IconButton, PrimaryButton, Row, SegmentedControl, StatStrip, TabBarView } from "../../components/ui";
 import { useAppearance, useTheme } from "../../providers/ThemeProvider";
 
 type Range = "7d" | "30d" | "90d" | "1y";
 type Kind = "expense" | "chore" | "note";
 
 const noop = () => {};
+
+const STEP1_TABS = [
+  { key: "index", title: "Flocks", icon: "flock" },
+  { key: "logs", title: "Logs", icon: "history" },
+  { key: "expenses", title: "Expenses", icon: "receipt" },
+  { key: "settings", title: "Settings", icon: "settings", badgeCount: 2 },
+] as const;
+
+const STEP2_TABS = [
+  { key: "today", title: "Today", icon: "today" },
+  { key: "trends", title: "Trends", icon: "trends" },
+  { key: "history", title: "History", icon: "history" },
+] as const;
 
 export default function UiGallery() {
   if (!__DEV__) return <Redirect href="/" />;
@@ -24,6 +37,9 @@ function Gallery() {
   const [kind, setKind] = useState<Kind>("expense");
   const [chip, setChip] = useState("Feed");
   const [checked, setChecked] = useState(false);
+  const [tabA, setTabA] = useState<string>("index");
+  const [tabB, setTabB] = useState<string>("today");
+  const [tabC, setTabC] = useState<string>("trends");
 
   const section = (title: string) => <Text style={[type.section, { color: colors.primary }]}>{title}</Text>;
 
@@ -137,6 +153,21 @@ function Gallery() {
           <Text style={[type.body, { color: colors.text }]}>Unpadded card</Text>
         </View>
       </Card>
+
+      {section("Tab bar, four tabs (step 1)")}
+      <View style={{ width: 390 }}>
+        <TabBarView items={[...STEP1_TABS]} activeKey={tabA} onSelect={setTabA} windowWidth={390} floating={false} />
+      </View>
+
+      {section("Tab bar, three tabs + Add, 390 pt")}
+      <View style={{ width: 390 }}>
+        <TabBarView items={[...STEP2_TABS]} activeKey={tabB} onSelect={setTabB} onAdd={noop} windowWidth={390} floating={false} />
+      </View>
+
+      {section("Tab bar, three tabs + Add, 320 pt")}
+      <View style={{ width: 320 }}>
+        <TabBarView items={[...STEP2_TABS]} activeKey={tabC} onSelect={setTabC} onAdd={noop} windowWidth={320} floating={false} />
+      </View>
 
       {section("PrimaryButton")}
       <PrimaryButton label="Action (one per screen)" onPress={noop} />

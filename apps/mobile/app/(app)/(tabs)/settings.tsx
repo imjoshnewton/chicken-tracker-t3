@@ -3,26 +3,27 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from "rea
 import * as Haptics from "expo-haptics";
 import { useAuth, useUser } from "@clerk/clerk-expo";
 import { useRouter } from "expo-router";
-import FontAwesome from "@expo/vector-icons/FontAwesome";
+import { Icon, useTabBarInset, type IconName } from "../../../components/ui";
 import { trpc } from "../../../lib/trpc";
 import { colors } from "../../../constants/Colors";
 
-function MenuItem({ icon, label, onPress, badge }: { icon: string; label: string; onPress: () => void; badge?: number }) {
+function MenuItem({ icon, label, onPress, badge }: { icon: IconName; label: string; onPress: () => void; badge?: number }) {
   return (
     <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.6} accessibilityLabel={badge ? `${label}, ${badge} unread` : label} accessibilityRole="button">
-      <FontAwesome name={icon as any} size={18} color={colors.gray[600]} style={styles.menuIcon} />
+      <View style={styles.menuIcon}><Icon name={icon} size={18} color={colors.gray[600]} /></View>
       <Text style={styles.menuText}>{label}</Text>
       <View style={styles.menuRight}>
         {badge ? (
           <View style={styles.badge}><Text style={styles.badgeText}>{badge}</Text></View>
         ) : null}
-        <FontAwesome name="chevron-right" size={14} color={colors.gray[300]} />
+        <Icon name="chevronRight" size={16} color={colors.gray[300]} />
       </View>
     </TouchableOpacity>
   );
 }
 
 export default function SettingsScreen() {
+  const inset = useTabBarInset();
   const { signOut } = useAuth();
   const { user } = useUser();
   const router = useRouter();
@@ -46,7 +47,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingBottom: inset.contentPaddingBottom }]}>
       <View style={styles.profileCard}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>
@@ -64,7 +65,7 @@ export default function SettingsScreen() {
           onPress={() => router.push("/(app)/notifications")}
           badge={unreadCount}
         />
-        <MenuItem icon="info-circle" label="About" onPress={() => {}} />
+        <MenuItem icon="info" label="About" onPress={() => {}} />
       </View>
 
       <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut} activeOpacity={0.6} accessibilityLabel="Sign out" accessibilityRole="button">
