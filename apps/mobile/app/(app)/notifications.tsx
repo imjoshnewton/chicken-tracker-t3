@@ -137,7 +137,7 @@ export default function NotificationsScreen() {
         contentContainerStyle={{ paddingBottom: bottom + 24 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
-        <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
+        <ScreenColumn wideMaxWidth={760} style={[styles.column, { paddingTop: 24 + top }]}>
           <PushedHeader showBack={!wide} title="Notifications" />
           {body}
         </ScreenColumn>

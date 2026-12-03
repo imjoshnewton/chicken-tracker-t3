@@ -15,6 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
 import { colors } from "../../constants/Colors";
+import { useIsWide } from "../../hooks/useIsWide";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -22,6 +23,7 @@ export default function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn();
   const { startSSOFlow } = useSSO();
   const router = useRouter();
+  const wide = useIsWide();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -85,7 +87,7 @@ export default function SignInScreen() {
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <View style={styles.inner}>
+      <View style={wide ? [styles.inner, styles.innerWide] : styles.inner}>
         <Text style={styles.title}>FlockNerd</Text>
         <Text style={styles.subtitle}>Sign in to your account</Text>
 
@@ -163,6 +165,7 @@ export default function SignInScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   inner: { flex: 1, justifyContent: "center", paddingHorizontal: 24 },
+  innerWide: { width: "100%", maxWidth: 400, alignSelf: "center" },
   title: { fontSize: 36, fontWeight: "bold", color: colors.primary, textAlign: "center", marginBottom: 8 },
   subtitle: { fontSize: 16, color: colors.gray[500], textAlign: "center", marginBottom: 32 },
   googleButton: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[300], borderRadius: 12, padding: 16, alignItems: "center", justifyContent: "center" },
