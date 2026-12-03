@@ -26,9 +26,8 @@ export function SegmentedControl<T extends string>({
       accessibilityLabel={accessibilityLabel}
       style={[
         styles.track,
-        compact
-          ? { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, padding: 3, alignSelf: "flex-start" }
-          : { gap: 4 },
+        { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, padding: 3 },
+        compact ? { alignSelf: "flex-start" } : { borderRadius: 24 },
       ]}
     >
       {options.map((option) => {

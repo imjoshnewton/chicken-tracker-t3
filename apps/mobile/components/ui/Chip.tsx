@@ -24,7 +24,7 @@ export function Chip({ label, selected, onPress }: ChipProps) {
       ]}
     >
       <Text
-        style={[type.label, { fontSize: 14, color: selected ? hero.text : colors.text }]}
+        style={[type.label, { fontSize: 14, color: selected ? hero.text : colors.primary }]}
         numberOfLines={1}
         maxFontSizeMultiplier={1.4}
       >
