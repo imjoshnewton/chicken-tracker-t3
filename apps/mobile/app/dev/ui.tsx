@@ -7,19 +7,24 @@ import {
   type DateOnly,
 } from "@flocknerd/shared";
 import { Redirect } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+  BarRow,
   Card,
   Chip,
+  ChoiceList,
   ChoreCheckbox,
   IconButton,
+  PillButton,
   PrimaryButton,
+  PushedHeader,
   Row,
   ScreenColumn,
   ScreenHeader,
+  SectionHeader,
   SegmentedControl,
   Sheet,
   StateCard,
@@ -167,6 +172,8 @@ function Gallery() {
           <TodayKit section={section} />
 
           <TrendsHistoryKit section={section} />
+
+          <FlockSettingsKit section={section} />
 
           {section("IconButton")}
           <View style={styles.wrap}>
@@ -622,6 +629,112 @@ function TodayKit({ section }: { section(title: string): React.ReactNode }) {
   );
 }
 
+const KIT_CHOICES = [
+  { value: "f1", label: "Flock one", meta: "16 hens" },
+  { value: "f2", label: "Flock two with a much longer name", meta: "4 hens" },
+  { value: "f3", label: "Flock three" },
+];
+
+/**
+ * Step 4 kit pieces (Flock, Summary, Notifications, Settings) with fixture props.
+ * Pills and the section action should read 44 pt in the Accessibility Inspector.
+ */
+function FlockSettingsKit({ section }: { section(title: string): React.ReactNode }) {
+  const { colors } = useTheme();
+  const choiceRef = useRef<SheetHandle>(null);
+  const [choice, setChoice] = useState<string | null>("f1");
+  const [busyValue, setBusyValue] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const choose = (value: string) => {
+    if (busyValue !== null || value === choice) return;
+    setBusyValue(value);
+    timer.current = setTimeout(() => {
+      setChoice(value);
+      setBusyValue(null);
+    }, 1500);
+  };
+
+  return (
+    <View style={styles.kit}>
+      {section("PushedHeader, long title with an Edit pill, 320 pt")}
+      <Preview width={320}>
+        <PushedHeader
+          title="A flock with a very long name that wraps onto a second line"
+          onBack={noop}
+          right={<PillButton label="Edit" accessibilityLabel="Edit flock" onPress={noop} />}
+        />
+      </Preview>
+      <PushedHeader title="Settings" onBack={noop} />
+      <PushedHeader
+        title="Month name 2026"
+        onBack={noop}
+        right={<IconButton icon="share" onPress={noop} accessibilityLabel="Share summary" iconSize={18} />}
+      />
+
+      {section("PillButton, md surface and sm muted (44 pt targets)")}
+      <View style={styles.wrap}>
+        <PillButton label="Edit" onPress={noop} />
+        <PillButton label="View" tone="muted" size="sm" accessibilityLabel="View summary" onPress={noop} />
+        <PillButton label="View" tone="muted" size="sm" disabled onPress={noop} />
+      </View>
+
+      {section("SectionHeader, with note and with action")}
+      <SectionHeader title="Spending" note="$40 total" />
+      <SectionHeader
+        title="Notifications"
+        action={{ label: "Mark all read", accessibilityLabel: "Mark all notifications read", onPress: noop }}
+      />
+      <SectionHeader title="No note" note={null} />
+
+      {section("StatStrip, card")}
+      <StatStrip
+        variant="card"
+        items={[
+          { label: "Best day", value: "9" },
+          { label: "Days logged", value: "3 of 3" },
+          { label: "Per dozen", value: "$2.10", tone: "action" },
+        ]}
+      />
+
+      {section("BarRow")}
+      <Card padded={false} style={styles.barCard}>
+        <BarRow label="Category one" value="$30" ratio={0.75} color={colors.warm} divider accessibilityLabel="Category one, $30" />
+        <BarRow
+          label="A category with a long name that wraps"
+          value="$10"
+          ratio={0.25}
+          color={colors.warmSoft}
+          divider
+          accessibilityLabel="A category with a long name that wraps, $10"
+        />
+        <BarRow label="Out of range" value="0" ratio={Number.NaN} color={colors.chartMid} divider={false} accessibilityLabel="Out of range, 0" />
+      </Card>
+
+      {section("ChoiceList in a Sheet (tap a row: busy for 1.5 s)")}
+      <PrimaryButton label="Open choice sheet" tone="primary" onPress={() => choiceRef.current?.present()} />
+      <Sheet
+        ref={choiceRef}
+        title="Default flock"
+        busy={busyValue !== null}
+        onDismiss={() => {
+          if (timer.current) clearTimeout(timer.current);
+          setBusyValue(null);
+        }}
+      >
+        <ChoiceList options={KIT_CHOICES} selected={choice} busyValue={busyValue} onSelect={choose} />
+      </Sheet>
+      {section("ChoiceList, busy row inline")}
+      <Card padded={false} style={styles.barCard}>
+        <ChoiceList options={KIT_CHOICES} selected="f1" busyValue="f2" onSelect={noop} />
+      </Card>
+    </View>
+  );
+}
+
 const KIT_BREEDS: BreedInfo[] = [
   { id: "b1", label: "Breed one", count: 6, averageProduction: 0.8, deleted: false },
   { id: "b2", label: "Breed two with a much longer name", count: 5, averageProduction: 0.7, deleted: false },
@@ -796,5 +909,6 @@ const styles = StyleSheet.create({
   heroSwatch: { borderRadius: 28, padding: 8 },
   heroBlock: { padding: 20 },
   rows: { paddingVertical: 0 },
+  barCard: { paddingHorizontal: 14 },
   unpadded: { padding: 20 },
 });
