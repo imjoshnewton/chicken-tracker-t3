@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 import { fontFamily } from "../../constants/theme";
 import { useTheme } from "../../providers/ThemeProvider";
@@ -46,6 +46,9 @@ export function Row({
   leadingInteractive = false,
 }: RowProps) {
   const { colors, type } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // At the accessibility text sizes the meta moves under the title, so the title keeps the row's width.
+  const stacked = !!meta && fontScale >= 1.6;
 
   const metaColor = done
     ? colors.textMuted
@@ -57,30 +60,39 @@ export function Row({
 
   const separateLeading = leadingInteractive && !!onPress;
 
+  const titleText = (
+    <Text
+      style={[type.rowTitle, styles.title, { color: done ? colors.textMuted : colors.text }, done && styles.done]}
+      numberOfLines={stacked ? 3 : 2}
+    >
+      {title}
+    </Text>
+  );
+  const metaText = meta ? (
+    <Text
+      style={[type.label, { fontFamily: fontFamily.body, color: metaColor }]}
+      numberOfLines={1}
+      // Capped like chips and segments so the title keeps room at the largest text sizes.
+      maxFontSizeMultiplier={1.4}
+    >
+      {meta}
+    </Text>
+  ) : null;
+
   const content = (
     <>
       {separateLeading ? null : leading}
-      <Text
-        style={[
-          type.rowTitle,
-          styles.title,
-          { color: done ? colors.textMuted : colors.text },
-          done && styles.done,
-        ]}
-        numberOfLines={2}
-      >
-        {title}
-      </Text>
-      {meta ? (
-        <Text
-          style={[type.label, { fontFamily: fontFamily.body, color: metaColor }]}
-          numberOfLines={1}
-          // Capped like chips and segments so the title keeps room at the largest text sizes.
-          maxFontSizeMultiplier={1.4}
-        >
-          {meta}
-        </Text>
-      ) : null}
+      {stacked ? (
+        <View style={styles.stack}>
+          {titleText}
+          {metaText}
+        </View>
+      ) : (
+        <>
+          {titleText}
+          {metaText}
+        </>
+      )}
       {trailing}
     </>
   );
@@ -125,6 +137,7 @@ const styles = StyleSheet.create({
   row: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 12 },
   inner: { flex: 1, alignSelf: "stretch", minHeight: 46, flexDirection: "row", alignItems: "center", gap: 12 },
   title: { flexGrow: 1, flexShrink: 1 },
+  stack: { flex: 1, paddingVertical: 8, gap: 2 },
   disabled: { opacity: 0.5 },
   done: { textDecorationLine: "line-through" },
 });
