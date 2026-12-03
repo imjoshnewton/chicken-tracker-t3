@@ -5,7 +5,7 @@ import { eggLogFormFrom, eggLogSubmission, onboardingTotals, type EggLogForm } f
 import { saveOptionalEggLog } from "../../../actions/onboarding.actions";
 import { StateCard } from "../ui/StateCard";
 import { useToday } from "../ui/useToday";
-import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT } from "../flock/fields";
+import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT, TEXT_AREA, NARROW_INPUT } from "../flock/fields";
 import { ChoiceGroup } from "./ChoiceGroup";
 import { OnboardingFrame } from "./OnboardingFrame";
 import { STEP_SAVE_FAILED, useStepSubmitter, type StepProps } from "./useStepSubmitter";
@@ -32,11 +32,6 @@ const MODE_OPTIONS = [
   { value: "skip", label: "Skip for now" },
   { value: "log", label: "Log eggs" },
 ] as const;
-
-/** `TEXT_INPUT` at the narrow count width. */
-const COUNT_INPUT = `${TEXT_INPUT.replace("w-full", "w-24")} tabular-nums`;
-/** `TEXT_INPUT`'s look at a taller minimum, for the multi-line notes. */
-const TEXT_AREA = `${TEXT_INPUT.replace("min-h-12", "min-h-24")} py-3`;
 
 /** Step 4: an optional first egg log (skip, or a day, a count, a breed and notes). */
 export function FirstEggLogStep({
@@ -167,7 +162,7 @@ export function FirstEggLogStep({
                   onChange={(e) => change({ countText: e.target.value })}
                   aria-invalid={fieldError === "count" || undefined}
                   aria-describedby={fieldError === "count" ? fieldErrorId : undefined}
-                  className={COUNT_INPUT}
+                  className={NARROW_INPUT}
                 />
                 {errorText("count")}
               </div>

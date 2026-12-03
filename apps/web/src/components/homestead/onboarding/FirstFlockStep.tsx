@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 import { ONBOARDING_DESCRIPTION_MAX, ONBOARDING_NAME_MAX, flockStepSubmission } from "@flocknerd/shared";
 import { saveFirstFlockSetup } from "../../../actions/onboarding.actions";
 import { flockTypeChoices } from "../../../lib/screens/flock-forms";
-import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT } from "../flock/fields";
+import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT, TEXT_AREA } from "../flock/fields";
 import { ChoiceGroup } from "./ChoiceGroup";
 import { OnboardingFrame } from "./OnboardingFrame";
 import { STEP_SAVE_FAILED, useStepSubmitter, type StepProps } from "./useStepSubmitter";
@@ -13,9 +13,6 @@ const MESSAGES = {
   name: "Name your flock.",
   long: `Keep the name under ${ONBOARDING_NAME_MAX} characters and the description under ${ONBOARDING_DESCRIPTION_MAX}.`,
 } as const;
-
-/** `TEXT_INPUT`'s look at a taller minimum, for the multi-line description. */
-const TEXT_AREA = `${TEXT_INPUT.replace("min-h-12", "min-h-24")} py-3`;
 
 type FieldErrorKey = keyof typeof MESSAGES;
 

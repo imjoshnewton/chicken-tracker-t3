@@ -11,7 +11,7 @@ import {
   type GroupForm,
 } from "@flocknerd/shared";
 import { OutlineButton } from "../ui/Buttons";
-import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT } from "../flock/fields";
+import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT, NARROW_INPUT } from "../flock/fields";
 
 export const GROUP_MESSAGES: Record<GroupField, string> = {
   breed: "Enter the breed.",
@@ -54,9 +54,6 @@ export function editClears(before: GroupForm, after: GroupForm, error: GroupFiel
       return before.yearText !== after.yearText;
   }
 }
-
-/** `TEXT_INPUT` at the narrow Hens width. */
-const COUNT_INPUT = `${TEXT_INPUT.replace("w-full", "w-24")} tabular-nums`;
 
 /** One breed group: Breed, an optional Group name, Hens, Typical eggs per year and an optional Description. */
 export function GroupCard({
@@ -146,7 +143,7 @@ export function GroupCard({
           value={form.countText}
           onChange={(e) => set("count", e.target.value)}
           {...describe("count")}
-          className={COUNT_INPUT}
+          className={NARROW_INPUT}
         />
         {errorUnder("count")}
       </Field>
