@@ -18,6 +18,8 @@ export type AddDrafts = {
 export type AddDraftsEvent =
   | { type: "patchExpense"; flockId: string; patch: Partial<ExpenseDraft> }
   | { type: "patchChore"; flockId: string; patch: Partial<ChoreFormState> }
+  /** Starts a flock's chore draft with `patch`; a draft already started is left as it is. */
+  | { type: "seedChore"; flockId: string; patch: Partial<ChoreFormState> }
   | { type: "savedExpense"; flockId: string }
   | { type: "savedChore"; flockId: string }
   | { type: "startEdit"; target: ExpenseEditTarget }
@@ -52,6 +54,9 @@ export function addDraftsReducer(s: AddDrafts, e: AddDraftsEvent, now: () => Dat
       };
     case "patchChore":
       return { ...s, chore: { ...s.chore, [e.flockId]: { ...choreDraftOf(s, e.flockId, now), ...e.patch } } };
+    case "seedChore":
+      if (e.flockId in s.chore) return s;
+      return { ...s, chore: { ...s.chore, [e.flockId]: { ...newChoreForm(now()), ...e.patch } } };
     case "savedExpense":
       return { ...s, expense: without(s.expense, e.flockId) };
     case "savedChore":

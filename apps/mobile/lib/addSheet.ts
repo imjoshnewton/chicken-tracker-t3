@@ -1,6 +1,9 @@
+import type { ChoreFormState, Recurrence } from "@flocknerd/shared";
+
 export type AddSegment = "expense" | "chore";
 
-export type AddRequest = { segment?: AddSegment; flock?: { id: string; name: string } };
+/** `recurrence` preselects the repeat of a new chore draft for `flock` (an entry point like Recurring chores). */
+export type AddRequest = { segment?: AddSegment; flock?: { id: string; name: string }; recurrence?: Recurrence };
 
 export type AddView =
   | { kind: "segments"; segment: AddSegment }
@@ -20,4 +23,10 @@ export function addView(req: AddRequest | undefined, last: AddSegment): AddView 
 export function addSheetTitle(view: AddView, currentFlockName: string | null): string {
   if (view.kind === "editExpense") return "Edit expense";
   return `Add to ${(view.kind === "chore" ? view.flockName : currentFlockName) ?? "your flock"}`;
+}
+
+/** The draft patch a request asks for: a flock's chore starting with a repeat, or null for none. */
+export function choreSeed(req: AddRequest | undefined): { flockId: string; patch: Partial<ChoreFormState> } | null {
+  if (!req?.flock || req.recurrence === undefined) return null;
+  return { flockId: req.flock.id, patch: { recurrence: req.recurrence } };
 }

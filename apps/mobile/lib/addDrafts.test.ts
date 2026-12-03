@@ -78,6 +78,16 @@ describe("addDraftsReducer", () => {
     expect(choreDraftOf(s, "A", now).dueDay).toBe("2027-01-01");
   });
 
+  it("seeds a flock's new chore draft, but never changes one already started", () => {
+    let s = reduce(emptyAddDrafts, { type: "seedChore", flockId: "A", patch: { recurrence: "weekly" } });
+    expect(choreDraftOf(s, "A", now)).toEqual({ ...choreDraftOf(emptyAddDrafts, "A", now), recurrence: "weekly" });
+
+    s = reduce(emptyAddDrafts, { type: "patchChore", flockId: "B", patch: { title: "Water" } });
+    const seeded = reduce(s, { type: "seedChore", flockId: "B", patch: { recurrence: "weekly" } });
+    expect(seeded).toBe(s);
+    expect(choreDraftOf(seeded, "B", now).recurrence).toBe("");
+  });
+
   it("edits an expense without touching any flock's create drafts", () => {
     let s = reduce(emptyAddDrafts, { type: "patchExpense", flockId: "A", patch: { amount: "12", memo: "feed" } });
     s = reduce(s, { type: "patchChore", flockId: "A", patch: { title: "Water" } });

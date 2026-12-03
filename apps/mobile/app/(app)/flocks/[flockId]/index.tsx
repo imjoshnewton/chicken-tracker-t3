@@ -161,7 +161,8 @@ export default function FlockScreen() {
     // Rates still loading or failed leave the rate out of each row (never a guessed 0).
     const rows = flockBreedRows(breeds, ratesQuery.data ?? null, w.days);
     const choreRows = recurringChores(flock.tasks);
-    const addChore = () => openAdd({ flock: { id: flock.id, name: flock.name } });
+    // Started from Recurring chores, so the new chore repeats weekly unless changed.
+    const addChore = () => openAdd({ flock: { id: flock.id, name: flock.name }, recurrence: "weekly" });
     const taskById = (id: string) => flock.tasks.find((t) => t.id === id);
     const openTask = (id: string) => {
       // Checked synchronously against the controller, not the rendered row.

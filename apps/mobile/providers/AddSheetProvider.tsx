@@ -20,7 +20,7 @@ import { useToday } from "../hooks/useToday";
 import { addButtonAction } from "../lib/addButton";
 import { addDraftsReducer, emptyAddDrafts, type AddDrafts, type AddDraftsEvent } from "../lib/addDrafts";
 import { addPresenterReducer, type AddPresenterEvent, type AddPresenterState } from "../lib/addPresenter";
-import { addSheetTitle, addView, type AddRequest, type AddSegment, type AddView } from "../lib/addSheet";
+import { addSheetTitle, addView, choreSeed, type AddRequest, type AddSegment, type AddView } from "../lib/addSheet";
 import type { ExpenseEditTarget } from "../lib/expenseEdit";
 import { showErrorToast } from "../lib/toast";
 import { useCurrentFlock } from "./CurrentFlockProvider";
@@ -102,6 +102,8 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
       // Neither form opens over a save still in flight; the segmented view also needs the current flock's expense.
       const ready = next.kind === "chore" ? c.prepare() : c.prepare() && e.prepare();
       if (!ready) return;
+      const seed = choreSeed(req);
+      if (seed) dispatchDrafts({ type: "seedChore", ...seed });
       setView(next);
       if (next.kind === "segments") setLastSegment(next.segment);
       const shown = dispatch({ type: "open", width: Dimensions.get("window").width });

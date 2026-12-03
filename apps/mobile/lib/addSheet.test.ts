@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { addSheetTitle, addView } from "./addSheet";
+import { addSheetTitle, addView, choreSeed } from "./addSheet";
 
 describe("addView", () => {
   it("opens on the last segment when nothing is asked for", () => {
@@ -29,5 +29,20 @@ describe("addSheetTitle", () => {
     expect(addSheetTitle({ kind: "segments", segment: "chore" }, null)).toBe("Add to your flock");
     expect(addSheetTitle({ kind: "chore", flockId: "f2", flockName: "B" }, "Hens")).toBe("Add to B");
     expect(addSheetTitle({ kind: "editExpense" }, "Hens")).toBe("Edit expense");
+  });
+});
+
+describe("choreSeed", () => {
+  it("starts a flock's chore with the asked-for repeat", () => {
+    expect(choreSeed({ flock: { id: "f2", name: "B" }, recurrence: "weekly" })).toEqual({
+      flockId: "f2",
+      patch: { recurrence: "weekly" },
+    });
+  });
+
+  it("seeds nothing without a flock or a repeat", () => {
+    expect(choreSeed(undefined)).toBeNull();
+    expect(choreSeed({ flock: { id: "f2", name: "B" } })).toBeNull();
+    expect(choreSeed({ segment: "chore", recurrence: "weekly" })).toBeNull();
   });
 });
