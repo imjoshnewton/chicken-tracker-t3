@@ -14,6 +14,7 @@ import {
 import {
   classifyGateError,
   createAuthSignal,
+  createGateHold,
   gateRetry,
   gateRetryDelay,
   gateView,
@@ -316,5 +317,47 @@ describe("gateView over a real QueryClient", () => {
     expect(h.signal.current()).toBe("deleting");
     expect(h.view()).toBe("deleting");
     h.unsubscribe();
+  });
+});
+
+describe("the delete flow's hold on the gate", () => {
+  const failedWith = (error: Error) =>
+    ({ status: "error", fetchStatus: "idle", data: { needsOnboarding: false }, error, failureReason: error }) as const;
+
+  it("while held, a latched app stays the app through a deletion or sign-out signal and a failed read", () => {
+    const q = failedWith(deletionPending());
+    expect(gateView(q, { latchedApp: true, signal: "deleting", held: true })).toBe("app");
+    expect(gateView(q, { latchedApp: true, signal: "signedOut", held: true })).toBe("app");
+    expect(gateView(failedWith(unauthorized()), { latchedApp: true, signal: null, held: true })).toBe("app");
+  });
+
+  it("once released, the signal shows again", () => {
+    expect(gateView(failedWith(deletionPending()), { latchedApp: true, signal: "deleting", held: false })).toBe(
+      "deleting",
+    );
+  });
+
+  it("a hold never shows the app before it was latched", () => {
+    const q = { status: "pending", fetchStatus: "fetching", data: undefined, error: null, failureReason: null } as const;
+    expect(gateView(q, { latchedApp: false, signal: null, held: true })).toBe("loading");
+  });
+
+  it("createGateHold: held while any holder holds; each release counts once; listeners hear changes", () => {
+    const hold = createGateHold();
+    let heard = 0;
+    const unsubscribe = hold.subscribe(() => heard++);
+    expect(hold.held()).toBe(false);
+    const a = hold.hold();
+    const b = hold.hold();
+    expect(hold.held()).toBe(true);
+    a();
+    a();
+    expect(hold.held()).toBe(true);
+    b();
+    expect(hold.held()).toBe(false);
+    expect(heard).toBe(2);
+    unsubscribe();
+    hold.hold();
+    expect(heard).toBe(2);
   });
 });

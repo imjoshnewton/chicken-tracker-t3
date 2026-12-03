@@ -41,8 +41,52 @@ export async function appleCodeFor(x: AppleCodeDeps): Promise<AppleCode> {
 
 export type DeleteAccountResult = { revocation: AppleRevocation | null; completion: DeletionCompletion };
 
+/**
+ * Why `resumeAccountDeletion` failed: `gone` when the session's Clerk user no longer exists (the deletion got that
+ * far), `noDeletion` when the server has no tombstoned row for it (finished already, or never tombstoned).
+ */
+export type ResumeErrorKind = "gone" | "noDeletion" | "other";
+
+export function resumeErrorKind(e: unknown): ResumeErrorKind {
+  if (!e || typeof e !== "object") return "other";
+  const err = e as { name?: unknown; data?: { code?: unknown } | null };
+  if (err.name !== "TRPCClientError") return "other";
+  if (err.data?.code === "UNAUTHORIZED") return "gone";
+  if (err.data?.code === "PRECONDITION_FAILED") return "noDeletion";
+  return "other";
+}
+
+/** What a resume that found the account already gone leaves with: there's no revocation to report. */
+const RESUMED_GONE: DeleteAccountResult = { revocation: null, completion: "done" };
+
+/**
+ * The deleting view's Retry, for an account the server reported as tombstoned: finish the deletion, then leave
+ * as deleted. No row any more, or the Clerk user gone, means it already finished elsewhere (the finisher or
+ * another device), so that leaves as deleted too. `finish` rejecting (the mark wasn't saved) is a failure.
+ */
+export async function resumeDeletion(deps: {
+  resume(): Promise<unknown>;
+  finish(r: DeleteAccountResult): Promise<void>;
+}): Promise<"deleted" | "failed"> {
+  let result = RESUMED_GONE;
+  try {
+    const r = (await deps.resume()) as DeleteAccountResult | undefined;
+    if (r) result = { revocation: null, completion: r.completion };
+  } catch (e) {
+    if (resumeErrorKind(e) === "other") return "failed";
+  }
+  try {
+    await deps.finish(result);
+  } catch {
+    return "failed";
+  }
+  return "deleted";
+}
+
 export type DeleteAccountFlowDeps = {
   send(code?: string): Promise<DeleteAccountResult>;
+  /** Continues a deletion the server already tombstoned (no Apple code needed). */
+  resume(): Promise<DeleteAccountResult>;
   busy(): boolean;
   appleCode(): Promise<AppleCode>;
   /** Local cleanup after the server deleted the account; it sets the deleted mark first. */
@@ -66,11 +110,14 @@ export type DeleteRequestOutcome =
  * One delete per press: a synchronous in-flight flag, released once on every path that leaves the person on the
  * screen. Apple is asked on every request, since its code is single-use. Once the server has deleted the account its
  * result is kept: if the local cleanup fails, a retry re-runs only the cleanup with that result (so a manual Apple
- * step isn't lost), and never asks Apple or the server again.
+ * step isn't lost), and never asks Apple or the server again. After `DELETE_ACCOUNT_FAILED` the row may already be
+ * tombstoned (the server ignores a new Apple code then), so the next press resumes instead; only if the server has
+ * no deletion under way does it ask Apple and delete as usual.
  */
 export function createDeleteAccountFlow(deps: DeleteAccountFlowDeps) {
   let running = false;
   let deleted: DeleteAccountResult | null = null;
+  let maybeTombstoned = false;
 
   const release = () => {
     running = false;
@@ -107,6 +154,23 @@ export function createDeleteAccountFlow(deps: DeleteAccountFlowDeps) {
     running = true;
     deps.setDeleting(true);
 
+    if (maybeTombstoned) {
+      try {
+        const resumed = await deps.resume();
+        deleted = { revocation: null, completion: resumed.completion };
+        return finishUp(deleted);
+      } catch (e) {
+        const kind = resumeErrorKind(e);
+        if (kind === "gone") {
+          deleted = RESUMED_GONE;
+          return finishUp(deleted);
+        }
+        if (kind === "other") return fail(e);
+        // No deletion under way: it failed before the tombstone, so start over with Apple.
+        maybeTombstoned = false;
+      }
+    }
+
     let apple: AppleCode;
     try {
       apple = await deps.appleCode();
@@ -122,6 +186,7 @@ export function createDeleteAccountFlow(deps: DeleteAccountFlowDeps) {
     try {
       result = await deps.send(apple.kind === "code" ? apple.code : undefined);
     } catch (e) {
+      if (e instanceof Error && e.message === DELETE_ACCOUNT_FAILED) maybeTombstoned = true;
       return fail(e);
     }
     deleted = result;

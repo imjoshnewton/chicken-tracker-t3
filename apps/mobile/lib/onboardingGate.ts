@@ -71,6 +71,44 @@ export function createAuthSignal(): AuthSignal {
   };
 }
 
+export type GateHold = {
+  /** Holds the gate on the app; the returned release counts once, however often it is called. */
+  hold(): () => void;
+  held(): boolean;
+  subscribe(fn: () => void): () => void;
+};
+
+/**
+ * The delete flow holds the gate while a deletion runs or is unfinished on this phone: the account's own
+ * deletion makes background requests fail as deleting or signed out, and the gate mustn't swap the delete screen
+ * (and the flow's retry) away under it. Listeners hear only when held changes.
+ */
+export function createGateHold(): GateHold {
+  let count = 0;
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((l) => l());
+  return {
+    hold() {
+      count += 1;
+      if (count === 1) notify();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        count -= 1;
+        if (count === 0) notify();
+      };
+    },
+    held: () => count > 0,
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+  };
+}
+
 export type GateView =
   | "loading"
   | "settingUp"
@@ -106,8 +144,10 @@ export type GateQuery = Pick<
 
 export function gateView(
   q: GateQuery,
-  x: { latchedApp: boolean; signal: AuthSignalValue | null },
+  x: { latchedApp: boolean; signal: AuthSignalValue | null; held?: boolean },
 ): GateView {
+  // The delete flow owns the screen until it settles (see `createGateHold`).
+  if (x.held && x.latchedApp) return "app";
   if (x.signal) return x.signal;
   // A sign-out or deletion wins even over data from an earlier success.
   const failure = classifyGateError(q.error ?? q.failureReason);

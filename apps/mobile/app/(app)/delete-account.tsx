@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useHoldGate } from "../../components/shell/OnboardingGate";
 import { PushedHeader, ScreenColumn } from "../../components/ui";
 import { pressedStyle } from "../../components/ui/pressed";
 import { fontFamily } from "../../constants/theme";
@@ -66,6 +67,7 @@ export default function DeleteAccountScreen() {
   const { isSaving } = useCurrentFlock();
   const chores = useChoreCompletions();
   const deleteAccount = trpc.auth.deleteAccount.useMutation();
+  const resumeDeletion = trpc.auth.resumeAccountDeletion.useMutation();
 
   const [text, setText] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -84,8 +86,8 @@ export default function DeleteAccountScreen() {
   const pending = isSaving() || Object.keys(chores.states).length > 0;
 
   // The flow lives as long as the screen; it reads the latest hooks through a ref.
-  const deps = useRef({ appleLinked, isSaving, chores, deleteAccount, queryClient, signOut, router });
-  deps.current = { appleLinked, isSaving, chores, deleteAccount, queryClient, signOut, router };
+  const deps = useRef({ appleLinked, isSaving, chores, deleteAccount, resumeDeletion, queryClient, signOut, router });
+  deps.current = { appleLinked, isSaving, chores, deleteAccount, resumeDeletion, queryClient, signOut, router };
   // Read when the request starts: Clerk's user goes once the account does.
   const linkedAtRequest = useRef(false);
 
@@ -107,6 +109,8 @@ export default function DeleteAccountScreen() {
           confirm: DELETE_ACCOUNT_CONFIRMATION,
           appleAuthorizationCode: code,
         }),
+      // After a server failure past the tombstone: finish that deletion, no new Apple code.
+      resume: () => deps.current.resumeDeletion.mutateAsync(),
       // The deleted mark is set first; if that fails this rejects and nothing navigates.
       finish: (r) =>
         finishDeletedAccount(
@@ -147,6 +151,8 @@ export default function DeleteAccountScreen() {
 
   // The screen can't be left while deleting, or once the account is gone (only finishing signs out).
   const locked = deleting || unfinished;
+  // The gate leaves this screen up while it's locked, even once requests start failing as deleted.
+  useHoldGate(locked);
   useEffect(() => {
     if (!locked) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => true);

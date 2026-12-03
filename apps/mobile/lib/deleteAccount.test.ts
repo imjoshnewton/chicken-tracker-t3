@@ -15,6 +15,8 @@ import {
   createDeleteAccountFlow,
   deleteAccountError,
   hasAppleSignIn,
+  resumeDeletion,
+  resumeErrorKind,
   type AppleCode,
 } from "./deleteAccount";
 
@@ -40,12 +42,17 @@ function setup(over: Partial<Parameters<typeof createDeleteAccountFlow>[0]> = {}
     unfinished: [] as unknown[],
     deleting: [] as boolean[],
     appleCalls: 0,
+    resumed: 0,
   };
   const codes: AppleCode[] = [];
   const flow = createDeleteAccountFlow({
     send: async (code) => {
       log.sent.push(code);
       return OK;
+    },
+    resume: async () => {
+      log.resumed += 1;
+      return { revocation: null, completion: "done" };
     },
     busy: () => false,
     appleCode: async () => {
@@ -464,5 +471,162 @@ describe("deleted on the server, but the mark couldn't be saved", () => {
     expect(deleteAccountError(new Error(DELETE_ACCOUNT_FAILED), { serverDeleted: true }).toast).toBe(
       DELETE_UNFINISHED_MESSAGE,
     );
+  });
+});
+
+/** A `TRPCClientError`-shaped error, as the tRPC client rejects with. */
+function trpcError(code: string, message = code) {
+  return Object.assign(new Error(message), { name: "TRPCClientError", data: { code } });
+}
+
+describe("resumeErrorKind", () => {
+  it("UNAUTHORIZED is gone, PRECONDITION_FAILED is no deletion, anything else is other", () => {
+    expect(resumeErrorKind(trpcError("UNAUTHORIZED"))).toBe("gone");
+    expect(resumeErrorKind(trpcError("PRECONDITION_FAILED"))).toBe("noDeletion");
+    expect(resumeErrorKind(trpcError("INTERNAL_SERVER_ERROR", DELETE_ACCOUNT_FAILED))).toBe("other");
+    expect(resumeErrorKind(new Error("Network request failed"))).toBe("other");
+    expect(resumeErrorKind(Object.assign(new Error("x"), { data: { code: "UNAUTHORIZED" } }))).toBe("other");
+  });
+});
+
+describe("resumeDeletion (the deleting view's Retry)", () => {
+  function run(resume: () => Promise<unknown>, finish: () => Promise<void> = async () => {}) {
+    const finished: Result[] = [];
+    return resumeDeletion({
+      resume,
+      finish: async (r) => {
+        finished.push(r);
+        await finish();
+      },
+    }).then((outcome) => ({ outcome, finished }));
+  }
+
+  it("a finished resume leaves as deleted, with revocation null", async () => {
+    expect(await run(async () => ({ revocation: null, completion: "done" }))).toEqual({
+      outcome: "deleted",
+      finished: [{ revocation: null, completion: "done" }],
+    });
+  });
+
+  it("no row any more (finished elsewhere) or the Clerk user gone counts as deleted", async () => {
+    for (const code of ["PRECONDITION_FAILED", "UNAUTHORIZED"]) {
+      expect(
+        await run(async () => {
+          throw trpcError(code);
+        }),
+      ).toEqual({ outcome: "deleted", finished: [{ revocation: null, completion: "done" }] });
+    }
+  });
+
+  it("any other failure is failed and nothing finishes", async () => {
+    expect(
+      await run(async () => {
+        throw trpcError("INTERNAL_SERVER_ERROR", DELETE_ACCOUNT_FAILED);
+      }),
+    ).toEqual({ outcome: "failed", finished: [] });
+  });
+
+  it("the mark failing to save is failed (Retry stays)", async () => {
+    const { outcome } = await run(
+      async () => ({ revocation: null, completion: "done" }),
+      async () => {
+        throw new Error("keychain");
+      },
+    );
+    expect(outcome).toBe("failed");
+  });
+});
+
+describe("a retry after the server failed past the tombstone", () => {
+  it("DELETE_ACCOUNT_FAILED: the next press resumes, with no Apple prompt", async () => {
+    let sends = 0;
+    const { flow, log, codes } = setup({
+      send: async (code) => {
+        log.sent.push(code);
+        sends += 1;
+        throw trpcError("INTERNAL_SERVER_ERROR", DELETE_ACCOUNT_FAILED);
+      },
+    });
+    codes.push({ kind: "code", code: "apple-1" });
+    expect(await flow.request("DELETE")).toBe("failed");
+    expect(log.appleCalls).toBe(1);
+
+    expect(await flow.request("DELETE")).toBe("deleted");
+    expect(log.appleCalls).toBe(1);
+    expect(sends).toBe(1);
+    expect(log.resumed).toBe(1);
+    expect(log.finished).toEqual([{ revocation: null, completion: "done" }]);
+  });
+
+  it("the resume finding the Clerk user gone counts as deleted", async () => {
+    const { flow, log } = setup({
+      send: async () => {
+        throw trpcError("INTERNAL_SERVER_ERROR", DELETE_ACCOUNT_FAILED);
+      },
+      resume: async () => {
+        throw trpcError("UNAUTHORIZED");
+      },
+    });
+    await flow.request("DELETE");
+    expect(await flow.request("DELETE")).toBe("deleted");
+    expect(log.finished).toEqual([{ revocation: null, completion: "done" }]);
+  });
+
+  it("no deletion under way after all (it failed before the tombstone): Apple and the delete run as usual", async () => {
+    let sends = 0;
+    const { flow, log, codes } = setup({
+      send: async (code) => {
+        log.sent.push(code);
+        sends += 1;
+        if (sends === 1) throw trpcError("INTERNAL_SERVER_ERROR", DELETE_ACCOUNT_FAILED);
+        return { revocation: "revoked", completion: "done" };
+      },
+      resume: async () => {
+        log.resumed += 1;
+        throw trpcError("PRECONDITION_FAILED");
+      },
+    });
+    codes.push({ kind: "code", code: "apple-1" }, { kind: "code", code: "apple-2" });
+    await flow.request("DELETE");
+    expect(await flow.request("DELETE")).toBe("deleted");
+    expect(log.resumed).toBe(1);
+    expect(log.appleCalls).toBe(2);
+    expect(log.sent).toEqual(["apple-1", "apple-2"]);
+    expect(log.finished).toEqual([{ revocation: "revoked", completion: "done" }]);
+  });
+
+  it("the resume failing too: failed, and the press after that resumes again", async () => {
+    let resumes = 0;
+    const { flow, log } = setup({
+      send: async () => {
+        throw trpcError("INTERNAL_SERVER_ERROR", DELETE_ACCOUNT_FAILED);
+      },
+      resume: async () => {
+        resumes += 1;
+        if (resumes === 1) throw trpcError("INTERNAL_SERVER_ERROR", DELETE_ACCOUNT_FAILED);
+        return { revocation: null, completion: "done" };
+      },
+    });
+    await flow.request("DELETE");
+    expect(await flow.request("DELETE")).toBe("failed");
+    expect(log.errors).toHaveLength(2);
+    expect(log.deleting).toEqual([true, false, true, false]);
+    expect(await flow.request("DELETE")).toBe("deleted");
+    expect(log.appleCalls).toBe(1);
+  });
+
+  it("an Apple failure is not past the tombstone: the next press asks Apple again", async () => {
+    let sends = 0;
+    const { flow, log } = setup({
+      send: async () => {
+        sends += 1;
+        if (sends === 1) throw trpcError("BAD_GATEWAY", APPLE_REVOKE_FAILED);
+        return OK;
+      },
+    });
+    await flow.request("DELETE");
+    expect(await flow.request("DELETE")).toBe("deleted");
+    expect(log.appleCalls).toBe(2);
+    expect(log.resumed).toBe(0);
   });
 });

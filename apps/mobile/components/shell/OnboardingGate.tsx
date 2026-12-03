@@ -17,14 +17,17 @@ import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, Text, View
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { finishDeletedAccount } from "../../lib/accountDeleted";
+import { resumeDeletion } from "../../lib/deleteAccount";
 import { deletedMark } from "../../lib/deletedMarkStore";
 import {
   GATE_COPY,
   createAuthSignal,
+  createGateHold,
   gateRetry,
   gateRetryDelay,
   gateView,
   type AuthSignal,
+  type GateHold,
   type GateView,
 } from "../../lib/onboardingGate";
 import { showErrorToast, showSuccessToast } from "../../lib/toast";
@@ -74,12 +77,30 @@ function useAuthSignal(): AuthSignal {
   return signal;
 }
 
+const GateHoldContext = createContext<GateHold | null>(null);
+
+/**
+ * Holds the `(app)` gate on the app while `active` (the delete flow running or unfinished), so a request that fails
+ * because of the deletion itself can't swap the screen away. Outside the gate it does nothing.
+ */
+export function useHoldGate(active: boolean) {
+  const gateHold = useContext(GateHoldContext);
+  useEffect(() => {
+    if (!active || !gateHold) return;
+    return gateHold.hold();
+  }, [active, gateHold]);
+}
+
+const NEVER_HELD = () => false;
+const NO_SUBSCRIPTION = () => () => {};
+
 /** The gate's query and the view it leads to. */
-export function useGateState(latchedApp: boolean) {
+export function useGateState(latchedApp: boolean, gateHold?: GateHold) {
   const signal = useAuthSignal();
   const signalValue = useSyncExternalStore(signal.subscribe, signal.current);
+  const held = useSyncExternalStore(gateHold?.subscribe ?? NO_SUBSCRIPTION, gateHold?.held ?? NEVER_HELD);
   const query = trpc.onboarding.getState.useQuery(undefined, GATE_QUERY_OPTIONS);
-  return { query, view: gateView(query, { latchedApp, signal: signalValue }) };
+  return { query, view: gateView(query, { latchedApp, signal: signalValue, held }) };
 }
 
 /** Sign out, drop every cached query and go to Sign in. A second press while one runs does nothing. */
@@ -133,27 +154,23 @@ function useResumeDeletion() {
     const d = deps.current;
     // Read before the account goes: Clerk's user is gone once the deletion finishes.
     const appleLinked = (d.user?.externalAccounts ?? []).some((a) => a.provider.toLowerCase().includes("apple"));
-    try {
-      await d.resume.mutateAsync();
-    } catch {
-      running.current = false;
-      setBusy(false);
-      setError(DELETE_ACCOUNT_FAILED);
-      return;
-    }
-    try {
-      await finishDeletedAccount(
-        { revocation: null, appleLinked },
-        {
-          mark: (n) => deletedMark.mark(n),
-          clearQueries: () => d.queryClient.clear(),
-          signOut: () => d.signOut(),
-          toSignIn: () => d.router.replace("/(auth)/sign-in"),
-          notify: () => showSuccessToast("Your account was deleted."),
-        },
-      );
-    } catch {
-      // The mark couldn't be saved: nothing navigated, so Retry stays available.
+    // Finished elsewhere meanwhile (no row, or the Clerk user gone) leaves as deleted too.
+    const outcome = await resumeDeletion({
+      resume: () => d.resume.mutateAsync(),
+      finish: () =>
+        finishDeletedAccount(
+          { revocation: null, appleLinked },
+          {
+            mark: (n) => deletedMark.mark(n),
+            clearQueries: () => d.queryClient.clear(),
+            signOut: () => d.signOut(),
+            toSignIn: () => d.router.replace("/(auth)/sign-in"),
+            notify: () => showSuccessToast("Your account was deleted."),
+          },
+        ),
+    });
+    if (outcome === "failed") {
+      // The server failed, or the mark couldn't be saved: nothing navigated, so Retry stays available.
       running.current = false;
       setBusy(false);
       setError(DELETE_ACCOUNT_FAILED);
@@ -305,13 +322,14 @@ export function GateViews({ view, onRetry }: { view: Exclude<GateView, "app" | "
  */
 export function OnboardingGate({ children }: { children: ReactNode }) {
   const [latched, setLatched] = useState(false);
-  const { query, view } = useGateState(latched);
+  const [gateHold] = useState(createGateHold);
+  const { query, view } = useGateState(latched, gateHold);
 
   useEffect(() => {
     if (view === "app" && !latched) setLatched(true);
   }, [view, latched]);
 
-  if (view === "app") return <>{children}</>;
+  if (view === "app") return <GateHoldContext.Provider value={gateHold}>{children}</GateHoldContext.Provider>;
   if (view === "onboarding") return <Redirect href="/onboarding" />;
   return <GateViews view={view} onRetry={() => void query.refetch()} />;
 }
