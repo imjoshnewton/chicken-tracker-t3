@@ -316,7 +316,7 @@ In `stats.test.ts`: `dailyTarget([{count:4,averageProduction:0.75},{count:6,aver
 ### Task 11: Simulator check against the mockups
 
 - [ ] **Step 1:** Build and run on the iPhone 17 simulator (`bunx expo run:ios`; on Xcode 27 the Pods deployment target may need 15.1, uncommitted). Without a FlockNerd test account, check the screens through the dev gallery and record that signed-in Today could not be checked; if Josh provides a sign-in, check Today in light and dark at 390 pt, at 320 pt (iPhone SE 3rd gen if available) and at the largest accessibility text size against `Today.html` / `dark/Today.html`, and the Add sheet against `Add.html`.
-- [ ] **Step 2:** Fix real defects in the owning file (commit `fix(mobile): …`), re-run the Task 6 Step 4 checks.
+- [ ] **Step 2:** Fix real defects in the owning file (commit `fix(mobile): …`), re-run the Task 4 Step 2 checks (with the full hex path list).
 - [ ] **Step 3:** Write the findings (with screenshot paths) to the task report; they go in the PR body.
 
 ### Task 12: Open the step-2 PR
