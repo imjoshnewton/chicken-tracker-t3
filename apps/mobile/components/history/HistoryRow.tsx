@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { Swipeable } from "react-native-gesture-handler";
 
@@ -20,6 +20,8 @@ type HistoryRowProps = {
 export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProps) {
   const { colors, type } = useTheme();
   const swipe = useRef<Swipeable>(null);
+  // The action sits under the row until it is swiped open; VoiceOver reaches delete through the row's action instead.
+  const [open, setOpen] = useState(false);
   const egg = view.tone === "egg";
 
   const confirm = () => {
@@ -36,6 +38,8 @@ export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProp
       onPress={confirm}
       accessibilityRole="button"
       accessibilityLabel={`Delete ${view.title}`}
+      accessibilityElementsHidden={!open}
+      importantForAccessibility={open ? "auto" : "no-hide-descendants"}
       style={({ pressed }) => [styles.action, { backgroundColor: colors.warmText }, pressed && pressedStyle.pressed]}
     >
       <Icon name="trash" size={20} color={colors.onPrimary} />
@@ -46,7 +50,14 @@ export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProp
   );
 
   return (
-    <Swipeable ref={swipe} enabled={!deleting} renderRightActions={renderRightActions} overshootRight={false}>
+    <Swipeable
+      ref={swipe}
+      enabled={!deleting}
+      renderRightActions={renderRightActions}
+      overshootRight={false}
+      onSwipeableWillOpen={() => setOpen(true)}
+      onSwipeableClose={() => setOpen(false)}
+    >
       <View
         accessible
         accessibilityRole="button"
@@ -68,7 +79,7 @@ export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProp
           <Icon name={egg ? "egg" : "receipt"} size={18} color={egg ? colors.primary : colors.warmText} />
         </View>
         <View style={styles.text}>
-          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
             {view.title}
           </Text>
           <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
