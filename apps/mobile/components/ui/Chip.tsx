@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text } from "react-native";
 
 import { useTheme } from "../../providers/ThemeProvider";
+import { pressedStyle } from "./pressed";
 
 type ChipProps = {
   label: string;
@@ -16,11 +17,12 @@ export function Chip({ label, selected, onPress }: ChipProps) {
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
-      style={[
+      style={({ pressed }) => [
         styles.chip,
         selected
           ? { backgroundColor: hero.bg, borderColor: hero.bg }
           : { backgroundColor: colors.surface, borderColor: colors.border },
+        pressed && pressedStyle.pressed,
       ]}
     >
       <Text

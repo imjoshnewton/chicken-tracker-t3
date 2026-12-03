@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { fontFamily } from "../../constants/theme";
 import { useTheme } from "../../providers/ThemeProvider";
+import { pressedStyle } from "./pressed";
 
 type RowProps = {
   title: string;
@@ -47,7 +48,7 @@ export function Row({
         style={[
           type.rowTitle,
           styles.title,
-          { fontFamily: fontFamily.bodyMedium, color: done ? colors.textMuted : colors.text },
+          { color: done ? colors.textMuted : colors.text },
           done && styles.done,
         ]}
         numberOfLines={2}
@@ -77,7 +78,7 @@ export function Row({
         accessibilityRole={toggle ? "checkbox" : "button"}
         accessibilityState={toggle ? { checked: done } : undefined}
         accessibilityLabel={accessibilityLabel ?? (meta ? `${title}, ${meta}` : title)}
-        style={rowStyle}
+        style={({ pressed }) => [rowStyle, pressed && pressedStyle.pressed]}
       >
         {content}
       </Pressable>
@@ -85,7 +86,7 @@ export function Row({
   }
 
   return (
-    <View style={rowStyle} accessibilityLabel={accessibilityLabel}>
+    <View style={rowStyle} accessible={!!accessibilityLabel} accessibilityLabel={accessibilityLabel}>
       {content}
     </View>
   );

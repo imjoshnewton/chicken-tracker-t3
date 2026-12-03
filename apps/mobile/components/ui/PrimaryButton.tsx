@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 
 import { useTheme } from "../../providers/ThemeProvider";
+import { pressedStyle } from "./pressed";
 
 type PrimaryButtonProps = {
   label: string;
@@ -23,7 +24,12 @@ export function PrimaryButton({ label, onPress, tone = "action", disabled, loadi
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
-      style={[styles.button, { backgroundColor: background }, disabled && styles.disabled]}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: background },
+        disabled && styles.disabled,
+        pressed && !inactive && pressedStyle.pressed,
+      ]}
     >
       {loading ? (
         <ActivityIndicator color={foreground} />

@@ -45,7 +45,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function ThemedStatusBar() {
+function AppStatusBar() {
   const { scheme } = useTheme();
   return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
 }
@@ -74,7 +74,7 @@ export default function RootLayout() {
       <ClerkLoaded>
         <GestureHandlerRootView style={{ flex: 1 }}>
           <ThemeProvider>
-            <ThemedStatusBar />
+            <AppStatusBar />
             <TRPCProvider>
               <AuthGate>
                 <Slot />

@@ -25,7 +25,7 @@ const reactNativePath = packageDir("react-native");
 
 const originalResolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
-  // Force react to always resolve to the mobile app's copy
+  // Resolve react (and its jsx runtimes) from the single copy found via require.resolve from the project root
   if (moduleName === "react" || moduleName === "react/jsx-runtime" || moduleName === "react/jsx-dev-runtime") {
     return context.resolveRequest(
       { ...context, resolveRequest: undefined },
@@ -33,7 +33,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
       platform
     );
   }
-  // Force react-native to the root copy
+  // Resolve react-native the same way (whichever copy bun installed)
   if (moduleName === "react-native") {
     return context.resolveRequest(
       { ...context, resolveRequest: undefined },

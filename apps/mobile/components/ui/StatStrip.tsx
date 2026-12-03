@@ -29,7 +29,7 @@ export function StatStrip(props: StatStripProps) {
     >
       {items.map((item, index) => (
         <View
-          key={item.label}
+          key={`${index}-${item.label}`}
           style={[styles.cell, index > 0 && { borderLeftWidth: 1, borderLeftColor: separator }]}
         >
           <Text style={[type.meta, { color: labelColor }]} numberOfLines={1}>

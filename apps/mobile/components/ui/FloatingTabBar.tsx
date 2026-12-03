@@ -7,6 +7,8 @@ import { tabLayoutFor } from "../../lib/tabLayout";
 import { useTheme } from "../../providers/ThemeProvider";
 import { Icon, type IconName } from "./Icon";
 import { IconButton } from "./IconButton";
+import { pressedStyle } from "./pressed";
+import { TAB_BAR_GAP } from "./useTabBarInset";
 
 export type TabBarItem = { key: string; title: string; icon: IconName; badgeCount?: number };
 
@@ -30,7 +32,7 @@ export function TabBarView({ items, activeKey, onSelect, onAdd, windowWidth, flo
       accessibilityRole="tabbar"
       style={[
         styles.bar,
-        floating && { position: "absolute", left: 16, right: 16, bottom: bottom + 8 },
+        floating && { position: "absolute", left: 16, right: 16, bottom: bottom + TAB_BAR_GAP },
         {
           height: size.tabBar,
           borderRadius: 32,
@@ -59,10 +61,11 @@ export function TabBarView({ items, activeKey, onSelect, onAdd, windowWidth, flo
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={unread ? `${item.title}, ${unread} unread` : item.title}
-            style={[
+            style={({ pressed }) => [
               styles.tab,
               selected ? styles.tabActive : styles.tabInactive,
               selected && { backgroundColor: hero.bg },
+              pressed && pressedStyle.pressed,
             ]}
           >
             <View>

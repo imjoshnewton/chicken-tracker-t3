@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { useTheme } from "../../providers/ThemeProvider";
 import { Icon, type IconName } from "./Icon";
+import { pressedStyle } from "./pressed";
 
 type IconButtonProps = {
   icon: IconName;
@@ -34,7 +35,7 @@ export function IconButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={[
+      style={({ pressed }) => [
         styles.button,
         {
           width: size,
@@ -44,12 +45,13 @@ export function IconButton({
           borderColor: look.borderColor,
           borderWidth: look.borderWidth,
         },
+        pressed && pressedStyle.pressed,
       ]}
     >
       <Icon name={icon} size={Math.round(size * 0.45)} color={look.color} />
       {badge ? (
         <View
-          style={[styles.badge, { backgroundColor: colors.warm, borderColor: colors.surface }]}
+          style={[styles.badge, { backgroundColor: hero.warm, borderColor: colors.surface }]}
           accessible={false}
         />
       ) : null}

@@ -97,7 +97,7 @@ export const typeScale: Record<
   pushedTitle: { role: "display", fontSize: 24 },
   stat: { role: "display", fontSize: 20 },
   section: { role: "displaySemi", fontSize: 16 },
-  rowTitle: { role: "bodySemi", fontSize: 15 },
+  rowTitle: { role: "bodyMedium", fontSize: 15 },
   body: { role: "body", fontSize: 15 },
   label: { role: "bodySemi", fontSize: 13 },
   meta: { role: "body", fontSize: 12 },

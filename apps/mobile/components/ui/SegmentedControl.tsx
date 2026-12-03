@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useTheme } from "../../providers/ThemeProvider";
+import { pressedStyle } from "./pressed";
 
 type SegmentedControlProps<T extends string> = {
   options: { value: T; label: string }[];
@@ -40,10 +41,11 @@ export function SegmentedControl<T extends string>({
             accessibilityLabel={option.label}
             accessibilityState={{ selected }}
             hitSlop={compact ? { top: 3, bottom: 3 } : undefined}
-            style={[
+            style={({ pressed }) => [
               styles.segment,
               compact ? styles.compact : styles.full,
               selected && { backgroundColor: hero.bg },
+              pressed && pressedStyle.pressed,
             ]}
           >
             <Text

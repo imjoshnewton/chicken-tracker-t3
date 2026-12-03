@@ -32,7 +32,7 @@ export default function UiGallery() {
 function Preview({ width, children }: { width: number; children: React.ReactNode }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <View style={{ width }}>{children}</View>
+      <View style={{ width, paddingHorizontal: 16 }}>{children}</View>
     </ScrollView>
   );
 }
