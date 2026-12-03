@@ -1,11 +1,12 @@
 import { useUser } from "@clerk/clerk-expo";
 import { addDaysDateOnly, dailyTarget, formatDateOnly, type DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  AppState,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -15,16 +16,27 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import AddFlockModal from "../../../components/AddFlockModal";
+import EditTaskModal from "../../../components/EditTaskModal";
 import { FlockSwitcherSheet } from "../../../components/sheets/FlockSwitcherSheet";
 import { LogDetailsSheet } from "../../../components/sheets/LogDetailsSheet";
+import { ChoresCard } from "../../../components/today/ChoresCard";
 import { CountPadSheet } from "../../../components/today/CountPadSheet";
 import { EggHero } from "../../../components/today/EggHero";
 import { TodayHeader } from "../../../components/today/TodayHeader";
-import { Card, PrimaryButton, ScreenColumn, useTabBarInset, type SheetHandle } from "../../../components/ui";
+import {
+  Card,
+  PrimaryButton,
+  ScreenColumn,
+  UndoToast,
+  useTabBarInset,
+  type SheetHandle,
+} from "../../../components/ui";
 import { useTodayOnFocus } from "../../../hooks/useToday";
+import { createChoreCompletions, type ChoreCompletion, type CompletionState } from "../../../lib/choreCompletions";
+import { choreToggleAction, idsToSettle } from "../../../lib/choreRows";
 import { logStatus, type JustLogged } from "../../../lib/logStatus";
 import { showErrorToast } from "../../../lib/toast";
-import { buildDailySeries, prefillCount, sevenDayAverage } from "../../../lib/today";
+import { buildDailySeries, choresForToday, prefillCount, sevenDayAverage, type ChoreTask } from "../../../lib/today";
 import { trpc } from "../../../lib/trpc";
 import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../providers/ThemeProvider";
@@ -54,6 +66,67 @@ export default function TodayScreen() {
   const flockQuery = trpc.flocks.getFlock.useQuery({ flockId: flockId ?? "" }, { enabled: !!flockId });
   const unreadQuery = trpc.auth.getUserUnreadNotifications.useQuery(undefined, { refetchInterval: 30000 });
   const createLog = trpc.logs.createLog.useMutation();
+  const markComplete = trpc.tasks.markComplete.useMutation();
+
+  // Chores: a tick shows as done at once and commits after the 4-second undo window (or sooner, when the
+  // screen loses focus, unmounts or the app goes to the background).
+  const [choreStates, setChoreStates] = useState<Record<string, CompletionState>>({});
+  const [undoFor, setUndoFor] = useState<{ id: string; title: string } | null>(null);
+  const [editingTask, setEditingTask] = useState<ChoreTask | null>(null);
+  // Completions whose request resolved (id -> flock id), waiting for the refreshed list before they settle.
+  const committed = useRef(new Map<string, string>());
+  const [committedTick, setCommittedTick] = useState(0);
+  const commitChore = useRef<(c: ChoreCompletion) => Promise<void>>(async () => {});
+  commitChore.current = async (c) => {
+    const release = beginSave();
+    try {
+      try {
+        await markComplete.mutateAsync({ id: c.id, recurrence: c.recurrence });
+      } catch (e) {
+        showErrorToast("Couldn't update the chore.");
+        throw e;
+      }
+      try {
+        await utils.flocks.getFlock.invalidate();
+      } catch {
+        // The chore is saved; it settles once a later fetch shows it completed.
+      }
+      committed.current.set(c.id, c.flockId);
+      setCommittedTick((n) => n + 1);
+    } finally {
+      release();
+    }
+  };
+  const choresRef = useRef<ReturnType<typeof createChoreCompletions> | null>(null);
+  if (!choresRef.current) {
+    choresRef.current = createChoreCompletions({
+      schedule: (fn, ms) => setTimeout(fn, ms),
+      cancel: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+      delayMs: 4000,
+      commit: (c) => commitChore.current(c),
+      onChange: setChoreStates,
+    });
+  }
+  const chores = choresRef.current;
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background") chores.flush();
+    });
+    return () => {
+      sub.remove();
+      chores.flush();
+    };
+  }, [chores]);
+  useFocusEffect(useCallback(() => () => chores.flush(), [chores]));
+
+  // A saving chore settles only after its request resolved and the refreshed list shows it completed.
+  useEffect(() => {
+    for (const id of idsToSettle(committed.current, choreStates, flockId, flockQuery.data?.tasks)) {
+      if (chores.state(id) === "saving") chores.settle(id);
+      committed.current.delete(id);
+    }
+  }, [chores, choreStates, committedTick, flockId, flockQuery.data]);
 
   const series = useMemo(
     () => (totalsQuery.data ? buildDailySeries(totalsQuery.data as { date: DateOnly; total: number }[], today, 8) : null),
@@ -156,6 +229,33 @@ export default function TodayScreen() {
     }
   };
 
+  const choreItems = useMemo(
+    () => (flockQuery.data ? choresForToday(flockQuery.data.tasks, today) : []),
+    [flockQuery.data, today],
+  );
+
+  const onToggleChore = (task: ChoreTask) => {
+    const item = choreItems.find((i) => i.task.id === task.id);
+    if (!item || !flockId) return;
+    const action = choreToggleAction(item, chores.state(task.id));
+    if (action === "undo") {
+      chores.undo(task.id);
+      return;
+    }
+    if (action !== "tick") return;
+    chores.tick({ id: task.id, flockId, recurrence: task.recurrence ?? "" });
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setUndoFor({ id: task.id, title: task.title });
+  };
+
+  const onOpenChore = (task: ChoreTask) => {
+    // A pending completion would be overwritten by the form's `completed: false`.
+    if (chores.state(task.id)) return;
+    setEditingTask(task);
+  };
+
+  const undoVisible = !!undoFor && choreStates[undoFor.id] === "undoable";
+
   const onRefresh = async () => {
     setRefreshing(true);
     try {
@@ -249,6 +349,11 @@ export default function TodayScreen() {
             <ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Loading" />
           </View>
         )}
+        {flockQuery.data ? (
+          <ChoresCard items={choreItems} states={choreStates} onToggle={onToggleChore} onOpen={onOpenChore} />
+        ) : flockQuery.isError ? (
+          errorCard("Couldn't load chores.", () => void flockQuery.refetch())
+        ) : null}
       </>
     );
   }
@@ -291,6 +396,14 @@ export default function TodayScreen() {
         onAddFlock={() => setShowAddFlock(true)}
       />
       <AddFlockModal visible={showAddFlock} onClose={() => setShowAddFlock(false)} />
+      <EditTaskModal visible={!!editingTask} onClose={() => setEditingTask(null)} task={editingTask} />
+      <UndoToast
+        visible={undoVisible}
+        message={undoFor ? `${undoFor.title} done` : ""}
+        onUndo={() => {
+          if (undoFor) chores.undo(undoFor.id);
+        }}
+      />
     </View>
   );
 }

@@ -21,6 +21,12 @@ type RowProps = {
   /** Pressable row that cannot be pressed right now. */
   disabled?: boolean;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
+  /**
+   * `leading` is its own control (a chore checkbox). It sits beside the pressable area instead of inside it,
+   * so screen readers reach both and a tap on it never also presses the row.
+   */
+  leadingInteractive?: boolean;
 };
 
 export function Row({
@@ -36,6 +42,8 @@ export function Row({
   selected,
   disabled = false,
   accessibilityLabel,
+  accessibilityHint,
+  leadingInteractive = false,
 }: RowProps) {
   const { colors, type } = useTheme();
 
@@ -47,9 +55,11 @@ export function Row({
         ? colors.textMuted
         : colors.textAccent;
 
+  const separateLeading = leadingInteractive && !!onPress;
+
   const content = (
     <>
-      {leading}
+      {separateLeading ? null : leading}
       <Text
         style={[
           type.rowTitle,
@@ -78,17 +88,29 @@ export function Row({
   const rowStyle = [styles.row, divider && { borderBottomWidth: 1, borderBottomColor: colors.divider }];
 
   if (onPress) {
-    return (
+    const pressable = (
       <Pressable
         onPress={onPress}
         disabled={disabled}
         accessibilityRole={toggle ? "checkbox" : "button"}
         accessibilityState={toggle ? { checked: done, disabled } : { disabled, ...(selected === undefined ? {} : { selected }) }}
         accessibilityLabel={accessibilityLabel ?? (meta ? `${title}, ${meta}` : title)}
-        style={({ pressed }) => [rowStyle, pressed && pressedStyle.pressed, disabled && styles.disabled]}
+        accessibilityHint={accessibilityHint}
+        style={({ pressed }) => [
+          separateLeading ? styles.inner : rowStyle,
+          pressed && pressedStyle.pressed,
+          disabled && styles.disabled,
+        ]}
       >
         {content}
       </Pressable>
+    );
+    if (!separateLeading) return pressable;
+    return (
+      <View style={rowStyle}>
+        {leading}
+        {pressable}
+      </View>
     );
   }
 
@@ -101,6 +123,7 @@ export function Row({
 
 const styles = StyleSheet.create({
   row: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 12 },
+  inner: { flex: 1, alignSelf: "stretch", minHeight: 46, flexDirection: "row", alignItems: "center", gap: 12 },
   title: { flexGrow: 1, flexShrink: 1 },
   disabled: { opacity: 0.5 },
   done: { textDecorationLine: "line-through" },
