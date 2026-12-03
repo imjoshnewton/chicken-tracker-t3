@@ -119,6 +119,7 @@ mock.module("../data/account.repository", () => ({
 
 const { createAccountService } = await import("./account.service");
 const { AppleRevokeError } = await import("@lib/apple-revoke");
+const { ClerkTimeoutError } = await import("@lib/clerk-admin");
 
 // --- Fakes for Clerk, Apple and the bucket ---
 
@@ -390,6 +391,19 @@ describe("deleteAccount", () => {
     expect(clerkAdmin.deleteUser.mock.calls.map((c) => c[0])).toEqual(["c1", "c2"]);
     expect(await clerkAdmin.deleteUser.mock.results[0]!.value).toBe("missing");
     expect(await clerkAdmin.deleteUser.mock.results[1]!.value).toBe("deleted");
+    expect(rows.has("u1")).toBe(false);
+  });
+
+  test("a Clerk timeout inside the lock is retryable: INTERNAL, the lock is let go, a retry finishes", async () => {
+    seed({ id: "u1", clerkId: "c1" });
+    clerkAdmin.deleteUser.mockImplementationOnce(async () => {
+      throw new ClerkTimeoutError("deleteUser");
+    });
+    const error = await trpcError(service.deleteAccount("c1", {}));
+    expect(error).toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: DELETE_ACCOUNT_FAILED });
+    expect(events.at(-1)).toMatch(/^close@/);
+    expect(rows.get("u1")?.deletionRequestedAt).toBe(NOW.toISOString());
+    expect(await service.resumeAccountDeletion("c1")).toEqual({ revocation: null, completion: "done" });
     expect(rows.has("u1")).toBe(false);
   });
 
