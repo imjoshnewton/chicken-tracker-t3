@@ -4,10 +4,11 @@ import {
   firstOfMonthDateOnly,
   firstOfNextMonthDateOnly,
   formatDateOnly,
+  perDozen,
   startOfWeekDateOnly,
   type DateOnly,
 } from "@flocknerd/shared";
-import { categoryLabel, formatMoney } from "./money";
+import { categoryLabel, formatMoney, formatPerDozen } from "./money";
 import type { BreedInfo } from "./trends";
 
 export type HistoryEgg = { id: string; date: DateOnly; count: number; breedId: string | null; notes: string | null };
@@ -209,4 +210,36 @@ export function historyRowView(e: HistoryEntry, breeds: BreedInfo[]): HistoryRow
 export function monthStrip(today: DateOnly): { from: DateOnly; to: DateOnly; label: string } {
   const from = firstOfMonthDateOnly(today);
   return { from, to: firstOfNextMonthDateOnly(today), label: formatDateOnly(from, "MMMM") };
+}
+
+export type MonthStripValues = {
+  eggs: number | null;
+  spent: number | null;
+  perDozen: number | null;
+  loading: boolean;
+  accessibilityLabel: string;
+};
+
+const finite = (n: number) => (Number.isFinite(n) ? n : 0);
+
+/** The month strip's numbers from the month's daily totals and expenses by category; nothing until both have loaded. */
+export function monthStripValues<T extends { total: number }, X extends { total: number }>(
+  label: string,
+  totals: readonly T[] | undefined,
+  expenses: readonly X[] | undefined,
+): MonthStripValues {
+  if (!totals || !expenses) {
+    return { eggs: null, spent: null, perDozen: null, loading: true, accessibilityLabel: `${label}: loading` };
+  }
+  const eggs = totals.reduce((sum, r) => sum + finite(r.total), 0);
+  const spent = expenses.reduce((sum, r) => sum + finite(r.total), 0);
+  const dozen = perDozen(spent, eggs);
+  const dozenText = dozen === null ? "no cost per dozen" : `${formatPerDozen(dozen)} per dozen`;
+  return {
+    eggs,
+    spent,
+    perDozen: dozen,
+    loading: false,
+    accessibilityLabel: `${label}: ${eggs} ${eggs === 1 ? "egg" : "eggs"}, ${formatMoney(spent, { whole: true })} spent, ${dozenText}`,
+  };
 }

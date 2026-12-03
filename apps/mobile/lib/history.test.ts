@@ -6,6 +6,7 @@ import {
   historyRowView,
   mergeHistory,
   monthStrip,
+  monthStripValues,
   weekSummary,
   type HistoryEgg,
   type HistoryEntry,
@@ -278,5 +279,47 @@ describe("monthStrip", () => {
   });
   it("Feb 28", () => {
     expect(monthStrip("2026-02-28")).toEqual({ from: "2026-02-01", to: "2026-03-01", label: "February" });
+  });
+});
+
+describe("monthStripValues", () => {
+  const totals = [
+    { date: "2026-11-01", total: 200 },
+    { date: "2026-11-02", total: 48 },
+  ];
+  const expenses = [
+    { category: "feed", total: 50 },
+    { category: "bedding", total: 20.75 },
+  ];
+  it("sums the month and speaks it as one sentence", () => {
+    expect(monthStripValues("November", totals, expenses)).toEqual({
+      eggs: 248,
+      spent: 70.75,
+      perDozen: 70.75 / (248 / 12),
+      loading: false,
+      accessibilityLabel: "November: 248 eggs, $71 spent, $3.42 per dozen",
+    });
+  });
+  it("is loading, with no numbers, until both reads have data", () => {
+    for (const [t, x] of [
+      [undefined, expenses],
+      [totals, undefined],
+      [undefined, undefined],
+    ] as const) {
+      const v = monthStripValues("November", t, x);
+      expect(v).toEqual({ eggs: null, spent: null, perDozen: null, loading: true, accessibilityLabel: "November: loading" });
+    }
+  });
+  it("no eggs: per dozen is null and spoken as none", () => {
+    const v = monthStripValues("December", [], [{ category: "feed", total: 12 }]);
+    expect(v.eggs).toBe(0);
+    expect(v.perDozen).toBeNull();
+    expect(v.accessibilityLabel).toBe("December: 0 eggs, $12 spent, no cost per dozen");
+  });
+  it("one egg is singular; non-finite totals count as zero", () => {
+    const v = monthStripValues("May", [{ date: "2026-05-01", total: 1 }], [{ category: "feed", total: Number.NaN }]);
+    expect(v.eggs).toBe(1);
+    expect(v.spent).toBe(0);
+    expect(v.accessibilityLabel).toBe("May: 1 egg, $0 spent, $0.00 per dozen");
   });
 });

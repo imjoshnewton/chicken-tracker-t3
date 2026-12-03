@@ -1,0 +1,197 @@
+import type { DateOnly } from "@flocknerd/shared";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import {
+  entryKey,
+  groupByWeek,
+  mergeHistory,
+  type HistoryEgg,
+  type HistoryExpense,
+  type HistoryFilter,
+  type WeekGroup,
+} from "../lib/history";
+import {
+  feedStep,
+  hiddenFor,
+  hideDeleted,
+  initialFeedState,
+  noHiddenDeletes,
+  releaseHidden,
+  withoutHidden,
+  type FeedSnapshot,
+  type FeedState,
+  type HiddenDeletes,
+  type PageSnapshot,
+} from "../lib/historyFeed";
+import { trpc } from "../lib/trpc";
+
+export type HistoryFeed = {
+  groups: WeekGroup[];
+  isLoading: boolean;
+  error: boolean;
+  retry(): void;
+  refresh(): Promise<void>;
+  onEndReached(): void;
+  loadingMore: boolean;
+  markDeleted(key: string): void;
+};
+
+type PageQuery = {
+  data?: { pages: unknown[] };
+  hasNextPage: boolean;
+  isFetching: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  isError: boolean;
+};
+
+function pageSnapshot(q: PageQuery): PageSnapshot {
+  return {
+    pages: q.data?.pages.length ?? 0,
+    hasNextPage: q.hasNextPage,
+    isFetching: q.isFetching,
+    isFetchingNextPage: q.isFetchingNextPage,
+    isFetchNextPageError: q.isFetchNextPageError,
+    isError: q.isError,
+  };
+}
+
+/** A source is finished once its first page loaded and the server has no next page. */
+const exhausted = (p: PageSnapshot) => p.pages > 0 && !p.hasNextPage;
+/** A first page that failed: there is nothing to page from, so it is refetched instead. */
+const firstPageFailed = (p: PageSnapshot) => p.pages === 0 && p.isError;
+
+/**
+ * The current flock's egg logs and expenses as one date-desc list grouped by week. Paging goes only through
+ * `feedStep`; the raw pages are merged first and deleted rows are hidden from the merge's output.
+ */
+export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, today: DateOnly): HistoryFeed {
+  const enabled = !!flockId;
+  const input = { flockId: flockId ?? "" };
+  const logs = trpc.logs.getFlockLogPage.useInfiniteQuery(input, {
+    initialCursor: 0,
+    getNextPageParam: (p) => p.nextCursor,
+    enabled,
+  });
+  const expenses = trpc.expenses.getFlockExpensePage.useInfiniteQuery(input, {
+    initialCursor: 0,
+    getNextPageParam: (p) => p.nextCursor,
+    enabled,
+  });
+
+  const eggItems = useMemo(
+    () => (logs.data?.pages ?? []).flatMap((p) => p.items as HistoryEgg[]),
+    [logs.data],
+  );
+  const expenseItems = useMemo(
+    () => (expenses.data?.pages ?? []).flatMap((p) => p.items as HistoryExpense[]),
+    [expenses.data],
+  );
+
+  const eggsSnap = pageSnapshot(logs);
+  const expensesSnap = pageSnapshot(expenses);
+
+  // Merge on the raw pages: coverage needs each source's real last loaded row.
+  const merged = useMemo(
+    () =>
+      mergeHistory(
+        { items: eggItems, exhausted: exhausted(eggsSnap) },
+        { items: expenseItems, exhausted: exhausted(expensesSnap) },
+        filter,
+      ),
+    [eggItems, expenseItems, eggsSnap.pages, eggsSnap.hasNextPage, expensesSnap.pages, expensesSnap.hasNextPage, filter],
+  );
+
+  const [hidden, setHidden] = useState<HiddenDeletes>(noHiddenDeletes);
+  const groups = useMemo(
+    () => groupByWeek(withoutHidden(merged.shown, hiddenFor(hidden, flockId)), today, merged.coveredThrough),
+    [merged, hidden, flockId, today],
+  );
+
+  // ---------- paging ----------
+
+  const key = `${flockId}|${filter}`;
+  const snapshot: FeedSnapshot = { eggs: eggsSnap, expenses: expensesSnap, shown: merged.shown.length, needs: merged.needs };
+  const latest = useRef({ key, snapshot, logs, expenses });
+  latest.current = { key, snapshot, logs, expenses };
+
+  const feed = useRef<FeedState>(initialFeedState(key));
+  /**
+   * Set when this hook has just called `fetchNextPage()`: the snapshot from the last render predates that call
+   * (it can still carry an old next-page error), so events wait for the render that reports the fetch.
+   */
+  const awaitingRender = useRef(false);
+  const [stalled, setStalled] = useState(false);
+
+  const dispatch = useCallback((type: "observe" | "endReached" | "retry") => {
+    if (awaitingRender.current) return;
+    const cur = latest.current;
+    const { state, fetch } = feedStep(feed.current, { type, key: cur.key, snapshot: cur.snapshot });
+    feed.current = state;
+    setStalled(state.stalled);
+    if (fetch) {
+      awaitingRender.current = true;
+      const q = fetch === "eggs" ? cur.logs : cur.expenses;
+      void q.fetchNextPage().catch(() => {});
+    }
+  }, []);
+
+  // Observe whenever either result (or the merge, flock or filter) changes.
+  const signature = JSON.stringify(snapshot) + key;
+  useEffect(() => {
+    awaitingRender.current = false;
+    dispatch("observe");
+  }, [signature, dispatch]);
+
+  const onEndReached = useCallback(() => dispatch("endReached"), [dispatch]);
+
+  const retry = useCallback(() => {
+    const cur = latest.current;
+    if (firstPageFailed(cur.snapshot.eggs) && filter !== "expenses") void cur.logs.refetch();
+    if (firstPageFailed(cur.snapshot.expenses) && filter !== "eggs") void cur.expenses.refetch();
+    dispatch("retry");
+  }, [dispatch, filter]);
+
+  const refresh = useCallback(async () => {
+    const cur = latest.current;
+    await Promise.all([cur.logs.refetch(), cur.expenses.refetch()]);
+  }, []);
+
+  // ---------- deletes ----------
+
+  const flockRef = useRef(flockId);
+  flockRef.current = flockId;
+  /** Each page query's `dataUpdatedAt` when the last delete was confirmed; null when nothing waits on a refresh. */
+  const deleteMark = useRef<{ logs: number; expenses: number } | null>(null);
+
+  const markDeleted = useCallback((k: string) => {
+    const id = flockRef.current;
+    if (!id) return;
+    setHidden((h) => hideDeleted(h, id, k));
+    deleteMark.current = { logs: latest.current.logs.dataUpdatedAt, expenses: latest.current.expenses.dataUpdatedAt };
+  }, []);
+
+  useEffect(() => {
+    const mark = deleteMark.current;
+    if (!mark || !flockId) return;
+    if (logs.dataUpdatedAt <= mark.logs || expenses.dataUpdatedAt <= mark.expenses) return;
+    deleteMark.current = null;
+    const loadedKeys = new Set<string>([
+      ...eggItems.map((e) => entryKey({ kind: "egg", ...e })),
+      ...expenseItems.map((x) => entryKey({ kind: "expense", ...x })),
+    ]);
+    setHidden((h) => releaseHidden(h, flockId, { ok: !logs.isError && !expenses.isError, loadedKeys }));
+  }, [logs.dataUpdatedAt, expenses.dataUpdatedAt, logs.isError, expenses.isError, eggItems, expenseItems, flockId]);
+
+  // ---------- status ----------
+
+  const eggsFailed = filter !== "expenses" && firstPageFailed(eggsSnap);
+  const expensesFailed = filter !== "eggs" && firstPageFailed(expensesSnap);
+  const error = eggsFailed || expensesFailed || stalled;
+  // Nothing showable yet while a source the merge still needs is loading or about to page.
+  const isLoading = enabled && !error && merged.shown.length === 0 && merged.needs !== null;
+  const loadingMore =
+    (filter !== "expenses" && logs.isFetchingNextPage) || (filter !== "eggs" && expenses.isFetchingNextPage);
+
+  return { groups, isLoading, error, retry, refresh, onEndReached, loadingMore, markDeleted };
+}
