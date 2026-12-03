@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { createSaveLock, currentFlockState } from "../lib/currentFlock";
+import { createSaveLock, currentFlockState, pinSelection } from "../lib/currentFlock";
 import { trpc } from "../lib/trpc";
 
 type FlockSummary = { id: string; name: string };
@@ -44,6 +44,15 @@ export function CurrentFlockProvider({ children }: { children: ReactNode }) {
   });
   const flockId = state.flockId;
   const flock = flocks.find((f) => f.id === flockId) ?? null;
+
+  // Pin the resolved flock as the selection, so a later default change (here or on the web) never moves the
+  // current flock. Set directly, not through selectFlock: a deleted flock's replacement applies even under a save.
+  const resolved = !state.isLoading && !state.error;
+  useEffect(() => {
+    if (!resolved) return;
+    const next = pinSelection(selectedId, flocks, flockId);
+    if (next !== selectedId) setSelectedId(next);
+  }, [resolved, selectedId, flocks, flockId]);
 
   const selectFlock = useCallback((id: string) => {
     if (lock.current?.saving()) return false;

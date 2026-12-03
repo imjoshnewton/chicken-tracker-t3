@@ -9,6 +9,15 @@ export function resolveCurrentFlockId(
   return flocks[0]?.id ?? null;
 }
 
+/**
+ * The selection to store once the current flock resolves: a selection that still exists stays; otherwise (none
+ * yet, or its flock was deleted) the resolved flock is pinned, so a later default change never moves it.
+ */
+export function pinSelection(selectedId: string | null, flocks: { id: string }[], resolvedId: string | null): string | null {
+  if (selectedId && flocks.some((f) => f.id === selectedId)) return selectedId;
+  return resolvedId;
+}
+
 export function createSaveLock(onChange: (saving: boolean) => void): { begin(): () => void; saving(): boolean } {
   let count = 0;
   return {
