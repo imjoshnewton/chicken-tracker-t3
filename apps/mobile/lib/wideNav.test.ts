@@ -83,6 +83,11 @@ describe("flockSwitchPlan", () => {
     expect(flockSwitchPlan(FLOCK, "b")).toEqual({ kind: "push", href: "/(app)/flocks/b" });
     expect(flockSwitchPlan([...FLOCK, "summary"], "b")).toEqual({ kind: "push", href: "/(app)/flocks/b" });
   });
+  it("keeps the page when re-picking the flock it shows", () => {
+    expect(flockSwitchPlan(FLOCK, "a", "a")).toEqual({ kind: "none" });
+    expect(flockSwitchPlan([...FLOCK, "summary"], "a", "a")).toEqual({ kind: "none" });
+    expect(flockSwitchPlan([...FLOCK, "summary"], "b", "a")).toEqual({ kind: "push", href: "/(app)/flocks/b" });
+  });
   it("leaves other routes alone", () => {
     expect(flockSwitchPlan([...FLOCK, "edit"], "b")).toEqual({ kind: "none" });
     expect(flockSwitchPlan(["(app)", "(tabs)"], "b")).toEqual({ kind: "none" });
@@ -127,12 +132,34 @@ describe("applyNavPlan (stack outcomes)", () => {
 });
 
 describe("appStackRootIsTabs", () => {
-  const root = (appRoutes?: { name: string }[]) => ({
-    routes: [{ name: "(app)", state: appRoutes ? { routes: appRoutes } : undefined }],
+  // The real shape of useRootNavigationState() (expo-router 6): ExpoRoot's `__root` navigator, whose single
+  // `__root` screen is the root layout; its Slot holds (app), whose state is the (app) stack.
+  type Route = { name: string; params?: object; state?: { routes: Route[] } };
+  const root = (appRoutes?: Route[]) => ({
+    routes: [
+      {
+        name: "__root",
+        state: {
+          routes: [{ name: "(app)", state: appRoutes ? { routes: appRoutes } : undefined }],
+        },
+      },
+    ],
   });
-  it("reads the (app) stack's first route", () => {
-    expect(appStackRootIsTabs(root([{ name: "(tabs)" }, { name: "settings" }]))).toBe(true);
-    expect(appStackRootIsTabs(root([{ name: "flocks/[flockId]/summary" }]))).toBe(false);
+  const tabs: Route = { name: "(tabs)", state: { routes: [{ name: "index" }, { name: "trends" }] } };
+
+  it("is true for the anchored stack", () => {
+    expect(appStackRootIsTabs(root([tabs]))).toBe(true);
+    expect(appStackRootIsTabs(root([tabs, { name: "flocks/[flockId]/summary", params: { flockId: "a" } }]))).toBe(
+      true,
+    );
+  });
+  it("is false for a cold deep link to Summary A with no tabs", () => {
+    expect(appStackRootIsTabs(root([{ name: "flocks/[flockId]/summary", params: { flockId: "a" } }]))).toBe(false);
+  });
+  it("finds (app) beside the auth group", () => {
+    const state = root([{ name: "notifications" }]);
+    state.routes[0]!.state.routes.unshift({ name: "(auth)", state: undefined });
+    expect(appStackRootIsTabs(state)).toBe(false);
   });
   it("assumes the anchored tabs before the stack has state", () => {
     expect(appStackRootIsTabs(root())).toBe(true);

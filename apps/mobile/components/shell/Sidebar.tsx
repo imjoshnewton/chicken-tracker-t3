@@ -209,10 +209,7 @@ export function Sidebar() {
         ref={switcher}
         onOpenFlock={(id) => go("flock", id)}
         onAddFlock={() => setShowAddFlock(true)}
-        onSelected={(id) => {
-          // Re-picking the flock already on screen keeps the page.
-          if (id !== routeFlockId) runNavPlan(flockSwitchPlan(segments, id), rootIsTabs);
-        }}
+        onSelected={(id) => runNavPlan(flockSwitchPlan(segments, id, routeFlockId), rootIsTabs)}
       />
       <AddFlockModal visible={showAddFlock} onClose={() => setShowAddFlock(false)} />
     </View>

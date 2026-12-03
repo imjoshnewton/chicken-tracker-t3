@@ -55,8 +55,16 @@ export function sidebarNavPlan(
   return { kind: TAB_KEYS.includes(target) ? "tab" : "push", href };
 }
 
-/** Switching flocks on the Flock screen or its Summary opens the new flock's Flock screen; elsewhere the page stays. */
-export function flockSwitchPlan(segments: readonly string[], newFlockId: string): NavPlan {
+/**
+ * Switching flocks on the Flock screen or its Summary opens the new flock's Flock screen; elsewhere the page stays,
+ * and so does re-picking the flock the route already shows (`routeFlockId`, when known).
+ */
+export function flockSwitchPlan(
+  segments: readonly string[],
+  newFlockId: string,
+  routeFlockId: string | null = null,
+): NavPlan {
+  if (routeFlockId === newFlockId) return { kind: "none" };
   const [app, area, a, b] = segments;
   const onFlock = app === "(app)" && area === "flocks" && a === "[flockId]";
   if (onFlock && (b === undefined || b === "index" || b === "summary")) {
@@ -81,12 +89,22 @@ export function backOf(stack: readonly string[]): string[] {
 
 type NavStateLike = { routes?: readonly { name: string; state?: NavStateLike }[] } | undefined;
 
+/** The nested state of the first route named `name`, searched depth-first from `state`. */
+function findRouteState(state: NavStateLike, name: string): NavStateLike | null {
+  for (const route of state?.routes ?? []) {
+    if (route.name === name) return route.state ?? null;
+    const found = findRouteState(route.state, name);
+    if (found) return found;
+  }
+  return null;
+}
+
 /**
- * Whether the (app) stack starts with the tabs, from `useRootNavigationState()`. Before the stack has state it is
- * the anchored tabs (`unstable_settings`), so that reads as true.
+ * Whether the (app) stack starts with the tabs, from `useRootNavigationState()`. That is ExpoRoot's `__root`
+ * navigator state, with the root layout's Slot and then (app) nested under it, so (app) is found at any depth.
+ * Before the stack has state it is the anchored tabs (`unstable_settings`), so that reads as true.
  */
 export function appStackRootIsTabs(rootState: NavStateLike): boolean {
-  const app = rootState?.routes?.find((r) => r.name === "(app)");
-  const first = app?.state?.routes?.[0];
+  const first = findRouteState(rootState, "(app)")?.routes?.[0];
   return first ? first.name === "(tabs)" : true;
 }
