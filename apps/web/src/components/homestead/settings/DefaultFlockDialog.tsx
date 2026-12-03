@@ -118,7 +118,6 @@ export function DefaultFlockDialog({
             onClick={save}
             aria-busy={busy || undefined}
             aria-disabled={!canSave || undefined}
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
           >
             {busy ? "Saving…" : "Save"}
           </PrimaryButton>

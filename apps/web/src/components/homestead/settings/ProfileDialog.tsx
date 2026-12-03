@@ -17,7 +17,6 @@ const MESSAGES = {
   long: "Keep your name under 255 characters.",
 } as const;
 
-const ARIA_DISABLED = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
 
 /** Edit profile: name and photo, saved through `updateUser`. */
 export function ProfileDialog({
@@ -164,7 +163,6 @@ function ProfileBody({
         aria-busy={saving || undefined}
         // Not while uploading: Save waits for the upload, then sends.
         aria-disabled={saving || undefined}
-        className={ARIA_DISABLED}
       >
         {saving ? "Saving…" : "Save profile"}
       </PrimaryButton>

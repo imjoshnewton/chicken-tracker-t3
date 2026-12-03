@@ -88,6 +88,7 @@ export const BreedsTable = forwardRef<
                             alt=""
                             width={36}
                             height={36}
+                            unoptimized
                             className="h-9 w-9 shrink-0 rounded-full object-cover"
                           />
                         ) : (

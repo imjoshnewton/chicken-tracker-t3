@@ -37,11 +37,8 @@ const TITLE_ID = "trends-title";
 /** The two-card row's halves: side by side when wide, stacked below ~800 px of content. */
 const HALF = "flex min-w-0 flex-[1_1_320px] flex-col *:flex-1";
 
-const RANGE_OPTIONS = TRENDS_RANGE_OPTIONS.map((o) => ({
-  value: o.value,
-  label: o.label,
-  ariaLabel: o.accessibilityLabel,
-}));
+// The visible label ("30d") is the name, so voice control matches what is on screen.
+const RANGE_OPTIONS = TRENDS_RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
 
 /** Trends at `/app/trends`: eggs over a range, the stats behind them, eggs by breed and spending. */
 export function TrendsScreen() {

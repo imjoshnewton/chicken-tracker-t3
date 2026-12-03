@@ -24,7 +24,7 @@ import {
   type BreedSaveState,
 } from "../../../lib/screens/flock-forms";
 import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
-import { OutlineButton, PrimaryButton } from "../ui/Buttons";
+import { ARIA_DISABLED, OutlineButton, PrimaryButton } from "../ui/Buttons";
 import { ConfirmDialog, HsDialog } from "../ui/HsDialog";
 import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT } from "./fields";
 import { PhotoField, usePhotoUpload } from "./PhotoField";
@@ -42,7 +42,6 @@ type TextKey = "name" | "breed" | "description";
 const MAX_TEXT = 255;
 
 /** Visible busy state for a button kept focusable (`aria-disabled`, not `disabled`, while busy). */
-const ARIA_DISABLED = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
 
 const GONE_ELSEWHERE =
   "That breed isn't in this flock's list any more (it was deleted in another window), so your change isn't shown.";
@@ -373,7 +372,7 @@ function BreedBody({
           A number or a range
         </p>
         {breed ? (
-          <p aria-live="polite" className={`${FIELD_HINT} tabular-nums`}>
+          <p className={`${FIELD_HINT} tabular-nums`}>
             {storedRate === null ? "" : `Stored as ${eggsPerYearLabel(storedRate)}`}
           </p>
         ) : null}
@@ -408,7 +407,6 @@ function BreedBody({
         type="submit"
         aria-busy={saving || undefined}
         aria-disabled={saveBlocked || undefined}
-        className={ARIA_DISABLED}
       >
         {saving ? "Saving…" : breed ? "Save breed" : "Add breed"}
       </PrimaryButton>

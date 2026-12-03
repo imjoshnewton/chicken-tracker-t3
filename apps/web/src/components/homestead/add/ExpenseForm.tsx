@@ -13,9 +13,6 @@ import { PrimaryButton } from "../ui/Buttons";
 import { Chip } from "../ui/Chip";
 import { useToday } from "../ui/useToday";
 
-// The field classes moved to `../flock/fields`; re-exported for the dialogs that still import them from here.
-export { DATE_PILL, FIELD_LABEL, FieldError, TEXT_INPUT };
-
 const MESSAGES = {
   amount: "Enter an amount.",
   date: "Pick a date on or before today.",

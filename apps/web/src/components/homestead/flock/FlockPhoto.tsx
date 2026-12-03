@@ -18,7 +18,7 @@ export function FlockPhoto({
   if (src) {
     return (
       <div className="relative min-h-[15rem] min-w-0 overflow-hidden rounded-[24px]">
-        <Image src={src} alt={`Photo of ${name}`} fill sizes="(min-width: 780px) 40vw, 100vw" className="object-cover" />
+        <Image src={src} alt={`Photo of ${name}`} fill unoptimized className="object-cover" />
       </div>
     );
   }

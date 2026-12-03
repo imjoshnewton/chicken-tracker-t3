@@ -1,6 +1,7 @@
 "use client";
 
 import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
+import { ARIA_DISABLED } from "./Buttons";
 
 /** A segmented control: one pressed button at a time inside a labelled group. */
 export function Segmented<T extends string>({
@@ -12,8 +13,8 @@ export function Segmented<T extends string>({
   locked = false,
 }: {
   label: string;
-  /** `ariaLabel` names a terse label in full (e.g. "30d" as "30 days"). */
-  options: { value: T; label: string; ariaLabel?: string }[];
+  /** Each button's name is its visible label. */
+  options: { value: T; label: string }[];
   value: T;
   onChange(value: T): void;
   /** Stretch across the container, items sharing the width. */
@@ -34,14 +35,13 @@ export function Segmented<T extends string>({
             key={o.value}
             type="button"
             aria-pressed={active}
-            aria-label={o.ariaLabel}
             aria-disabled={locked || undefined}
             onClick={() => {
               if (!locked) onChange(o.value);
             }}
             className={`${fill ? "flex-1" : ""} min-h-11 min-w-0 rounded-full px-4 text-[0.8125rem] font-semibold ${
               active ? "bg-hs-hero text-hs-hero-text" : "text-hs-text-accent"
-            } aria-disabled:cursor-not-allowed ${FOCUS_RING} ${COLOR_TRANSITION}`}
+            } ${ARIA_DISABLED} ${FOCUS_RING} ${COLOR_TRANSITION}`}
           >
             {o.label}
           </button>

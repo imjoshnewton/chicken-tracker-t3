@@ -122,7 +122,6 @@ export function EggHeroCard({
         onClick={() => {
           if (!logging && !status.buttonDisabled) onLog();
         }}
-        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
       >
         {logging ? "Logging…" : status.button}
       </PrimaryButton>

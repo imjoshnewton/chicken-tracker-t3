@@ -14,7 +14,6 @@ export type SettingsProfile = {
   method: string;
 };
 
-const ARIA_DISABLED = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
 
 /** The left column: who is signed in, Edit profile, and Sign out under the card. */
 export function ProfileCard({
@@ -66,7 +65,7 @@ export function ProfileCard({
         onClick={() => {
           if (!busy) signOut.onClick();
         }}
-        className={`w-full min-h-[3.25rem] text-base ${ARIA_DISABLED}`}
+        className="w-full min-h-[3.25rem] text-base"
       >
         {busy ? "Signing out…" : "Sign out"}
       </OutlineButton>

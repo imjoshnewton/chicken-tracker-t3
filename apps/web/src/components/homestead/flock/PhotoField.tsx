@@ -100,6 +100,7 @@ export function PhotoField({
             alt={label}
             width={96}
             height={96}
+            unoptimized
             className="size-24 shrink-0 rounded-2xl object-cover"
           />
         ) : (
@@ -118,7 +119,6 @@ export function PhotoField({
               if (busyRef.current || disabled) return;
               inputRef.current?.click();
             }}
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
           >
             Choose photo
           </OutlineButton>

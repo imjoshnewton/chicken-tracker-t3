@@ -3,6 +3,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { LuChevronRight } from "react-icons/lu";
 import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
+import { ARIA_DISABLED } from "../ui/Buttons";
 
 const ROW = "flex min-h-[3.75rem] w-full min-w-0 flex-wrap items-center gap-3 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-hs-divider";
 
@@ -12,7 +13,6 @@ export function SettingsRows({ children }: { children: ReactNode }) {
 }
 
 /** Visible busy state for a control kept focusable (`aria-disabled`, not `disabled`). */
-const ARIA_DISABLED = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
 
 /**
  * A settings row: title (and subtitle) on the left, then a value with a chevron when the whole row

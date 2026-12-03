@@ -54,7 +54,6 @@ export function ShareButton({ text, title, disabled }: { text: string; title: st
       aria-disabled={inactive || undefined}
       aria-busy={busy || undefined}
       onClick={() => void onShare()}
-      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
     >
       Share summary
     </PrimaryButton>

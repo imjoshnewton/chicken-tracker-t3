@@ -26,7 +26,13 @@ function stateProps({ busy, disabled, type, "aria-busy": ariaBusy }: BaseProps) 
   } as const;
 }
 
-const DISABLED = "disabled:cursor-not-allowed disabled:opacity-60";
+/**
+ * The unavailable look for a control that stays focusable (`aria-disabled`, often while busy). Every button here
+ * and the outline pill carry it; raw `<button>`s that use `aria-disabled` add it themselves.
+ */
+export const ARIA_DISABLED = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
+
+const DISABLED = `disabled:cursor-not-allowed disabled:opacity-60 ${ARIA_DISABLED}`;
 
 const PRIMARY_SIZE = {
   default: "min-h-[3.25rem] px-6 text-base",
@@ -68,7 +74,7 @@ export const OutlineButton = forwardRef<HTMLButtonElement, BaseProps & { tone?: 
 });
 
 /** The outline pill shape without a text colour (callers add one). */
-export const OUTLINE_PILL_BASE = `inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-full border border-hs-border bg-hs-surface px-[18px] text-sm font-semibold hover:bg-hs-bg ${COLOR_TRANSITION}`;
+export const OUTLINE_PILL_BASE = `inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-full border border-hs-border bg-hs-surface px-[18px] text-sm font-semibold hover:bg-hs-bg ${ARIA_DISABLED} ${COLOR_TRANSITION}`;
 
 /** The outline pill look, for links styled as outline buttons. */
 export const OUTLINE_PILL = `${OUTLINE_PILL_BASE} text-hs-primary`;
