@@ -15,7 +15,7 @@ The current app is the web app ported screen for screen. The redesign changes th
 | Path | What it is |
 |---|---|
 | `docs/redesign/HANDOFF.md` | This file |
-| `docs/redesign/mockups/wide/*.html` | Web and iPad layouts for Today, Trends and History. These are fluid pages, not fixed frames |
+| `docs/redesign/mockups/wide/*.html` | Web and iPad layouts for all eleven screens. These are fluid pages, not fixed frames |
 | `docs/redesign/mockups/dark/*.html` | The same screens in dark mode |
 | `docs/redesign/mockups/*.html` | One file per screen. Read them as markup specs: every size, colour, radius and gap is in the inline `style` attributes. They are fixed 390 x 844 frames |
 | `apps/mobile/constants/theme.ts` | Design tokens taken from the mockups. Not wired into any screen yet |
@@ -119,7 +119,7 @@ Total eggs, average, best day, days logged, per dozen, spending by category, egg
 
 The web app (`apps/web`) gets the same colours, type and structure, laid out for width. The same layout is the target for the Expo app on iPad.
 
-Mockups: `docs/redesign/mockups/wide/Today.html`, `Trends.html`, `History.html`. They were drawn at 1280 px and are fluid.
+Mockups: `docs/redesign/mockups/wide/`, one file per screen with the same names as the mobile set. They were drawn at 1280 px and are fluid, so they cover an iPad in landscape (1194 or 1366 pt wide) and a desktop browser.
 
 **Shell**
 
@@ -132,7 +132,15 @@ Mockups: `docs/redesign/mockups/wide/Today.html`, `Trends.html`, `History.html`.
 - **Today:** two columns. Left: the hero count card and chores. Right: last 7 days with the number above each bar, three stats (per dozen, spent, lay rate), and eggs by breed. Add chore and Add expense are buttons in the header and open dialogs.
 - **Trends:** one full-width 30-day chart, four stats in a row, then By breed and Spending side by side.
 - **History:** a four-item month strip and a table (date, entry, breed or category, amount, row actions) instead of swipe rows. The table scrolls sideways inside its card when the window is narrow.
-- Flock, Monthly summary, Notifications, Settings and onboarding were not drawn wide. Use the mobile mockups in a centred column up to 640 px wide inside the same shell.
+- **Flock** (`wide/Flock.html`): two columns. Left: photo, the birds / breeds / target strip, and the description. Right: breeds as a table (hens, eggs a day, lay rate) and recurring chores with their next due date. Edit flock and the monthly summary are header buttons.
+- **Monthly summary** (`wide/Summary.html`): previous and next month buttons and Share in the header. The headline count sits beside a day-by-day chart, then four stats, then By breed and Spending side by side.
+- **Notifications** (`wide/Notifications.html`): a single column capped at 760 px, grouped Today and Earlier, with the time on each row.
+- **Settings** (`wide/Settings.html`): profile, Sign out and Delete account on the left; Flock, Reminders and App groups on the right.
+- **Add expense and Add chore** (`wide/Add.html`, `wide/AddChore.html`): the same form as the mobile sheet, shown as a centred dialog 480 px wide over a dimmed page. On iPad use a form sheet presentation.
+- **Sign in** (`wide/SignIn.html`): no sidebar. A teal brand panel on the left and the form, capped at 400 px, on the right. The panels stack on a narrow window.
+- **Onboarding** (`wide/Onboarding.html`): no sidebar. One column capped at 920 px with the progress bar on top, the question and running totals on the left, the inputs on the right, and Continue at the bottom right. Use this template for all five steps.
+- The sidebar highlights Notifications or Settings when one of them is open. Monthly summary highlights nothing.
+- Dark mode was not drawn wide. Apply the `dark` palette the same way as the mobile dark mockups.
 
 **Web implementation notes**
 
