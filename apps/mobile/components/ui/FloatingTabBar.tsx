@@ -21,7 +21,7 @@ type TabBarViewProps = {
 };
 
 export function TabBarView({ items, activeKey, onSelect, onAdd, windowWidth, floating = true }: TabBarViewProps) {
-  const { colors, hero, size } = useTheme();
+  const { colors, hero, size, scheme } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { showInactiveLabels } = tabLayoutFor(windowWidth, items.length);
 
@@ -39,9 +39,9 @@ export function TabBarView({ items, activeKey, onSelect, onAdd, windowWidth, flo
         },
         Platform.select({
           ios: {
-            shadowColor: "#24353D",
+            shadowColor: scheme === "dark" ? "rgb(0,0,0)" : "rgb(36,53,61)",
             shadowOffset: { width: 0, height: 10 },
-            shadowOpacity: 0.16,
+            shadowOpacity: scheme === "dark" ? 0.45 : 0.16,
             shadowRadius: 28,
           },
           default: { elevation: 8 },
@@ -146,9 +146,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   tab: { height: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  tabActive: { paddingHorizontal: 16, borderRadius: 24 },
-  tabInactive: { flex: 1, gap: 6 },
-  label: { fontSize: 14 },
+  tabActive: { paddingHorizontal: 16, borderRadius: 24, flexShrink: 1 },
+  tabInactive: { flex: 1, minWidth: 44, gap: 6 },
+  label: { fontSize: 14, flexShrink: 1 },
   dot: { position: "absolute", top: -3, right: -4, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
   add: { marginLeft: 4 },
 });

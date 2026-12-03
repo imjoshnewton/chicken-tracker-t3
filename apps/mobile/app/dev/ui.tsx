@@ -29,6 +29,14 @@ export default function UiGallery() {
   return <Gallery />;
 }
 
+function Preview({ width, children }: { width: number; children: React.ReactNode }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <View style={{ width }}>{children}</View>
+    </ScrollView>
+  );
+}
+
 function Gallery() {
   const { colors, hero, type, space } = useTheme();
   const { appearance, setAppearance } = useAppearance();
@@ -39,6 +47,7 @@ function Gallery() {
   const [checked, setChecked] = useState(false);
   const [tabA, setTabA] = useState<string>("index");
   const [tabB, setTabB] = useState<string>("today");
+  const [tabD, setTabD] = useState<string>("expenses");
   const [tabC, setTabC] = useState<string>("trends");
 
   const section = (title: string) => <Text style={[type.section, { color: colors.primary }]}>{title}</Text>;
@@ -154,20 +163,25 @@ function Gallery() {
         </View>
       </Card>
 
-      {section("Tab bar, four tabs (step 1)")}
-      <View style={{ width: 390 }}>
+      {section("Tab bar, four tabs (step 1), 390 pt")}
+      <Preview width={390}>
         <TabBarView items={[...STEP1_TABS]} activeKey={tabA} onSelect={setTabA} windowWidth={390} floating={false} />
-      </View>
+      </Preview>
+
+      {section("Tab bar, four tabs (step 1), 320 pt")}
+      <Preview width={320}>
+        <TabBarView items={[...STEP1_TABS]} activeKey={tabD} onSelect={setTabD} windowWidth={320} floating={false} />
+      </Preview>
 
       {section("Tab bar, three tabs + Add, 390 pt")}
-      <View style={{ width: 390 }}>
+      <Preview width={390}>
         <TabBarView items={[...STEP2_TABS]} activeKey={tabB} onSelect={setTabB} onAdd={noop} windowWidth={390} floating={false} />
-      </View>
+      </Preview>
 
       {section("Tab bar, three tabs + Add, 320 pt")}
-      <View style={{ width: 320 }}>
+      <Preview width={320}>
         <TabBarView items={[...STEP2_TABS]} activeKey={tabC} onSelect={setTabC} onAdd={noop} windowWidth={320} floating={false} />
-      </View>
+      </Preview>
 
       {section("PrimaryButton")}
       <PrimaryButton label="Action (one per screen)" onPress={noop} />
