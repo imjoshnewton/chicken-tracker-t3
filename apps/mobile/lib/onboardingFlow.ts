@@ -139,7 +139,7 @@ export type OnboardingFlow = {
   retryRecovery(): Promise<boolean>;
 };
 
-type Entry = { runner: StepRunner<{ unlockedStep: number }>; epoch: number };
+type Entry = { runner: StepRunner<{ unlockedStep: number }>; epoch: number; screen: number };
 
 /**
  * Everything about saving onboarding steps, kept above the step content so a remounted step (or a gate refetch)
@@ -248,7 +248,15 @@ export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
     notify();
     const s = await deps.fetchState();
     if (entry.epoch !== epoch) return;
-    if (await recover(s)) return;
+    if (await recover(s)) {
+      // The welcome save landed before the flock was found gone: the next screen is the flock step either way, so
+      // move there (the reset leaves screen 1 where it is).
+      if (entry.screen === 1 && !recoveryFailed && nav?.screenStep === 1) {
+        dispatch({ type: "saved", unlockedStep: 2 });
+        notify();
+      }
+      return;
+    }
     if (entry.epoch !== epoch) return;
     dispatch({ type: "saved", unlockedStep: r.unlockedStep });
   };
@@ -260,8 +268,10 @@ export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
     if (recovering || recoveryFailed || !nav) return "ignored";
     const screen = nav.screenStep;
     let entry = runners.get(screen);
-    if (!entry) {
-      entry = { runner: createStepRunner(), epoch };
+    // Only a runner of the current epoch is ever used: one from before a recovery (screen 1 keeps its entry) is
+    // replaced, so its stale state never locks Continue.
+    if (!entry || entry.epoch !== epoch) {
+      entry = { runner: createStepRunner(), epoch, screen };
       runners.set(screen, entry);
     }
     const phase = entry.runner.phase();

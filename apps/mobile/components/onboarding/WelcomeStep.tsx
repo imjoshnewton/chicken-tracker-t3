@@ -28,7 +28,7 @@ export function WelcomeStep({
   const state = useSyncExternalStore(flow.subscribe, flow.state);
   const [form, setForm] = useState<WelcomeForm>(() => welcomeFormFrom(context));
   const save = trpc.onboarding.saveWelcome.useMutation();
-  const disabled = state.busy;
+  const disabled = state.holdContent;
 
   const onContinue = () => {
     void flow.submit(() => save.mutateAsync(form));

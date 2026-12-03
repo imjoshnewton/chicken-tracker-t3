@@ -26,11 +26,17 @@ export function FlockStep({
   const choices = useMemo(() => flockTypeChoices(savedType || null), [savedType]);
   const nameRef = useRef<TextInput>(null);
   const save = trpc.onboarding.saveFirstFlock.useMutation();
-  const disabled = state.busy;
+  // Read-only while a save is in flight or has landed without moving on: a retry then only repeats the read.
+  const disabled = state.holdContent;
   const nameError = state.fieldErrors.name ?? null;
 
   const onContinue = () => {
     if (flow.busy() || flow.recoveryFailed()) return;
+    if (flow.state().phase === "saved") {
+      // The save landed: Continue retries the read only, so the form isn't checked (or sent) again.
+      void flow.submit(() => Promise.reject(new Error("unreachable: a landed save is never sent again")));
+      return;
+    }
     const result = flockStepSubmission(form);
     if (!result.ok) {
       const message = ONBOARDING_FLOCK_MESSAGES[result.error];

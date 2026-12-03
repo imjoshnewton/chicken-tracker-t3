@@ -104,6 +104,6 @@ describe("onboarding flow, mounted", () => {
       renderer.update(createElement(TestRoute, { ...props, showGate: false, stepKey: "b" }));
     });
     expect(steps()[0]!.props.screen).toBe(3);
-    renderer.unmount();
+    act(() => renderer.unmount());
   });
 });

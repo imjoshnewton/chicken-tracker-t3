@@ -373,6 +373,57 @@ describe("createOnboardingFlow: missing-flock recovery", () => {
     expect(flow.state().nav).toEqual({ screenStep: 3, unlockedStep: 3 });
   });
 
+  it("regression: a step-1 save that finds the flock gone lands on a working step 2, and step 1 works again", async () => {
+    const { flow, counts } = harness({
+      fetches: [() => Promise.resolve(missing(4)), () => Promise.resolve(found(2))],
+      fallback: found(3),
+    });
+    flow.load(found(4));
+    flow.back();
+    flow.back();
+    flow.back();
+    expect(flow.state().nav?.screenStep).toBe(1);
+    const welcome = counter(4);
+    await flow.submit(welcome.send);
+    expect(counts.reset).toBe(1);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(flow.busy()).toBe(false);
+    expect(flow.holdContent()).toBe(false);
+
+    // Step 2 saves the replacement flock and moves on.
+    const flock = counter(3);
+    expect(await flow.submit(flock.send)).toBe("done");
+    expect(flock.sent.count).toBe(1);
+    expect(flow.state().nav).toEqual({ screenStep: 3, unlockedStep: 3 });
+
+    // Back to step 1: Continue sends the welcome again and moves to step 2.
+    flow.back();
+    flow.back();
+    expect(flow.state().nav?.screenStep).toBe(1);
+    expect(await flow.submit(welcome.send)).toBe("done");
+    expect(welcome.sent.count).toBe(2);
+    expect(flow.state().nav?.screenStep).toBe(2);
+  });
+
+  it("a step-1 runner from before a recovery is never reused", async () => {
+    const stale = deferred<{ unlockedStep: number }>();
+    const { flow } = harness({ fallback: found(2) });
+    flow.load(found(3));
+    flow.back();
+    flow.back();
+    const staleRun = flow.submit(() => stale.promise);
+    flow.load(missing(3));
+    await flow.recovering();
+    expect(flow.state().nav).toEqual({ screenStep: 1, unlockedStep: 2 });
+    const { sent, send } = counter(2);
+    expect(await flow.submit(send)).toBe("done");
+    expect(sent.count).toBe(1);
+    expect(flow.state().nav?.screenStep).toBe(2);
+    stale.resolve({ unlockedStep: 2 });
+    await staleRun;
+    expect(flow.state().nav?.screenStep).toBe(2);
+  });
+
   it("a transition that started before a recovery does nothing when it ends after it", async () => {
     const stale = deferred<FlowReadState>();
     const { flow } = harness({ fetches: [() => stale.promise], fallback: found(2) });
