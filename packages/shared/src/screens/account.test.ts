@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import {
   ACCOUNT_DELETION_PENDING,
+  APPLE_ID_MISMATCH,
+  APPLE_REVOKE_FAILED,
+  DELETE_ACCOUNT_FAILED,
   DELETE_ACCOUNT_CONFIRMATION,
   DELETE_ACCOUNT_ITEMS,
   MISSING_ACCOUNT_MESSAGE,
@@ -27,9 +29,13 @@ describe("account copy", () => {
     expect(DELETE_ACCOUNT_ITEMS).toHaveLength(5);
     expect(DELETE_ACCOUNT_ITEMS[4]).toBe("Your sign-in (Apple, Google or email)");
   });
+  // The server imports this constant (its wiring is covered by the web guard tests); only the value is pinned here.
   test("MISSING_ACCOUNT_MESSAGE is the literal the server throws", () => {
     expect(MISSING_ACCOUNT_MESSAGE).toBe("User not found in database");
-    const src = readFileSync(new URL("../../../../apps/web/src/server/trpc/trpc.ts", import.meta.url), "utf8");
-    expect(src).toContain(`"${MISSING_ACCOUNT_MESSAGE}"`);
+  });
+  test("deletion errors are the literals the app shows", () => {
+    expect(DELETE_ACCOUNT_FAILED).toBe("Couldn't finish deleting your account. Try again.");
+    expect(APPLE_REVOKE_FAILED).toBe("Couldn't remove Sign in with Apple. Try again.");
+    expect(APPLE_ID_MISMATCH).toBe("That Apple ID isn't the one on this account.");
   });
 });
