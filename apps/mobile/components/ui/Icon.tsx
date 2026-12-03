@@ -3,6 +3,7 @@ import {
   BarChart3,
   Calendar,
   Check,
+  ChevronLeft,
   ChevronDown,
   ChevronRight,
   Egg,
@@ -13,6 +14,7 @@ import {
   Plus,
   Receipt,
   Settings,
+  Share,
   Sun,
   Trash2,
   User,
@@ -39,6 +41,8 @@ const icons = {
   calendar: Calendar,
   user: User,
   egg: Egg,
+  back: ChevronLeft,
+  share: Share,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

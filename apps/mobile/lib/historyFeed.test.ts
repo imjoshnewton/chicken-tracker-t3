@@ -491,6 +491,7 @@ describe("createDeleteRunner", () => {
   function harness(opts: { send?: () => Promise<unknown>; refresh?: () => Promise<unknown> } = {}) {
     const log: string[] = [];
     let releases = 0;
+    const outcomes: (string | undefined)[] = [];
     const sendD = deferred<unknown>();
     const runner = createDeleteRunner<Item>({
       send: e => {
@@ -499,8 +500,9 @@ describe("createDeleteRunner", () => {
       },
       beginSave: () => {
         log.push("begin");
-        return () => {
+        return (outcome?: "ok" | "failed") => {
           releases++;
+          outcomes.push(outcome);
           log.push("release");
         };
       },
@@ -511,7 +513,7 @@ describe("createDeleteRunner", () => {
       },
       onError: e => log.push(`error ${e.key}`),
     });
-    return { runner, log, sendD, releases: () => releases };
+    return { runner, log, sendD, releases: () => releases, outcomes };
   }
 
   it("a second run of the same key while in flight is skipped", async () => {
@@ -539,6 +541,7 @@ describe("createDeleteRunner", () => {
     expect(await h.runner.run({ key: "egg:a" })).toBe("failed");
     expect(h.log).toEqual(["begin", "send egg:a", "error egg:a", "release"]);
     expect(h.releases()).toBe(1);
+    expect(h.outcomes).toEqual(["failed"]);
     expect(h.runner.inFlight("egg:a")).toBe(false);
   });
 
@@ -547,6 +550,7 @@ describe("createDeleteRunner", () => {
     expect(await h.runner.run({ key: "egg:a" })).toBe("done");
     expect(h.log).toEqual(["begin", "send egg:a", "confirmed egg:a", "refresh egg:a", "release"]);
     expect(h.releases()).toBe(1);
+    expect(h.outcomes).toEqual(["ok"]);
   });
 
   it("a throwing beginSave fails without sending and leaves nothing in flight", async () => {

@@ -38,6 +38,7 @@ export type RefreshUtils = {
     getBreedRates: Proc<{ flockId: string }>;
     getRangeExpenses: Proc<undefined>;
     getExpenseStats: Proc<undefined>;
+    getMonthSummary: Proc<{ flockId: string }>;
   };
   logs: {
     getLogs: Proc<undefined>;
@@ -51,6 +52,14 @@ export type RefreshUtils = {
   flocks: {
     getFlock: Proc<{ flockId: string }>;
     getFlockBreeds: Proc<{ flockId: string }>;
+    getFlocks: Proc<undefined>;
+  };
+  auth: {
+    getUser: Proc<{ clerkId: string }> & {
+      fetch(input: { clerkId: string }, opts?: { staleTime?: number }): Promise<unknown>;
+    };
+    getUserNotifications: Proc<undefined>;
+    getUserUnreadNotifications: Proc<undefined>;
   };
 };
 
@@ -86,6 +95,7 @@ export const LOG_CHANGE_QUERIES = [
   "logs.getLogsByFlock",
   "logs.getFlockLogPage",
   "expenses.getFlockExpensePage",
+  "stats.getMonthSummary",
 ] as const;
 
 /** Every query an expense create, edit or delete changes: both History pages, every Trends read, the month strip. */
@@ -97,6 +107,7 @@ export const EXPENSE_CHANGE_QUERIES = [
   "stats.getRangeExpenses",
   "stats.getDailyTotals",
   "stats.getBreedRates",
+  "stats.getMonthSummary",
 ] as const;
 
 /**
@@ -186,4 +197,38 @@ export async function refreshAfterBreedChange(utils: RefreshUtils, flockId: stri
       invalidate: () => proc.invalidate(scope),
     })),
   );
+}
+
+/**
+ * After a flock update: cancels and invalidates the whole flock list and that flock's own read, each cancel with
+ * the scope of its invalidate. Another flock's reads are never touched. Never rejects.
+ */
+export async function refreshAfterFlockChange(utils: RefreshUtils, flockId: string): Promise<void> {
+  const scope = { flockId };
+  await refreshQueries([
+    { cancel: () => utils.flocks.getFlocks.cancel(), invalidate: () => utils.flocks.getFlocks.invalidate() },
+    { cancel: () => utils.flocks.getFlock.cancel(scope), invalidate: () => utils.flocks.getFlock.invalidate(scope) },
+  ]);
+}
+
+/**
+ * After the default flock was saved: re-reads the signed-in user (the default lives on it) and resolves true when
+ * that read succeeded. False means "saved, not yet shown": callers must not report success for it. Never rejects.
+ */
+export async function refreshAfterDefaultFlock(utils: RefreshUtils): Promise<boolean> {
+  const input = { clerkId: "" };
+  try {
+    await fetchAfterSave({
+      cancel: () => utils.auth.getUser.cancel(input),
+      fetch: () => utils.auth.getUser.fetch(input, { staleTime: 0 }),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** After a notification was marked read: the list and the unread count, whole procedures. Never rejects. */
+export async function refreshAfterNotificationRead(utils: RefreshUtils): Promise<void> {
+  await refreshPaths(utils, ["auth.getUserNotifications", "auth.getUserUnreadNotifications"]);
 }

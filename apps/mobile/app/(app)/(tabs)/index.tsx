@@ -154,9 +154,11 @@ export default function TodayScreen() {
     inFlight.current = token;
     setLogging(true);
     const release = beginSave();
+    let ok = false;
     try {
       try {
         await createLog.mutateAsync({ flockId: captured.flockId, date: captured.date, count: captured.count });
+        ok = true;
       } catch {
         showErrorToast("Couldn't log eggs. Try again.");
         return;
@@ -175,7 +177,7 @@ export default function TodayScreen() {
         inFlight.current = null;
         setLogging(false);
       }
-      release();
+      release(ok ? "ok" : "failed");
     }
   };
 
@@ -269,15 +271,6 @@ export default function TodayScreen() {
   } else {
     body = (
       <>
-        <TodayHeader
-          today={today}
-          flockName={flock.name}
-          unreadCount={unreadQuery.data?.length ?? 0}
-          initial={initial || null}
-          onFlockPress={onFlockPress}
-          onBellPress={() => router.push("/(app)/notifications")}
-          onAvatarPress={() => router.navigate("/(app)/(tabs)/settings")}
-        />
         {series ? (
           <EggHero
             count={count}
@@ -322,7 +315,19 @@ export default function TodayScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
-        <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>{body}</ScreenColumn>
+        <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
+          {/* Outside the flock-dependent content, so Settings (and sign out) is reachable with no flock or a failed load. */}
+          <TodayHeader
+            today={today}
+            flockName={!isLoading && !error && flockId && flock ? flock.name : null}
+            unreadCount={unreadQuery.data?.length ?? 0}
+            initial={initial || null}
+            onFlockPress={onFlockPress}
+            onBellPress={() => router.push("/(app)/notifications")}
+            onAvatarPress={() => router.push("/(app)/settings")}
+          />
+          {body}
+        </ScreenColumn>
       </ScrollView>
       <CountPadSheet ref={pad} value={count} onSubmit={setCount} />
       {flockId && flock ? (

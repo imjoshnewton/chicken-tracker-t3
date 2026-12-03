@@ -1,25 +1,33 @@
 import {
   addDaysDateOnly,
+  addMonthsToMonth,
   dailyTarget,
   dateOnlyToLocalDate,
   flockBirds,
+  monthOfDateOnly,
+  monthStartDateOnly,
   utcTimestamp,
   type DateOnly,
 } from "@flocknerd/shared";
 import { Redirect } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+  BarRow,
   Card,
   Chip,
+  ChoiceList,
   ChoreCheckbox,
   IconButton,
+  PillButton,
   PrimaryButton,
+  PushedHeader,
   Row,
   ScreenColumn,
   ScreenHeader,
+  SectionHeader,
   SegmentedControl,
   Sheet,
   StateCard,
@@ -41,7 +49,27 @@ import { WeekSection } from "../../components/history/WeekSection";
 import { BreedRates } from "../../components/trends/BreedRates";
 import { TrendChart } from "../../components/trends/TrendChart";
 import { TrendStats } from "../../components/trends/TrendStats";
+import { BreedList } from "../../components/flock/BreedList";
+import { ChoreList } from "../../components/flock/ChoreList";
+import { SummaryLink } from "../../components/flock/SummaryLink";
+import { NotificationRow } from "../../components/notifications/NotificationRow";
+import { ProfileCard } from "../../components/settings/ProfileCard";
+import { SettingsRow } from "../../components/settings/SettingsRow";
+import { MonthStepper } from "../../components/summary/MonthStepper";
+import { SummaryHero } from "../../components/summary/SummaryHero";
 import { useToday } from "../../hooks/useToday";
+import { flockBreedRows, flockStripItems, recurringChores, summaryLinkView, type FlockBreed } from "../../lib/flock";
+import { formatPerDay } from "../../lib/money";
+import { groupNotifications, type NotificationItem } from "../../lib/notifications";
+import {
+  monthStepper,
+  spendingRows,
+  spendingTotal,
+  summaryBreedRows,
+  summaryHeadline,
+  summaryStripItems,
+  type MonthSummary,
+} from "../../lib/summary";
 import {
   entryKey,
   groupByWeek,
@@ -53,6 +81,7 @@ import {
 } from "../../lib/history";
 import {
   TRENDS_RANGE_OPTIONS,
+  breedRateA11yLabel,
   breedRateRows,
   buildTrendBars,
   trendChartA11y,
@@ -167,6 +196,10 @@ function Gallery() {
           <TodayKit section={section} />
 
           <TrendsHistoryKit section={section} />
+
+          <FlockSettingsKit section={section} />
+
+          <FlockScreensKit section={section} />
 
           {section("IconButton")}
           <View style={styles.wrap}>
@@ -622,6 +655,303 @@ function TodayKit({ section }: { section(title: string): React.ReactNode }) {
   );
 }
 
+const KIT_CHOICES = [
+  { value: "f1", label: "Flock one", meta: "16 hens" },
+  { value: "f2", label: "Flock two with a much longer name", meta: "4 hens" },
+  { value: "f3", label: "Flock three" },
+];
+
+/**
+ * Step 4 kit pieces (Flock, Summary, Notifications, Settings) with fixture props.
+ * Pills and the section action should read 44 pt in the Accessibility Inspector.
+ */
+function FlockSettingsKit({ section }: { section(title: string): React.ReactNode }) {
+  const { colors } = useTheme();
+  const choiceRef = useRef<SheetHandle>(null);
+  const [choice, setChoice] = useState<string | null>("f1");
+  const [busyValue, setBusyValue] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const choose = (value: string) => {
+    if (busyValue !== null || value === choice) return;
+    setBusyValue(value);
+    timer.current = setTimeout(() => {
+      setChoice(value);
+      setBusyValue(null);
+    }, 1500);
+  };
+
+  return (
+    <View style={styles.kit}>
+      {section("PushedHeader, long title with an Edit pill, 320 pt")}
+      <Preview width={320}>
+        <PushedHeader
+          title="A flock with a very long name that wraps onto a second line"
+          onBack={noop}
+          right={<PillButton label="Edit" accessibilityLabel="Edit flock" onPress={noop} />}
+        />
+      </Preview>
+      <PushedHeader title="Settings" onBack={noop} />
+      <PushedHeader
+        title="Month name 2026"
+        onBack={noop}
+        right={<IconButton icon="share" onPress={noop} accessibilityLabel="Share summary" iconSize={18} />}
+      />
+
+      {section("PillButton, md surface and sm muted (44 pt targets)")}
+      <View style={styles.wrap}>
+        <PillButton label="Edit" onPress={noop} />
+        <PillButton label="View" tone="muted" size="sm" accessibilityLabel="View summary" onPress={noop} />
+        <PillButton label="View" tone="muted" size="sm" disabled onPress={noop} />
+      </View>
+
+      {section("SectionHeader, with note and with action")}
+      <SectionHeader title="Spending" note="$40 total" />
+      <SectionHeader
+        title="Notifications"
+        action={{ label: "Mark all read", accessibilityLabel: "Mark all notifications read", onPress: noop }}
+      />
+      <SectionHeader title="No note" note={null} />
+
+      {section("StatStrip, card")}
+      <StatStrip
+        variant="card"
+        items={[
+          { label: "Best day", value: "9" },
+          { label: "Days logged", value: "3 of 3" },
+          { label: "Per dozen", value: "$2.10", tone: "action" },
+        ]}
+      />
+
+      {section("BarRow")}
+      <Card padded={false} style={styles.barCard}>
+        <BarRow label="Category one" value="$30" ratio={0.75} color={colors.warm} divider accessibilityLabel="Category one, $30" />
+        <BarRow
+          label="A category with a long name that wraps"
+          value="$10"
+          ratio={0.25}
+          color={colors.warmSoft}
+          divider
+          accessibilityLabel="A category with a long name that wraps, $10"
+        />
+        <BarRow label="Out of range" value="0" ratio={Number.NaN} color={colors.chartMid} divider={false} accessibilityLabel="Out of range, 0" />
+      </Card>
+
+      {section("ChoiceList in a Sheet (tap a row: busy for 1.5 s)")}
+      <PrimaryButton label="Open choice sheet" tone="primary" onPress={() => choiceRef.current?.present()} />
+      <Sheet
+        ref={choiceRef}
+        title="Default flock"
+        busy={busyValue !== null}
+        onDismiss={() => {
+          if (timer.current) clearTimeout(timer.current);
+          setBusyValue(null);
+        }}
+      >
+        <ChoiceList options={KIT_CHOICES} selected={choice} busyValue={busyValue} onSelect={choose} />
+      </Sheet>
+      {section("ChoiceList, busy row inline")}
+      <Card padded={false} style={styles.barCard}>
+        <ChoiceList options={KIT_CHOICES} selected="f1" busyValue="f2" onSelect={noop} />
+      </Card>
+    </View>
+  );
+}
+
+
+const KIT_FLOCK_BREEDS: FlockBreed[] = [
+  { id: "b1", name: null, breed: "Breed one", description: null, count: 6, averageProduction: 0.8, imageUrl: null, deleted: false },
+  {
+    id: "b2",
+    name: "A named breed with a much longer name",
+    breed: "Breed two",
+    description: null,
+    count: 1,
+    averageProduction: 0.7,
+    imageUrl: "file:///not-displayable.jpg",
+    deleted: false,
+  },
+  { id: "b3", name: null, breed: "Breed three", description: null, count: 5, averageProduction: 0.6, imageUrl: null, deleted: false },
+];
+
+/**
+ * The Flock, Summary, Notifications and Settings screens' pieces with fixture props, laid out as the screens lay
+ * them out. Nothing here touches the network or the current-flock context.
+ */
+function FlockScreensKit({ section }: { section(title: string): React.ReactNode }) {
+  const { colors, hero } = useTheme();
+  const today = useToday();
+  const [narrow, setNarrow] = useState(false);
+  const current = monthOfDateOnly(today);
+  const [month, setMonth] = useState(() => addMonthsToMonth(current, -1));
+  const shown = month > current ? current : month;
+
+  const from = monthStartDateOnly(shown);
+  const days = shown === current ? Number(today.slice(8, 10)) : 30;
+  const daily = Array.from({ length: days }, (_, i) => ({ date: addDaysDateOnly(from, i), total: 5 + ((i * 5) % 6) }));
+  const totalEggs = daily.reduce((n, d) => n + d.total, 0);
+  const summary: MonthSummary = {
+    month: shown,
+    from,
+    to: addDaysDateOnly(from, days),
+    days,
+    daysInMonth: days,
+    totalEggs,
+    avgPerDay: totalEggs / days,
+    daysLogged: days - 1,
+    bestDay: { date: addDaysDateOnly(from, 1), total: 10 },
+    daily,
+    breedTotals: [
+      { breedId: "b1", total: Math.round(totalEggs * 0.5) },
+      { breedId: "b2", total: Math.round(totalEggs * 0.1) },
+      { breedId: "b3", total: Math.round(totalEggs * 0.35) },
+      { breedId: null, total: Math.round(totalEggs * 0.05) },
+    ],
+    expensesByCategory: [
+      { category: "feed", total: 42 },
+      { category: "suplements", total: 12 },
+      { category: "medication", total: 9 },
+    ],
+    totalSpent: 63,
+    perDozen: 63 / (totalEggs / 12),
+  };
+  const breedInfo: BreedInfo[] = KIT_FLOCK_BREEDS.map((b) => ({
+    id: b.id,
+    label: b.name ?? b.breed,
+    count: b.count,
+    averageProduction: b.averageProduction,
+    deleted: b.deleted,
+  }));
+  const target = dailyTarget(breedInfo);
+  const breedColors = [colors.primary, colors.chartMid, colors.chartSoft];
+  const spendingColors = { warm: hero.warm, warmSoft: colors.warmSoft };
+  let position = 0;
+
+  const ago = (minutes: number) => utcTimestamp(new Date(Date.now() - minutes * 60_000));
+  const notifications: NotificationItem[] = [
+    {
+      id: "n1",
+      title: "Monthly summary",
+      message: "Your flock laid 180 eggs last month.",
+      date: ago(30),
+      read: false,
+      link: "/app/flocks/gallery/summary?month=11&year=2026",
+      action: "View",
+    },
+    { id: "n2", title: "Unread with no link", message: "Tap the row to mark it read.", date: ago(60), read: false, link: "", action: "" },
+    { id: "n3", title: "Read notification", message: "A longer message that wraps onto a second line at 320 pt.", date: ago(60 * 50), read: true, link: "/app/history", action: "" },
+  ];
+  const groups = groupNotifications(notifications, today);
+
+  return (
+    <View style={[styles.kit, narrow && styles.narrow]}>
+      {section("Flock, Summary, Notifications & Settings (fixtures)")}
+      <View style={styles.wrap}>
+        <Chip label={narrow ? "320 pt: on" : "320 pt: off"} selected={narrow} onPress={() => setNarrow((v) => !v)} />
+      </View>
+
+      {section("Flock")}
+      <StatStrip variant="card" items={flockStripItems(KIT_FLOCK_BREEDS)} />
+      <View style={styles.section}>
+        <SectionHeader title="Breeds" action={{ label: "Add breed", onPress: noop }} />
+        <BreedList rows={flockBreedRows(KIT_FLOCK_BREEDS, summary.breedTotals, days)} onPress={noop} />
+      </View>
+      <BreedList rows={flockBreedRows(KIT_FLOCK_BREEDS, null, days)} onPress={noop} />
+      <View style={styles.section}>
+        <SectionHeader title="Recurring chores" />
+        <ChoreList
+          chores={recurringChores([
+            { id: "c1", title: "Daily chore", recurrence: "daily", completed: false, dueDate: null },
+            { id: "c2", title: "Weekly chore with a longer title that wraps", recurrence: "weekly", completed: false, dueDate: null },
+            { id: "c3", title: "Pending completion (disabled)", recurrence: "monthly", completed: false, dueDate: null },
+          ])}
+          isEditable={(id) => id !== "c3"}
+          onPress={noop}
+        />
+      </View>
+      <SummaryLink view={summaryLinkView(current, { totalEggs: 20, totalSpent: 9 })} onPress={noop} />
+      <SummaryLink view={summaryLinkView(current, null)} onPress={noop} />
+
+      {section("Summary")}
+      <MonthStepper stepper={monthStepper(shown, today)} onChange={setMonth} />
+      <SummaryHero headline={summaryHeadline(summary, "Sample flock", target)} />
+      <StatStrip variant="card" items={summaryStripItems(summary)} />
+      <View style={styles.section}>
+        <SectionHeader title="Spending" note={spendingTotal(summary)} />
+        <Card padded={false} style={styles.barCard}>
+          {spendingRows(summary).map((row, i, all) => (
+            <BarRow
+              key={row.key}
+              label={row.label}
+              value={row.value}
+              ratio={row.ratio}
+              color={spendingColors[row.tone]}
+              divider={i < all.length - 1}
+              accessibilityLabel={row.accessibilityLabel}
+            />
+          ))}
+        </Card>
+      </View>
+      <View style={styles.section}>
+        <SectionHeader title="By breed" note="eggs a day" />
+        <Card padded={false} style={styles.barCard}>
+          {summaryBreedRows(summary, breedInfo).map((row, i, all) => (
+            <BarRow
+              key={row.key}
+              label={row.label}
+              value={formatPerDay(row.perDay)}
+              ratio={row.ratio}
+              color={row.tone === "unattributed" ? colors.sage : breedColors[position++ % breedColors.length]!}
+              divider={i < all.length - 1}
+              accessibilityLabel={breedRateA11yLabel(row)}
+            />
+          ))}
+        </Card>
+      </View>
+      <PrimaryButton label="Share summary" onPress={noop} />
+
+      {section("Notifications")}
+      {groups.map((group) => (
+        <View key={group.key} style={styles.section}>
+          <SectionHeader title={group.title} note={group.unreadLabel} />
+          <Card padded={false} style={styles.barCard}>
+            {group.rows.map((row, i) => (
+              <NotificationRow
+                key={row.id}
+                view={row}
+                divider={i < group.rows.length - 1}
+                marking={false}
+                onView={noop}
+                onMarkRead={noop}
+              />
+            ))}
+          </Card>
+        </View>
+      ))}
+
+      {section("Settings")}
+      <ProfileCard name="Sample user" initial="S" method="Signed in with email" />
+      <View style={styles.section}>
+        <SectionHeader title="Flock" />
+        <Card padded={false} style={styles.barCard}>
+          <SettingsRow title="Default flock" subtitle="Opens on the Today screen" value="Sample flock" onPress={noop} />
+        </Card>
+      </View>
+      <View style={styles.section}>
+        <SectionHeader title="App" />
+        <Card padded={false} style={styles.barCard}>
+          <SettingsRow title="Appearance" value="System" onPress={noop} divider />
+          <SettingsRow title="Privacy policy" onPress={noop} divider />
+          <SettingsRow title="Version" value="1.0.0" valueTone="muted" />
+        </Card>
+      </View>
+    </View>
+  );
+}
+
 const KIT_BREEDS: BreedInfo[] = [
   { id: "b1", label: "Breed one", count: 6, averageProduction: 0.8, deleted: false },
   { id: "b2", label: "Breed two with a much longer name", count: 5, averageProduction: 0.7, deleted: false },
@@ -786,6 +1116,7 @@ function TrendsHistoryKit({ section }: { section(title: string): React.ReactNode
 
 const styles = StyleSheet.create({
   kit: { gap: 12 },
+  section: { gap: 6 },
   narrow: { width: 280, alignSelf: "center" },
   wrap: {
     flexDirection: "row",
@@ -796,5 +1127,6 @@ const styles = StyleSheet.create({
   heroSwatch: { borderRadius: 28, padding: 8 },
   heroBlock: { padding: 20 },
   rows: { paddingVertical: 0 },
+  barCard: { paddingHorizontal: 14 },
   unpadded: { padding: 20 },
 });

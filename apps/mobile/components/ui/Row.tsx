@@ -20,6 +20,8 @@ type RowProps = {
   selected?: boolean;
   /** Pressable row that cannot be pressed right now. */
   disabled?: boolean;
+  /** Row whose action is in flight: exposed as busy and kept at full opacity even while disabled. */
+  busy?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
   /**
@@ -41,6 +43,7 @@ export function Row({
   toggle = false,
   selected,
   disabled = false,
+  busy = false,
   accessibilityLabel,
   accessibilityHint,
   leadingInteractive = false,
@@ -105,13 +108,13 @@ export function Row({
         onPress={onPress}
         disabled={disabled}
         accessibilityRole={toggle ? "checkbox" : "button"}
-        accessibilityState={toggle ? { checked: done, disabled } : { disabled, ...(selected === undefined ? {} : { selected }) }}
+        accessibilityState={toggle ? { checked: done, disabled } : { disabled, busy, ...(selected === undefined ? {} : { selected }) }}
         accessibilityLabel={accessibilityLabel ?? (meta ? `${title}, ${meta}` : title)}
         accessibilityHint={accessibilityHint}
         style={({ pressed }) => [
           separateLeading ? styles.inner : rowStyle,
           pressed && pressedStyle.pressed,
-          disabled && styles.disabled,
+          disabled && !busy && styles.disabled,
         ]}
       >
         {content}

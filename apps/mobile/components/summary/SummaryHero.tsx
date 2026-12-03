@@ -1,0 +1,43 @@
+import { StyleSheet, Text, View } from "react-native";
+
+import { fontFamily } from "../../constants/theme";
+import type { summaryHeadline } from "../../lib/summary";
+import { useTheme } from "../../providers/ThemeProvider";
+import { Card } from "../ui";
+
+type SummaryHeroProps = { headline: ReturnType<typeof summaryHeadline> };
+
+/** The month's headline: who laid, the total, and the rate against the breed target. One accessibility element. */
+export function SummaryHero({ headline }: SummaryHeroProps) {
+  const { colors } = useTheme();
+  return (
+    <Card padded={false} style={styles.card}>
+      <View accessible accessibilityLabel={headline.accessibilityLabel} style={styles.inner}>
+        <Text style={[styles.caption, { color: colors.textAccent }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
+          {headline.caption}
+        </Text>
+        <View style={styles.totalRow}>
+          <Text style={[styles.total, { color: colors.primary }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+            {headline.total}
+          </Text>
+          <Text style={[styles.unit, { color: colors.textAccent }]} maxFontSizeMultiplier={1.4}>
+            eggs
+          </Text>
+        </View>
+        <Text style={[styles.line, { color: colors.text }]} maxFontSizeMultiplier={1.4}>
+          {headline.line}
+        </Text>
+      </View>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderRadius: 24, padding: 18 },
+  inner: { gap: 6 },
+  caption: { fontFamily: fontFamily.bodySemi, fontSize: 13 },
+  totalRow: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  total: { fontFamily: fontFamily.display, fontSize: 64, lineHeight: 64, fontVariant: ["tabular-nums"] },
+  unit: { fontFamily: fontFamily.body, fontSize: 16 },
+  line: { fontFamily: fontFamily.body, fontSize: 14, fontVariant: ["tabular-nums"] },
+});

@@ -9,22 +9,46 @@ export function resolveCurrentFlockId(
   return flocks[0]?.id ?? null;
 }
 
-export function createSaveLock(onChange: (saving: boolean) => void): { begin(): () => void; saving(): boolean } {
+/**
+ * The selection to store once the current flock resolves: a selection that still exists stays; otherwise (none
+ * yet, or its flock was deleted) the resolved flock is pinned, so a later default change never moves it.
+ */
+export function pinSelection(selectedId: string | null, flocks: { id: string }[], resolvedId: string | null): string | null {
+  if (selectedId && flocks.some((f) => f.id === selectedId)) return selectedId;
+  return resolvedId;
+}
+
+export type SaveOutcome = "ok" | "failed";
+export type SaveRelease = (outcome?: SaveOutcome) => void;
+
+/**
+ * Counts saves in flight. Each `begin()` returns a release, called once in a `finally` with the outcome
+ * (`"failed"` when the request threw; no argument means `"ok"`). Releases are idempotent: only the first call
+ * counts, including its outcome. `failures()` counts releases that reported `"failed"`.
+ */
+export function createSaveLock(onChange: (saving: boolean) => void): {
+  begin(): SaveRelease;
+  saving(): boolean;
+  failures(): number;
+} {
   let count = 0;
+  let failures = 0;
   return {
     begin() {
       const was = count > 0;
       count += 1;
       if (!was) onChange(true);
       let released = false;
-      return () => {
+      return (outcome: SaveOutcome = "ok") => {
         if (released) return;
         released = true;
+        if (outcome === "failed") failures += 1;
         count -= 1;
         if (count === 0) onChange(false);
       };
     },
     saving: () => count > 0,
+    failures: () => failures,
   };
 }
 
