@@ -22,13 +22,17 @@ import { inferRouterOutputs } from "@trpc/server";
 import { trpc } from "@utils/trpc";
 import { motion, HTMLMotionProps } from "motion/react";
 import { usePathname, useRouter } from "next/navigation";
-import { ReactElement, useRef, useState } from "react";
+import { ReactElement, Suspense, useRef, useState } from "react";
 import { Toaster } from "react-hot-toast";
 import { AppRouter } from "src/server/trpc/router/_app";
 import logo from "../../../public/FlockNerd-logo-v2.png";
 import NotificationsList from "./NotificationsList";
 import { Button } from "@components/ui/button";
 import { AccountMenu } from "@components/auth/AccountMenu";
+import type { Appearance } from "@flocknerd/shared";
+import { AppearanceProvider } from "../../components/shell/AppearanceProvider";
+import { CurrentFlockProvider } from "../../components/shell/CurrentFlockProvider";
+import type { ShellFlock } from "../../lib/shell/current-flock";
 
 type RouterOutput = inferRouterOutputs<AppRouter>;
 type GetUserNotifications = RouterOutput["auth"]["getUserNotifications"];
@@ -38,10 +42,18 @@ export default function AppLayout({
   children,
   initialNotifications,
   onboardingActive = false,
+  flocks,
+  defaultFlockId,
+  initialCookieFlockId,
+  initialAppearance,
 }: {
   children: React.ReactNode;
   initialNotifications: GetUserNotifications;
   onboardingActive?: boolean;
+  flocks: ShellFlock[];
+  defaultFlockId: string | null;
+  initialCookieFlockId: string | null;
+  initialAppearance: Appearance;
 }) {
   const { user } = useUser();
 
@@ -112,7 +124,15 @@ export default function AppLayout({
   };
 
   return (
-    <>
+    <AppearanceProvider initial={initialAppearance}>
+      <Suspense>
+        <CurrentFlockProvider
+          flocks={flocks}
+          defaultFlockId={defaultFlockId}
+          initialCookieFlockId={initialCookieFlockId}
+        >
+          {/* Legacy light island: keeps legacy `dark:` classes off and the old colours until the shell lands. */}
+          <div className="hs-light min-h-dvh bg-[var(--color-bg)] text-[color:var(--color-text)]">
       <Toaster position="top-right" />
       <nav className="navbar z-30 h-15 pl-2 pr-3 lg:h-16 lg:pl-6">
         <ul>
@@ -260,7 +280,10 @@ export default function AppLayout({
           ) : null}
         </ul>
       </aside>
-    </>
+          </div>
+        </CurrentFlockProvider>
+      </Suspense>
+    </AppearanceProvider>
   );
 }
 
