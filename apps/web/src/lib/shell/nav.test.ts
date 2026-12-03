@@ -4,6 +4,7 @@ import {
   badgeText,
   flockIdFromPath,
   flockSwitchHref,
+  isHomesteadPath,
   primaryNav,
   secondaryNav,
   unreadCount,
@@ -113,4 +114,16 @@ describe("unread badge", () => {
     expect(badgeText(99)).toBe("99");
     expect(badgeText(120)).toBe("99+");
   });
+});
+
+describe("isHomesteadPath", () => {
+  test.each(["/app", "/app/", "/app/trends", "/app/trends/", "/app/history", "/app/history/"])("%s -> true", (path) => {
+    expect(isHomesteadPath(path)).toBe(true);
+  });
+  test.each(["/app/flocks", "/app/history/x", "/app/trendsx", "/app/settings", "/app//", "/", "", "/apps"])(
+    "%p -> false",
+    (path) => {
+      expect(isHomesteadPath(path)).toBe(false);
+    },
+  );
 });

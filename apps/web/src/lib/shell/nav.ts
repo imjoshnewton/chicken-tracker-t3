@@ -50,6 +50,15 @@ export function activeNavKey(pathname: string): NavKey | null {
   }
 }
 
+/** The redesigned screens, which render without the legacy light island. */
+const HOMESTEAD_PATHS = new Set(["/app", "/app/trends", "/app/history"]);
+
+/** `true` for exactly `/app`, `/app/trends` and `/app/history` (one trailing slash tolerated). */
+export function isHomesteadPath(pathname: string): boolean {
+  const trimmed = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  return HOMESTEAD_PATHS.has(trimmed);
+}
+
 export function flockIdFromPath(pathname: string): string | null {
   const s = segments(pathname);
   if (s[1] === "app" && s[2] === "flocks" && s[3]) return s[3];

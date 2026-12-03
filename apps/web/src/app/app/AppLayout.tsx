@@ -17,15 +17,20 @@ import { COLOR_TRANSITION, FOCUS_RING } from "../../components/shell/NavPill";
 import { Sidebar, SignOutButton } from "../../components/shell/Sidebar";
 import { TabBar } from "../../components/shell/TabBar";
 import { TopBar } from "../../components/shell/TopBar";
-import { activeNavKey } from "../../lib/shell/nav";
+import { activeNavKey, isHomesteadPath } from "../../lib/shell/nav";
 import type { ShellFlock } from "../../lib/shell/current-flock";
 
 type RouterOutput = inferRouterOutputs<AppRouter>;
+
+/** The content container, the same with or without the legacy island. */
+const CONTENT =
+  "max-w-[1080px] pb-[calc(5rem+16px+env(safe-area-inset-bottom))] wide:p-8 wide:pb-8";
 type GetUserNotifications = RouterOutput["auth"]["getUserNotifications"];
 
 /**
  * The Homestead shell: sidebar at ≥ 780 px, top bar + floating tab bar below. Legacy pages render
- * inside a light island and keep their own <main>; the shell's content region is a plain div.
+ * inside a light island and keep their own <main>; Homestead pages (Today, Trends, History) get
+ * the same content container without the island. The shell's content region is a plain div.
  */
 export default function AppLayout({
   children,
@@ -44,7 +49,9 @@ export default function AppLayout({
   initialCookieFlockId: string | null;
   initialAppearance: Appearance;
 }) {
-  const active = activeNavKey(usePathname() ?? "");
+  const pathname = usePathname() ?? "";
+  const active = activeNavKey(pathname);
+  const homestead = isHomesteadPath(pathname);
 
   // Seeds the cache the notification links read.
   trpc.auth.getUserNotifications.useQuery(undefined, {
@@ -98,11 +105,13 @@ export default function AppLayout({
                     tabIndex={-1}
                     className="grid flex-1 grid-cols-[minmax(0,1fr)] focus:outline-none"
                   >
-                    <LegacyPage>
-                      <div className="max-w-[1080px] pb-[calc(5rem+16px+env(safe-area-inset-bottom))] wide:p-8 wide:pb-8">
-                        {children}
-                      </div>
-                    </LegacyPage>
+                    {homestead ? (
+                      <div className={CONTENT}>{children}</div>
+                    ) : (
+                      <LegacyPage>
+                        <div className={CONTENT}>{children}</div>
+                      </LegacyPage>
+                    )}
                   </div>
                 </div>
               </div>

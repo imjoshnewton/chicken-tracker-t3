@@ -57,6 +57,10 @@ describe("schemeVars", () => {
     expect(light["--hs-bar-shadow"]).toBe(`rgb(${hexToChannels(palette.light.text)} / 0.16)`);
     expect(dark["--hs-bar-shadow"]).toBe("rgb(0 0 0 / 0.45)");
   });
+  test("dialog shadow", () => {
+    expect(light["--hs-dialog-shadow"]).toBe(`rgb(${hexToChannels(palette.light.text)} / 0.3)`);
+    expect(dark["--hs-dialog-shadow"]).toBe("rgb(0 0 0 / 0.5)");
+  });
 });
 
 describe("homesteadBase", () => {
@@ -144,6 +148,9 @@ describe("contrast", () => {
   test("hero pairs", () => {
     expect(contrastRatio(palette.hero.onWarm, palette.hero.warm)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(palette.hero.text, palette.hero.bg)).toBeGreaterThanOrEqual(4.5);
+  });
+  test("hero focus ring (action on the hero fill) is at least 3:1", () => {
+    expect(contrastRatio(palette.light.action, palette.hero.bg)).toBeGreaterThanOrEqual(3);
   });
   test("textAccent on surface in both schemes", () => {
     expect(contrastRatio(palette.light.textAccent, palette.light.surface)).toBeGreaterThanOrEqual(4.5);
