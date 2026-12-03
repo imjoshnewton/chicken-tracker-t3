@@ -11,7 +11,8 @@ type EggHeroProps = {
   count: number;
   onChange(n: number): void;
   onOpenPad(): void;
-  readouts: { yesterday: number; average: number; target: number };
+  /** `target` is null until the flock (and its breeds) has loaded. */
+  readouts: { yesterday: number; average: number; target: number | null };
   status: LogStatus;
   onLog(): void;
   logging: boolean;
@@ -21,7 +22,9 @@ type EggHeroProps = {
 export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, logging, onAddDetails }: EggHeroProps) {
   const { hero, radius, type } = useTheme();
 
+  // While a log is saving the count is frozen, so the hero can't show one number and save another.
   const step = (delta: 1 | -1) => {
+    if (logging) return;
     const next = Math.max(0, count + delta);
     if (next === count) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -52,11 +55,13 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
           variant="heroInset"
           size={56}
           onPress={() => step(-1)}
-          disabled={count <= 0}
+          disabled={count <= 0 || logging}
           accessibilityLabel="One fewer egg"
         />
         <Pressable
           onPress={onOpenPad}
+          disabled={logging}
+          accessibilityState={{ disabled: logging }}
           accessibilityRole="adjustable"
           accessibilityLabel="Today's egg count"
           accessibilityHint="Opens a number pad"
@@ -79,6 +84,7 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
           variant="heroInset"
           size={56}
           onPress={() => step(1)}
+          disabled={logging}
           accessibilityLabel="One more egg"
         />
       </View>
@@ -88,7 +94,7 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
         items={[
           { label: "Yesterday", value: String(readouts.yesterday) },
           { label: "7-day avg", value: readouts.average.toFixed(1) },
-          { label: "Target", value: readouts.target > 0 ? String(readouts.target) : "–", tone: "action" },
+          { label: "Target", value: readouts.target === null ? "…" : readouts.target > 0 ? String(readouts.target) : "–", tone: "action" },
         ]}
       />
 

@@ -57,25 +57,32 @@ export default function TodayScreen() {
     () => (totalsQuery.data ? buildDailySeries(totalsQuery.data as { date: DateOnly; total: number }[], today, 8) : null),
     [totalsQuery.data, today],
   );
-  const todayRow = series?.[series.length - 1] ?? null;
-  const todayTotal = todayRow?.total ?? 0;
-  const todayHasLogs = todayRow?.hasLogs ?? false;
+  // A log the server confirmed but whose refresh failed: the hero keeps showing it as logged until a later
+  // successful fetch of the daily totals (dataUpdatedAt past `at`) supersedes it.
+  const [unrefreshed, setUnrefreshed] = useState<{ key: string; totalAfter: number; at: number } | null>(null);
 
   // The hero draft belongs to one flock and one day. It is filled once per key, when that key's totals arrive.
   const key = flockId ? `${flockId}|${today}` : null;
   const [draft, setDraft] = useState<Draft | null>(null);
-  if (key && series && draft?.key !== key) {
-    setDraft({ key, count: todayHasLogs ? 0 : prefillCount(series) });
-  }
-  const count = draft && draft.key === key ? draft.count : 0;
-
   const [justLogged, setJustLogged] = useState<JustLogged | null>(null);
   const [logging, setLogging] = useState(false);
   const inFlight = useRef(false);
 
+  const todayRow = series?.[series.length - 1] ?? null;
+  const held = unrefreshed && unrefreshed.key === key && totalsQuery.dataUpdatedAt <= unrefreshed.at ? unrefreshed : null;
+  const todayTotal = Math.max(todayRow?.total ?? 0, held?.totalAfter ?? 0);
+  const todayHasLogs = (todayRow?.hasLogs ?? false) || !!held;
+
+  if (key && series && draft?.key !== key) {
+    setDraft({ key, count: todayHasLogs ? 0 : prefillCount(series) });
+    // A "Logged just now" from an earlier visit to this flock or day must not come back.
+    setJustLogged(null);
+  }
+  const count = draft && draft.key === key ? draft.count : 0;
+
   const setCount = useCallback(
     (n: number) => {
-      if (!key) return;
+      if (!key || inFlight.current) return;
       const next = Math.max(0, Math.min(999, Math.round(n)));
       setDraft({ key, count: next });
       setJustLogged(null);
@@ -94,34 +101,47 @@ export default function TodayScreen() {
   });
 
   const onLog = async () => {
-    if (inFlight.current || !flockId || !series || status.buttonDisabled) return;
+    if (inFlight.current || !flockId || !key || !series || status.buttonDisabled) return;
     // The target is captured now; the result applies only to it.
-    const captured = { flockId, date: today, count, totalBefore: todayTotal };
+    const captured = { key, flockId, date: today, count, totalBefore: todayTotal };
+    const totalsInput = {
+      flockId: captured.flockId,
+      from: addDaysDateOnly(captured.date, -7),
+      to: addDaysDateOnly(captured.date, 1),
+    };
     inFlight.current = true;
     setLogging(true);
     const release = beginSave();
     try {
-      await createLog.mutateAsync({ flockId: captured.flockId, date: captured.date, count: captured.count });
-      await utils.stats.getDailyTotals.invalidate();
-      setJustLogged({
-        flockId: captured.flockId,
-        date: captured.date,
-        count: captured.count,
-        totalAfter: captured.totalBefore + captured.count,
-      });
+      try {
+        await createLog.mutateAsync({ flockId: captured.flockId, date: captured.date, count: captured.count });
+      } catch {
+        showErrorToast("Couldn't log eggs. Try again.");
+        return;
+      }
+      const totalAfter = captured.totalBefore + captured.count;
+      let refreshed = true;
+      try {
+        // fetch (unlike invalidate) rejects when the refetch fails.
+        await utils.stats.getDailyTotals.fetch(totalsInput, { staleTime: 0 });
+      } catch {
+        refreshed = false;
+      }
+      if (!refreshed) setUnrefreshed({ key: captured.key, totalAfter, at: Date.now() });
+      setJustLogged({ flockId: captured.flockId, date: captured.date, count: captured.count, totalAfter });
       setLogging(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       AccessibilityInfo.announceForAccessibility(
         `Logged ${captured.count} ${captured.count === 1 ? "egg" : "eggs"}`,
       );
+      if (!refreshed) showErrorToast("Saved. Couldn't refresh.");
       await Promise.all([
+        utils.stats.getDailyTotals.invalidate(),
         utils.stats.getStats.invalidate(),
         utils.flocks.getFlock.invalidate(),
         utils.logs.getLogs.invalidate(),
         utils.logs.getLogsByFlock.invalidate(),
       ]);
-    } catch {
-      showErrorToast("Couldn't log eggs. Try again.");
     } finally {
       inFlight.current = false;
       setLogging(false);
@@ -152,11 +172,7 @@ export default function TodayScreen() {
     .charAt(0)
     .toUpperCase();
 
-  const target = dailyTarget(
-    ((flockQuery.data?.breeds ?? []) as { count: number; averageProduction: number; deleted?: unknown }[]).filter(
-      (b) => !b.deleted,
-    ),
-  );
+  const target = flockQuery.data ? dailyTarget(flockQuery.data.breeds.filter((b) => !b.deleted)) : null;
 
   const errorCard = (message: string, onRetry: () => void) => (
     <Card style={styles.messageCard}>
