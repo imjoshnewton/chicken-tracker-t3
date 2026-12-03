@@ -90,9 +90,8 @@ export default function AppLayout({
                       />
                     </div>
                   </div>
-                  <div className="grid flex-1 grid-cols-[minmax(0,1fr)]">
-                    <LegacyPage>{children}</LegacyPage>
-                  </div>
+                  {/* Outside the light island: onboarding follows System / Light / Dark. Each step is its own <main>. */}
+                  <div className="flex min-w-0 flex-1 flex-col">{children}</div>
                 </div>
               ) : (
                 <>

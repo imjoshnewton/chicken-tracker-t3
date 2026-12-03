@@ -91,6 +91,28 @@ export const FLOCK_ONBOARDING_STEPS: FlockOnboardingStepDefinition[] = [
 export const FLOCK_ONBOARDING_STEP_COUNT = FLOCK_ONBOARDING_STEPS.length;
 export const FLOCK_ONBOARDING_ROUTE = "/app/onboarding";
 
+/** Exactly `/app/onboarding`, with or without a trailing slash, or anything under it. */
+export function isOnboardingPath(pathname: string): boolean {
+  return (
+    pathname === FLOCK_ONBOARDING_ROUTE ||
+    pathname === `${FLOCK_ONBOARDING_ROUTE}/` ||
+    pathname.startsWith(`${FLOCK_ONBOARDING_ROUTE}/`)
+  );
+}
+
+/**
+ * Where the app layout sends a request: into onboarding when it's needed and elsewhere, to Today when it isn't
+ * and on the onboarding route, else nowhere. The two targets are each other's no-redirect case, so no loop.
+ */
+export function appEntryRedirect(x: {
+  needsOnboarding: boolean;
+  onOnboardingRoute: boolean;
+}): "/app/onboarding" | "/app" | null {
+  if (x.needsOnboarding && !x.onOnboardingRoute) return "/app/onboarding";
+  if (!x.needsOnboarding && x.onOnboardingRoute) return "/app";
+  return null;
+}
+
 export function clampFlockOnboardingStep(step: number): number {
   return Math.min(Math.max(step, 1), FLOCK_ONBOARDING_STEP_COUNT);
 }

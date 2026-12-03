@@ -45,6 +45,20 @@ export async function getFlocksByUserId(dbOrTx: DBOrTx, userId: string) {
 }
 
 /**
+ * Every flock a user owns, deleted or not, as id and deleted flag only (read-only; the onboarding guard counts
+ * the active ones). `getFlocksByUserId` neither filters nor selects `deleted`.
+ */
+export async function getFlockStatesByUserId(
+  dbOrTx: DBOrTx,
+  userId: string,
+): Promise<{ id: string; deleted: boolean | null }[]> {
+  return dbOrTx
+    .select({ id: flock.id, deleted: flock.deleted })
+    .from(flock)
+    .where(eq(flock.userId, userId));
+}
+
+/**
  * Create a new flock and return the inserted record.
  */
 export async function createFlock(

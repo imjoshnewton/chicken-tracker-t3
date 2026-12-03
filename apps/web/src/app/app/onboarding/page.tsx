@@ -6,7 +6,7 @@ import {
 } from "@lib/onboarding";
 import * as flocksService from "../../../services/flocks.service";
 import * as onboardingService from "../../../services/onboarding.service";
-import { OnboardingShell } from "./onboarding-shell";
+import { OnboardingScreen } from "../../../components/homestead/onboarding/OnboardingScreen";
 
 export const metadata = {
   title: "FlockNerd - Onboarding",
@@ -44,7 +44,7 @@ export default async function OnboardingPage(props: any) {
   }
 
   return (
-    <OnboardingShell
+    <OnboardingScreen
       currentStep={currentStep}
       unlockedStep={unlockedStep}
       context={context}

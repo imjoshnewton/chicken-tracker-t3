@@ -1,10 +1,7 @@
 import { currentUsr } from "@lib/auth";
-import {
-  FLOCK_ONBOARDING_ROUTE,
-  isFlockOnboardingComplete,
-} from "@lib/onboarding";
+import { appEntryRedirect, isOnboardingPath } from "@lib/onboarding";
 import { auth } from "@clerk/nextjs/server";
-import { parseAppearance } from "@flocknerd/shared";
+import { needsOnboarding, parseAppearance } from "@flocknerd/shared";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -28,23 +25,22 @@ export default async function RootLayout({
 }) {
   const user = await currentUsr();
   const pathname = (await headers()).get("x-pathname") ?? "/app";
-  const isOnboardingRoute = pathname.startsWith(FLOCK_ONBOARDING_ROUTE);
-  const onboardingComplete = isFlockOnboardingComplete(user);
-
-  if (!onboardingComplete && !isOnboardingRoute) {
-    redirect(FLOCK_ONBOARDING_ROUTE);
-  }
-
-  if (onboardingComplete && isOnboardingRoute) {
-    redirect(await flocksService.getUserFlockLandingPath(user.id));
-  }
+  const onboardingActive = isOnboardingPath(pathname);
+  // The spec's rule: unfinished, and either no active (non-deleted) flock or an onboarding already started.
+  // Established users whose rows predate the onboarding columns have flocks and no timestamps, so they stay out.
+  const activeFlocks = await flocksService.countActiveUserFlocks(user.id);
+  const to = appEntryRedirect({
+    needsOnboarding: needsOnboarding(user, activeFlocks),
+    onOnboardingRoute: onboardingActive,
+  });
+  if (to) redirect(to);
 
   const authRes = await auth();
   const serverClient = getServerClient(authRes);
-  const notifications = isOnboardingRoute
+  const notifications = onboardingActive
     ? []
     : await serverClient.auth.getUserNotifications();
-  const flocks = isOnboardingRoute
+  const flocks = onboardingActive
     ? []
     : toShellFlocks(await flocksService.getUserFlocks(user.id));
   const jar = await cookies();
@@ -58,7 +54,7 @@ export default async function RootLayout({
     <TrpcProvider>
       <AppLayout
         initialNotifications={notifications}
-        onboardingActive={isOnboardingRoute && !onboardingComplete}
+        onboardingActive={onboardingActive}
         flocks={flocks}
         profile={profile}
         defaultFlockId={user.defaultFlock ?? null}

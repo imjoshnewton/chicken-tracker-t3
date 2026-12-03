@@ -180,6 +180,8 @@ describe("isHomesteadPath", () => {
     "/app/flocks/a/summary/",
     "/app/settings",
     "/app/settings/",
+    "/app/onboarding",
+    "/app/onboarding/",
   ])("%s -> true", (path) => {
     expect(isHomesteadPath(path)).toBe(true);
   });
@@ -198,6 +200,8 @@ describe("isHomesteadPath", () => {
     "/app/notifications/x",
     "/app/settings/x",
     "/app/settingsx",
+    "/app/onboardingx",
+    "/app/onboarding/x",
     "/app//",
     "/",
     "",

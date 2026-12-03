@@ -9,8 +9,15 @@ import {
   editGroupYear,
   flockStepSubmission,
   groupsSubmission,
+  needsOnboarding,
 } from "@flocknerd/shared";
-import { breedGroupListSchema, firstFlockSchema, flockWelcomeSchema } from "./onboarding";
+import {
+  appEntryRedirect,
+  breedGroupListSchema,
+  firstFlockSchema,
+  flockWelcomeSchema,
+  isOnboardingPath,
+} from "./onboarding";
 
 describe("shared onboarding output fits the server's zod schemas", () => {
   test("Welcome's choices are exactly the schema's enums", () => {
@@ -55,5 +62,35 @@ describe("shared onboarding output fits the server's zod schemas", () => {
     expect(parsed.groups[0]?.name).toBe("Barred Rock");
     expect(parsed.groups[0]?.count).toBe(4);
     expect(parsed.groups[0]?.averageProduction).toBeCloseTo(275 / 365, 6);
+  });
+});
+
+describe("isOnboardingPath", () => {
+  test.each(["/app/onboarding", "/app/onboarding/", "/app/onboarding/x"])("%s -> true", (path) => {
+    expect(isOnboardingPath(path)).toBe(true);
+  });
+  test.each(["/app/onboardingx", "/app", "/app/", "/app/flocks", "/onboarding", ""])("%p -> false", (path) => {
+    expect(isOnboardingPath(path)).toBe(false);
+  });
+});
+
+describe("appEntryRedirect", () => {
+  test("needs onboarding, off the route: into onboarding", () => {
+    expect(appEntryRedirect({ needsOnboarding: true, onOnboardingRoute: false })).toBe("/app/onboarding");
+  });
+  test("doesn't need it, on the route: to Today", () => {
+    expect(appEntryRedirect({ needsOnboarding: false, onOnboardingRoute: true })).toBe("/app");
+  });
+  test("already where it belongs: no redirect", () => {
+    expect(appEntryRedirect({ needsOnboarding: true, onOnboardingRoute: true })).toBeNull();
+    expect(appEntryRedirect({ needsOnboarding: false, onOnboardingRoute: false })).toBeNull();
+  });
+  test("an established user (no onboarding timestamps, 2 flocks) is never sent in", () => {
+    const established = { onboardingStartedAt: null, onboardingCompletedAt: null };
+    const needs = needsOnboarding(established, 2);
+    expect(appEntryRedirect({ needsOnboarding: needs, onOnboardingRoute: isOnboardingPath("/app/onboarding") })).toBe(
+      "/app",
+    );
+    expect(appEntryRedirect({ needsOnboarding: needs, onOnboardingRoute: isOnboardingPath("/app") })).toBeNull();
   });
 });

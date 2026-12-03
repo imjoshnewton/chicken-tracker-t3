@@ -26,15 +26,18 @@ const getFlockBreedsRepo = mock(
 const getFlockById = mock(async (_db: unknown, _flockId: string) => ({ id: "f1", breeds: [] }));
 const getFlockTasks = mock(async (_db: unknown, _flockId: string) => []);
 const updateFlockRepo = mock(async (_tx: unknown, id: string, _data: unknown) => [{ id }]);
+let stateRows: { id: string; deleted: boolean | null }[] = [];
+const getFlockStatesByUserId = mock(async (_db: unknown, _userId: string) => stateRows);
 mock.module("../data/flocks.repository", () => ({
   getFlockBasic,
+  getFlockStatesByUserId,
   getFlockBreeds: getFlockBreedsRepo,
   getFlockById,
   getFlockTasks,
   updateFlock: updateFlockRepo,
 }));
 
-const { assertFlockOwner, getFlockBreeds, getFlockWithTasks, updateFlock } = await import(
+const { assertFlockOwner, countActiveUserFlocks, getFlockBreeds, getFlockWithTasks, updateFlock } = await import(
   "./flocks.service"
 );
 
@@ -162,5 +165,19 @@ describe("updateFlock", () => {
     expect(updateFlockRepo.mock.calls[0]?.[1]).toBe("f1");
     expect(updateFlockRepo.mock.calls[0]?.[2]).toEqual(data);
     expect(result?.id).toBe("f1");
+  });
+});
+
+describe("countActiveUserFlocks", () => {
+  test.each([
+    ["active and legacy-null rows count", [{ deleted: false }, { deleted: null }], 2],
+    ["deleted-only rows count none", [{ deleted: true }], 0],
+    ["mixed rows count the active one", [{ deleted: true }, { deleted: false }], 1],
+    ["no rows", [], 0],
+  ] as const)("%s", async (_name, rows, expected) => {
+    stateRows = rows.map((r, i) => ({ id: `f${i}`, deleted: r.deleted }));
+    getFlockStatesByUserId.mockClear();
+    expect(await countActiveUserFlocks("u1")).toBe(expected);
+    expect(getFlockStatesByUserId.mock.calls[0]?.[1]).toBe("u1");
   });
 });
