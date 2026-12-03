@@ -193,12 +193,11 @@ apps/mobile/assets/icon/layers/4-glasses/4-glasses.svg  dark frames
 
 Each SVG is 1024 x 1024 with a transparent background.
 
-The `.icon` file has to be made in Apple's Icon Composer, which is a Mac app. Its file format is not documented, so do not hand-write one. Josh does this step:
+The layered icon is committed at `apps/mobile/assets/icon/FlockNerd.icon`. It is an Icon Composer document: a folder holding `icon.json` and an `Assets` folder with the four layers (`head.svg`, `comb.svg`, `face.svg`, `glasses.svg`).
 
-1. Open Icon Composer and drag the four folders in `layers/` into the sidebar. Each folder becomes a group and stays in back-to-front order by name.
-2. Set the background fill to a gradient from `#4A7384` (top) to `#2C4753` (bottom). For the dark appearance use `#22363F` to `#131F25`.
-3. Tune the glass per group. A starting point: glasses with the most shadow and specular, head with none.
-4. Check the dark, tinted and clear appearances, then save as `apps/mobile/assets/icon/FlockNerd.icon`.
+- `icon.json` was written by hand from the format seen in published Icon Composer files, because Apple does not document it. It has not been opened in Icon Composer or built with Xcode yet. Treat the first iOS build as the test.
+- It uses only keys seen in real files: an `automatic-gradient` background fill in the brand teal `#385968`, four groups ordered front to back (glasses, face, comb, head), a neutral shadow per group, translucency off, and the shared square and watchOS circle platforms.
+- If the build rejects the icon or it renders wrong, do not guess at fixes in `icon.json`. Ask Josh to open `FlockNerd.icon` in Icon Composer on his Mac, or rebuild it there by dragging in the four folders under `layers/`, and save over this one. That is also where the dark and tinted appearances and the glass settings get tuned.
 
 Then you wire it up in `apps/mobile/app.json`:
 
