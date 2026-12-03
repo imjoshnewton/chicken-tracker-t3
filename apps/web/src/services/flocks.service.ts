@@ -2,6 +2,7 @@ import * as flocksRepo from "../data/flocks.repository";
 import { db } from "@lib/db";
 import { withTransaction } from "@lib/db/utils";
 import { createId } from "@paralleldrive/cuid2";
+import { TRPCError } from "@trpc/server";
 
 export const getUserFlocks = async (userId: string) => {
   return flocksRepo.getFlocksByUserId(db, userId);
@@ -16,6 +17,13 @@ export const getUserFlockLandingPath = async (userId: string) => {
   }
 
   return "/app/flocks";
+};
+
+export const assertFlockOwner = async (flockId: string, userId: string): Promise<void> => {
+  const found = await flocksRepo.getFlockBasic(db, flockId);
+  if (!found || found.deleted || found.userId !== userId) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
 };
 
 export const getFlockById = async (flockId: string) => {

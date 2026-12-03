@@ -2,6 +2,7 @@ import * as logsRepo from "../data/logs.repository";
 import * as expensesRepo from "../data/expenses.repository";
 import * as flocksRepo from "../data/flocks.repository";
 import { db } from "@lib/db";
+import * as flocksService from "./flocks.service";
 import { endOfDay, format, startOfDay, subMonths, addMonths, getDaysInMonth } from "date-fns";
 
 function getThisWeek(today: Date): [Date, Date] {
@@ -142,4 +143,15 @@ export const getFlockSummary = async (input: {
     year: startOfMonth.toLocaleString("default", { year: "numeric" }),
     month: startOfMonth.toLocaleString("default", { month: "long" }),
   };
+};
+
+export const getDailyTotals = async (params: {
+  userId: string;
+  flockId: string;
+  from: string;
+  to: string;
+}): Promise<{ date: string; total: number }[]> => {
+  await flocksService.assertFlockOwner(params.flockId, params.userId);
+  const rows = await logsRepo.getDailyTotals(db, params.flockId, params.from, params.to);
+  return rows.map((row) => ({ date: row.date, total: Number(row.total) }));
 };

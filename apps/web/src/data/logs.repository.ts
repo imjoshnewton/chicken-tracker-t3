@@ -1,5 +1,5 @@
 import { eggLog, flock } from "@lib/db/schema-postgres";
-import { eq, and, desc, between, inArray, sql } from "drizzle-orm";
+import { eq, and, asc, desc, between, inArray, sql, gte, lt } from "drizzle-orm";
 import { db } from "@lib/db";
 
 type DBOrTx = typeof db;
@@ -183,4 +183,22 @@ export async function getProductionByMonth(
       eggLog.flockId,
       sql`concat(EXTRACT(MONTH FROM ${eggLog.date}), '/', EXTRACT(YEAR FROM ${eggLog.date}))`,
     );
+}
+
+/**
+ * Per-day egg totals for a flock over the half-open range [from, to).
+ * `from` and `to` are `YYYY-MM-DD` strings; one row per day that has logs.
+ */
+export async function getDailyTotals(
+  dbOrTx: DBOrTx,
+  flockId: string,
+  from: string,
+  to: string,
+) {
+  return dbOrTx
+    .select({ date: eggLog.date, total: sql<string>`sum(${eggLog.count})` })
+    .from(eggLog)
+    .where(and(eq(eggLog.flockId, flockId), gte(eggLog.date, from), lt(eggLog.date, to)))
+    .groupBy(eggLog.date)
+    .orderBy(asc(eggLog.date));
 }

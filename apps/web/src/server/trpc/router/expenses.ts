@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dateInput } from "../../../lib/date-input";
 import { protectedProcedure, router } from "../trpc";
 import * as expensesService from "../../../services/expenses.service";
 
@@ -13,7 +14,7 @@ export const expensesRouter = router({
     .input(
       z.object({
         flockId: z.string(),
-        date: z.date(),
+        date: dateInput,
         amount: z.number(),
         memo: z.string().optional(),
         category: z.string(),

@@ -2,13 +2,9 @@ import * as expensesRepo from "../data/expenses.repository";
 import { db } from "@lib/db";
 import { executeWithRetry } from "@lib/db/utils";
 import { createId } from "@paralleldrive/cuid2";
-import { format } from "date-fns";
+import { toDbDate } from "@lib/date-input";
 
 const PAGE_SIZE = 25;
-
-const formatDateForDB = (dateObj: Date) => {
-  return format(dateObj, "yyyy-MM-dd HH:mm:ss.SSS");
-};
 
 export const getExpenses = async (userId: string, page: number, flockId?: string) => {
   let expenses;
@@ -26,7 +22,7 @@ export const getExpenses = async (userId: string, page: number, flockId?: string
 
 export const createExpense = async (data: {
   flockId: string;
-  date: Date;
+  date: Date | string;
   amount: number;
   memo?: string;
   category: string;
@@ -35,7 +31,7 @@ export const createExpense = async (data: {
   return expensesRepo.createExpense(db, {
     id,
     ...data,
-    date: formatDateForDB(data.date),
+    date: toDbDate(data.date),
   });
 };
 

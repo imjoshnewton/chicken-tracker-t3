@@ -1,6 +1,7 @@
 import { task } from "@lib/db/schema-postgres";
 import { eq } from "drizzle-orm";
 import { db } from "@lib/db";
+import { utcTimestamp } from "@lib/date-input";
 
 type DBOrTx = typeof db;
 
@@ -65,7 +66,7 @@ export const updateTask = async (
 export const markTaskComplete = async (dbOrTx: DBOrTx, taskId: string) => {
   return dbOrTx
     .update(task)
-    .set({ completed: true })
+    .set({ completed: true, completedAt: utcTimestamp(new Date()) })
     .where(eq(task.id, taskId))
     .returning();
 };
