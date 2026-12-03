@@ -54,6 +54,14 @@ export function TrendChart({ summary, bars, targetRatio, target, fromLabel, toLa
         accessibilityLabel={a11y.label}
         accessibilityValue={{ text: a11y.value }}
       >
+        {/* Drawn first so the bars paint over it, as in the mockup. */}
+        {lineRatio !== null ? (
+          <View pointerEvents="none" style={[styles.targetLine, { bottom: lineRatio * BAR_AREA - 1 }]}>
+            {DASHES.map((i) => (
+              <View key={i} style={[styles.dash, { backgroundColor: hero.warm }]} />
+            ))}
+          </View>
+        ) : null}
         {bars.map((b) => {
           const ratio = Number.isFinite(b.heightRatio) ? Math.max(0, b.heightRatio) : 0;
           const height = b.value > 0 ? Math.max(2, ratio * BAR_AREA) : 0;
@@ -64,13 +72,6 @@ export function TrendChart({ summary, bars, targetRatio, target, fromLabel, toLa
             />
           );
         })}
-        {lineRatio !== null ? (
-          <View pointerEvents="none" style={[styles.targetLine, { bottom: lineRatio * BAR_AREA - 1 }]}>
-            {DASHES.map((i) => (
-              <View key={i} style={[styles.dash, { backgroundColor: hero.warm }]} />
-            ))}
-          </View>
-        ) : null}
       </View>
       <View style={styles.footer}>
         <Text style={[styles.footerText, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
