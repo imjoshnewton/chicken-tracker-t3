@@ -76,7 +76,7 @@ describe("POST /api/link-accounts", () => {
     expect(updates).toEqual([]);
   });
 
-  test("own verified email links the caller as secondary", async () => {
+  test("own verified email links the caller's session id as secondary", async () => {
     const devRecord = { ...mine, clerkId: "clerk_prod" };
     selectQueue = [[devRecord], []];
     const res = await post({ email: "ME@example.com" });
@@ -84,21 +84,35 @@ describe("POST /api/link-accounts", () => {
     expect(updates).toEqual([{ secondaryClerkId: "clerk_me" }]);
   });
 
-  test("secondaryClerkId links to the caller's own record", async () => {
+  test("a client-supplied Clerk id is refused, even with a verified email", async () => {
     selectQueue = [[mine], []];
-    const res = await post({ secondaryClerkId: "clerk_dev" });
-    expect(res.status).toBe(200);
-    expect(updates).toEqual([{ secondaryClerkId: "clerk_dev" }]);
-  });
-
-  test("a Clerk id already linked to another user is 409", async () => {
-    selectQueue = [[mine], [{ ...victim }]];
-    const res = await post({ secondaryClerkId: "clerk_victim" });
-    expect(res.status).toBe(409);
+    expect((await post({ secondaryClerkId: "clerk_someone" })).status).toBe(403);
+    expect((await post({ email: "me@example.com", secondaryClerkId: "clerk_someone" })).status).toBe(
+      403,
+    );
     expect(updates).toEqual([]);
   });
 
-  test("missing body fields is 400", async () => {
+  test("passing the session's own id as secondaryClerkId is allowed", async () => {
+    selectQueue = [[{ ...mine, clerkId: "clerk_prod" }], []];
+    const res = await post({ email: "me@example.com", secondaryClerkId: "clerk_me" });
+    expect(res.status).toBe(200);
+    expect(updates).toEqual([{ secondaryClerkId: "clerk_me" }]);
+  });
+
+  test("the session id already linked to another user is 409", async () => {
+    selectQueue = [[{ ...mine, clerkId: "clerk_prod" }], [{ ...victim }]];
+    expect((await post({ email: "me@example.com" })).status).toBe(409);
+    expect(updates).toEqual([]);
+  });
+
+  test("already linked is a no-op", async () => {
+    selectQueue = [[{ ...mine, clerkId: "clerk_prod", secondaryClerkId: "clerk_me" }]];
+    expect((await post({ email: "me@example.com" })).status).toBe(200);
+    expect(updates).toEqual([]);
+  });
+
+  test("missing email is 400", async () => {
     expect((await post({})).status).toBe(400);
   });
 });

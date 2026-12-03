@@ -6,15 +6,14 @@ import { and, eq, ne, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 /**
- * Links a second Clerk account to a FlockNerd user (see LINKING_CLERK_ACCOUNTS.md).
+ * Links the caller's Clerk account to an existing FlockNerd user (see
+ * LINKING_CLERK_ACCOUNTS.md), e.g. a dev Clerk account to the production row.
  *
- * - `{ email }`: attach the caller's Clerk id as the secondary id of the user
- *   with that email. The email must be one of the caller's VERIFIED Clerk
- *   addresses, otherwise 403 — an unverified or someone else's email must
- *   never grant access to that account.
- * - `{ secondaryClerkId }`: attach another Clerk id to the caller's own user
- *   (found by the caller's primary Clerk id, or by `email` under the same
- *   rule). A Clerk id already linked to a different user is refused (409).
+ * Body: `{ email }`. The email must be one of the caller's VERIFIED Clerk
+ * addresses (403 otherwise). The only Clerk id ever written is the caller's
+ * own session id, as the row's secondaryClerkId. A client-supplied Clerk id is
+ * refused (403): nobody can attach an identity they haven't signed in as.
+ * To link a second account, sign in as that account and call this endpoint.
  */
 export async function POST(request: Request) {
   try {
@@ -27,74 +26,70 @@ export async function POST(request: Request) {
       secondaryClerkId?: unknown;
       email?: unknown;
     };
-    const secondaryClerkId =
+    const requestedClerkId =
       typeof body.secondaryClerkId === "string" ? body.secondaryClerkId.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim() : "";
 
-    if (!secondaryClerkId && !email) {
+    if (requestedClerkId && requestedClerkId !== userId) {
       return NextResponse.json(
-        { error: "Missing secondaryClerkId or email" },
-        { status: 400 },
+        {
+          error:
+            "Linking another Clerk id is not allowed. Sign in with that account and link it by your verified email.",
+        },
+        { status: 403 },
       );
     }
 
-    let users;
-
-    if (email) {
-      const clerkUser = await currentUser();
-      if (!clerkUser || clerkUser.id !== userId) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-      if (!isVerifiedEmail(clerkUser.emailAddresses, email)) {
-        return NextResponse.json(
-          { error: "Email must be one of your verified email addresses" },
-          { status: 403 },
-        );
-      }
-      users = await db.select().from(user).where(eq(user.email, email));
-    } else {
-      users = await db.select().from(user).where(eq(user.clerkId, userId));
+    if (!email) {
+      return NextResponse.json({ error: "Missing email" }, { status: 400 });
     }
 
-    const userToUpdate = users[0];
+    const clerkUser = await currentUser();
+    if (!clerkUser || clerkUser.id !== userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!isVerifiedEmail(clerkUser.emailAddresses, email)) {
+      return NextResponse.json(
+        { error: "Email must be one of your verified email addresses" },
+        { status: 403 },
+      );
+    }
+
+    const [userToUpdate] = await db.select().from(user).where(eq(user.email, email));
     if (!userToUpdate) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    const idToLink = secondaryClerkId || userId;
-
-    if (userToUpdate.clerkId === idToLink || userToUpdate.secondaryClerkId === idToLink) {
+    if (userToUpdate.clerkId === userId || userToUpdate.secondaryClerkId === userId) {
       return NextResponse.json({ success: true, message: "Accounts already linked" });
     }
 
-    // A Clerk id can belong to only one FlockNerd user.
+    // The session's Clerk id can belong to only one FlockNerd user.
     const [otherOwner] = await db
       .select({ id: user.id })
       .from(user)
       .where(
         and(
           ne(user.id, userToUpdate.id),
-          or(eq(user.clerkId, idToLink), eq(user.secondaryClerkId, idToLink)),
+          or(eq(user.clerkId, userId), eq(user.secondaryClerkId, userId)),
         ),
       )
       .limit(1);
     if (otherOwner) {
       return NextResponse.json(
-        { error: "That account is already linked to another user" },
+        { error: "This account is already linked to another user" },
         { status: 409 },
       );
     }
 
     await db
       .update(user)
-      .set({ secondaryClerkId: idToLink })
+      .set({ secondaryClerkId: userId })
       .where(eq(user.id, userToUpdate.id));
 
     return NextResponse.json({
       success: true,
-      message: secondaryClerkId
-        ? "Accounts linked successfully"
-        : "Current user's Clerk ID added as secondary ID",
+      message: "Current user's Clerk ID added as secondary ID",
     });
   } catch (error) {
     console.error("Error linking accounts:", error);
