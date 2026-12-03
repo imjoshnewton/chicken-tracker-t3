@@ -9,7 +9,8 @@
     "dev:web": "turbo dev --filter=@flocknerd/web",
     "dev:mobile": "turbo dev --filter=@flocknerd/mobile",
     "lint": "turbo lint",
-    "type-check": "turbo type-check"
+    "type-check": "turbo type-check",
+    "mobile:build:ios": "bun run --cwd apps/mobile build:ios"
   },
   "devDependencies": {
     "turbo": "^2"
