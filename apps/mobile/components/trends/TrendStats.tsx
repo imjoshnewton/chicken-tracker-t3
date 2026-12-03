@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
 
 import { fontFamily } from "../../constants/theme";
-import { formatMoney, formatPerDozen } from "../../lib/money";
+import { NO_VALUE, formatMoney, formatPerDozen, spokenValue } from "../../lib/money";
 import { useTheme } from "../../providers/ThemeProvider";
 
 type TrendStatsProps = {
@@ -28,9 +28,9 @@ function Cell({ label, value, note, fill, border, labelColor, valueColor, noteCo
     <View
       style={[styles.cell, { backgroundColor: fill }, border ? { borderWidth: 1, borderColor: border } : null]}
       accessible
-      accessibilityLabel={`${label}, ${value}, ${note}`}
+      accessibilityLabel={`${label}, ${spokenValue(value)}, ${note}`}
     >
-      <Text style={[styles.label, { color: labelColor }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+      <Text style={[styles.label, { color: labelColor }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
         {label}
       </Text>
       <Text
@@ -79,7 +79,7 @@ export function TrendStats({ perDozen, dozens, spent, spentNote, layRate }: Tren
       />
       <Cell
         label="Lay rate"
-        value={layRate === null ? "–" : `${layRate}%`}
+        value={layRate === null ? NO_VALUE : `${layRate}%`}
         note="per hen a day"
         valueColor={colors.primary}
         {...plain}

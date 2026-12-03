@@ -19,7 +19,11 @@ export function WeekSection({ group, renderRow }: WeekSectionProps) {
   return (
     <View style={styles.section}>
       <View style={styles.header}>
-        <Text style={[type.section, styles.title, { color: colors.primary }]} accessibilityRole="header">
+        <Text
+          style={[type.section, styles.title, { color: colors.primary }]}
+          accessibilityRole="header"
+          maxFontSizeMultiplier={1.4}
+        >
           {group.title}
         </Text>
         {summary ? (

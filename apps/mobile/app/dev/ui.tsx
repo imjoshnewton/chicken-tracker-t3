@@ -1,4 +1,11 @@
-import { addDaysDateOnly, dateOnlyToLocalDate, utcTimestamp, type DateOnly } from "@flocknerd/shared";
+import {
+  addDaysDateOnly,
+  dailyTarget,
+  dateOnlyToLocalDate,
+  flockBirds,
+  utcTimestamp,
+  type DateOnly,
+} from "@flocknerd/shared";
 import { Redirect } from "expo-router";
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -28,7 +35,34 @@ import { CountPadSheet } from "../../components/today/CountPadSheet";
 import { EggHero } from "../../components/today/EggHero";
 import { TodayHeader } from "../../components/today/TodayHeader";
 import { WeekCard } from "../../components/today/WeekCard";
+import { HistoryRow } from "../../components/history/HistoryRow";
+import { MonthStrip } from "../../components/history/MonthStrip";
+import { WeekSection } from "../../components/history/WeekSection";
+import { BreedRates } from "../../components/trends/BreedRates";
+import { TrendChart } from "../../components/trends/TrendChart";
+import { TrendStats } from "../../components/trends/TrendStats";
 import { useToday } from "../../hooks/useToday";
+import {
+  entryKey,
+  groupByWeek,
+  historyRowView,
+  monthStrip,
+  monthStripValues,
+  type HistoryEntry,
+  type HistoryFilter,
+} from "../../lib/history";
+import {
+  TRENDS_RANGE_OPTIONS,
+  breedRateRows,
+  buildTrendBars,
+  trendChartA11y,
+  trendStats,
+  trendsAxisLabels,
+  trendsSummary,
+  trendsWindow,
+  type BreedInfo,
+  type TrendsRange,
+} from "../../lib/trends";
 import { emptyExpenseDraft, type ExpenseDraft } from "../../lib/addDraft";
 import type { CompletionState } from "../../lib/choreCompletions";
 import { logStatus } from "../../lib/logStatus";
@@ -131,6 +165,8 @@ function Gallery() {
           </View>
 
           <TodayKit section={section} />
+
+          <TrendsHistoryKit section={section} />
 
           {section("IconButton")}
           <View style={styles.wrap}>
@@ -582,6 +618,168 @@ function TodayKit({ section }: { section(title: string): React.ReactNode }) {
           onSave={() => detailsRef.current?.dismiss()}
         />
       </Sheet>
+    </View>
+  );
+}
+
+const KIT_BREEDS: BreedInfo[] = [
+  { id: "b1", label: "Breed one", count: 6, averageProduction: 0.8, deleted: false },
+  { id: "b2", label: "Breed two with a much longer name", count: 5, averageProduction: 0.7, deleted: false },
+  { id: "b3", label: "Breed three", count: 5, averageProduction: 0.6, deleted: false },
+];
+
+/**
+ * The Trends and History screens' pieces with fixture props, at every range and filter.
+ * Nothing here touches the network or the current-flock context.
+ */
+function TrendsHistoryKit({ section }: { section(title: string): React.ReactNode }) {
+  const today = useToday();
+  const [narrow, setNarrow] = useState(false);
+  const [range, setRange] = useState<TrendsRange>("30d");
+  const [filter, setFilter] = useState<HistoryFilter>("all");
+
+  const w = trendsWindow(range, today);
+  const totals = Array.from({ length: w.days }, (_, i) => ({
+    date: addDaysDateOnly(w.from, i),
+    total: i % 11 === 4 ? 0 : 6 + ((i * 7) % 6),
+  }));
+  const summary = trendsSummary(totals, w);
+  const target = dailyTarget(KIT_BREEDS);
+  const birds = flockBirds(KIT_BREEDS);
+  const { bars, targetRatio } = buildTrendBars(totals, w, target, summary.bestDay?.date ?? null);
+  const { fromLabel, toLabel } = trendsAxisLabels(range, w);
+  const expenses = [
+    { category: "feed", total: 54 },
+    { category: "suplements", total: 17 },
+  ];
+  const rates = [
+    { breedId: "b1", total: summary.total * 0.4 },
+    { breedId: "b2", total: summary.total * 0.33 },
+    { breedId: "b3", total: summary.total * 0.25 },
+    { breedId: null, total: summary.total * 0.02 },
+  ];
+  const emptyWindow = trendsWindow("7d", today);
+  const emptySummary = trendsSummary([], emptyWindow);
+
+  const entries: HistoryEntry[] = [];
+  for (let i = 0; i < 12; i++) {
+    const date = addDaysDateOnly(today, -i);
+    if (filter !== "expenses") {
+      entries.push({ kind: "egg", id: `e${i}`, date, count: 5 + (i % 4), breedId: i % 3 === 0 ? "b2" : null, notes: null });
+    }
+    if (filter !== "eggs" && i % 4 === 1) {
+      entries.push({
+        kind: "expense",
+        id: `x${i}`,
+        date,
+        amount: 12.5 + i * 3,
+        category: i % 8 === 1 ? "feed" : "suplements",
+        memo: i === 1 ? "A long expense memo that should truncate" : null,
+      });
+    }
+  }
+  const groups = groupByWeek(entries, today, null);
+  const renderRow = (e: HistoryEntry, last: boolean) => (
+    <HistoryRow
+      key={entryKey(e)}
+      view={historyRowView(e, KIT_BREEDS)}
+      divider={!last}
+      deleting={e.id === "e2"}
+      onDelete={noop}
+    />
+  );
+  const month = monthStrip(today);
+  const strip = monthStripValues(
+    month.label,
+    totals.slice(-20),
+    expenses,
+  );
+
+  return (
+    <View style={[styles.kit, narrow && styles.narrow]}>
+      {section("Trends & History (fixtures)")}
+      <View style={styles.wrap}>
+        <Chip label={narrow ? "320 pt: on" : "320 pt: off"} selected={narrow} onPress={() => setNarrow((v) => !v)} />
+      </View>
+      <ScreenHeader
+        title="Trends"
+        subtitle={`Sample flock · ${birds} hens`}
+        onSubtitlePress={noop}
+        subtitleLabel="Sample flock"
+        right={
+          <SegmentedControl
+            size="compact"
+            accessibilityLabel="Range"
+            options={TRENDS_RANGE_OPTIONS}
+            value={range}
+            onChange={setRange}
+          />
+        }
+      />
+      <TrendChart
+        summary={summary}
+        bars={bars}
+        targetRatio={targetRatio}
+        target={target}
+        fromLabel={fromLabel}
+        toLabel={toLabel}
+        a11y={trendChartA11y(range, summary, target)}
+      />
+      <TrendStats {...trendStats(summary, expenses, birds)} />
+      <BreedRates rows={breedRateRows(rates, KIT_BREEDS, w.days)} />
+
+      {section("Trends, no eggs and no breeds")}
+      <TrendChart
+        summary={emptySummary}
+        bars={buildTrendBars([], emptyWindow, null, null).bars}
+        targetRatio={null}
+        target={null}
+        fromLabel={trendsAxisLabels("7d", emptyWindow).fromLabel}
+        toLabel={trendsAxisLabels("7d", emptyWindow).toLabel}
+        a11y={trendChartA11y("7d", emptySummary, null)}
+      />
+      <TrendStats {...trendStats(emptySummary, [], 0)} />
+      <BreedRates rows={[]} />
+      <StateCard
+        title="Add your first flock"
+        message="Add a flock to see how your hens are laying."
+        actionLabel="Add a flock"
+        onAction={noop}
+      />
+
+      {section("History")}
+      <ScreenHeader
+        title="History"
+        subtitle="Sample flock"
+        onSubtitlePress={noop}
+        subtitleLabel="Sample flock"
+        right={
+          <SegmentedControl
+            size="fit"
+            accessibilityLabel="Show"
+            options={[
+              { value: "all", label: "All" },
+              { value: "eggs", label: "Eggs" },
+              { value: "expenses", label: "Expenses" },
+            ]}
+            value={filter}
+            onChange={setFilter}
+          />
+        }
+      />
+      <MonthStrip
+        label={month.label}
+        eggs={strip.eggs}
+        spent={strip.spent}
+        perDozen={strip.perDozen}
+        loading={strip.loading}
+        accessibilityLabel={strip.accessibilityLabel}
+      />
+      <MonthStrip label={month.label} eggs={null} spent={null} perDozen={null} loading accessibilityLabel={`${month.label}: loading`} />
+      {groups.map((g) => (
+        <WeekSection key={g.weekStart} group={g} renderRow={renderRow} />
+      ))}
+      <StateCard message="Loading history" loading />
     </View>
   );
 }

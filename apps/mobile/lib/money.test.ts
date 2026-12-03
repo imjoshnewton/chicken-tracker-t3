@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { categoryLabel, formatMoney, formatPerDay, formatPerDozen, formatTarget } from "./money";
+import { NO_VALUE, categoryLabel, formatMoney, formatPerDay, formatPerDozen, formatTarget, spokenValue } from "./money";
 
 describe("formatMoney", () => {
   it("whole rounds to dollars", () => {
@@ -21,6 +21,15 @@ describe("formatPerDozen", () => {
     expect(formatPerDozen(3.4286)).toBe("$3.43");
     expect(formatPerDozen(3)).toBe("$3.00");
     expect(formatPerDozen(null)).toBe("–");
+  });
+});
+
+describe("spokenValue", () => {
+  it("reads the dash placeholder as none, and anything else as written", () => {
+    expect(NO_VALUE).toBe("–");
+    expect(spokenValue(formatPerDozen(null))).toBe("none");
+    expect(spokenValue("$3.43")).toBe("$3.43");
+    expect(spokenValue("42%")).toBe("42%");
   });
 });
 

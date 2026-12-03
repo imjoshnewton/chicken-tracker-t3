@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { TRPCClientError } from "@trpc/client";
 import { InfiniteQueryObserver, QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { entryKey, groupByWeek, mergeHistory, type HistoryEgg, type HistoryExpense } from "./history";
 import {
   createDeleteRunner,
+  deleteMarkOf,
+  deleteRefreshOutcome,
   feedStep,
   hiddenFor,
   hideDeleted,
   initialFeedState,
+  isAlreadyDeleted,
   noHiddenDeletes,
   releaseHidden,
   snapshotOf,
@@ -400,19 +404,30 @@ describe("hidden deletes", () => {
     expect([...hiddenFor(refreshed, "f1")]).toEqual(["egg:a"]);
   });
 
-  it("another flock sees none, and hiding there starts a fresh set", () => {
+  it("another flock sees none, and hiding there keeps its own set", () => {
     const h = hideDeleted(noHiddenDeletes, "f1", "egg:a");
     expect(hiddenFor(h, "f2").size).toBe(0);
     expect(hiddenFor(h, null).size).toBe(0);
     expect(hiddenFor(noHiddenDeletes, null).size).toBe(0);
     const other = hideDeleted(h, "f2", "egg:b");
     expect([...hiddenFor(other, "f2")]).toEqual(["egg:b"]);
-    expect(hiddenFor(other, "f1").size).toBe(0);
+    expect([...hiddenFor(other, "f1")]).toEqual(["egg:a"]);
   });
 
-  it("a refresh for another flock changes nothing", () => {
-    const h = hideDeleted(noHiddenDeletes, "f1", "egg:a");
+  it("hide in A, hide in B: A's key is still hidden when A comes back", () => {
+    let h = hideDeleted(noHiddenDeletes, "A", "egg:a");
+    h = hideDeleted(h, "B", "expense:b");
+    expect([...hiddenFor(h, "A")]).toEqual(["egg:a"]);
+    expect([...hiddenFor(h, "B")]).toEqual(["expense:b"]);
+  });
+
+  it("a refresh for one flock leaves the other flock's keys alone", () => {
+    let h = hideDeleted(noHiddenDeletes, "f1", "egg:a");
     expect(releaseHidden(h, "f2", { ok: true, loadedKeys: new Set() })).toBe(h);
+    h = hideDeleted(h, "f2", "egg:b");
+    const released = releaseHidden(h, "f2", { ok: true, loadedKeys: new Set() });
+    expect(hiddenFor(released, "f2").size).toBe(0);
+    expect([...hiddenFor(released, "f1")]).toEqual(["egg:a"]);
   });
 });
 
@@ -533,5 +548,44 @@ describe("createDeleteRunner", () => {
     void h.runner.run({ key: "egg:a" });
     expect(h.runner.inFlight("egg:a")).toBe(true);
     expect(h.log).toEqual(["begin", "send egg:a"]);
+  });
+});
+
+describe("delete refresh outcome", () => {
+  const q = (dataUpdatedAt: number, errorUpdatedAt: number) => ({ dataUpdatedAt, errorUpdatedAt });
+
+  it("waits until both page queries have new data", () => {
+    const mark = deleteMarkOf(q(10, 0), q(20, 0));
+    expect(deleteRefreshOutcome(mark, q(10, 0), q(20, 0))).toBe("pending");
+    expect(deleteRefreshOutcome(mark, q(11, 0), q(20, 0))).toBe("pending");
+    expect(deleteRefreshOutcome(mark, q(10, 0), q(21, 0))).toBe("pending");
+    expect(deleteRefreshOutcome(mark, q(11, 0), q(21, 0))).toBe("loaded");
+  });
+
+  it("a refresh that fails on either query settles it, even though no data arrived", () => {
+    const mark = deleteMarkOf(q(10, 5), q(20, 0));
+    expect(deleteRefreshOutcome(mark, q(10, 5), q(20, 0))).toBe("pending");
+    expect(deleteRefreshOutcome(mark, q(10, 6), q(20, 0))).toBe("failed");
+    expect(deleteRefreshOutcome(mark, q(10, 5), q(20, 1))).toBe("failed");
+  });
+
+  it("no mark: nothing waits", () => {
+    expect(deleteRefreshOutcome(null, q(1, 0), q(1, 0))).toBe("none");
+  });
+});
+
+describe("isAlreadyDeleted", () => {
+  const serverError = (code: string) =>
+    TRPCClientError.from({ error: { message: "x", code: -32004, data: { code, httpStatus: 404 } } });
+
+  it("a NOT_FOUND from the server means the row is already gone", () => {
+    expect(isAlreadyDeleted(serverError("NOT_FOUND"))).toBe(true);
+  });
+
+  it("any other failure is a real error", () => {
+    expect(isAlreadyDeleted(serverError("INTERNAL_SERVER_ERROR"))).toBe(false);
+    expect(isAlreadyDeleted(new Error("Network request failed"))).toBe(false);
+    expect(isAlreadyDeleted({ data: { code: "NOT_FOUND" } })).toBe(false);
+    expect(isAlreadyDeleted(undefined)).toBe(false);
   });
 });

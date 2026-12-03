@@ -1,3 +1,4 @@
+import { TRPCClientError } from "@trpc/client";
 import type { InfiniteData, InfiniteQueryObserverResult } from "@tanstack/react-query";
 import { entryKey, type HistoryEntry } from "./history";
 
@@ -110,20 +111,23 @@ export function feedStep(state: FeedState, e: FeedEvent): StepResult {
 
 // ---------- deletes ----------
 
-export type HiddenDeletes = { flockId: string | null; keys: ReadonlySet<string> };
+/** Confirmed deletes still hidden, per flock: switching flocks never drops another flock's keys. */
+export type HiddenDeletes = ReadonlyMap<string, ReadonlySet<string>>;
 
 const none: ReadonlySet<string> = new Set();
 
-export const noHiddenDeletes: HiddenDeletes = { flockId: null, keys: none };
+export const noHiddenDeletes: HiddenDeletes = new Map();
 
 export function hideDeleted(h: HiddenDeletes, flockId: string, key: string): HiddenDeletes {
-  const keys = new Set(h.flockId === flockId ? h.keys : []);
+  const keys = new Set(h.get(flockId) ?? []);
   keys.add(key);
-  return { flockId, keys };
+  const next = new Map(h);
+  next.set(flockId, keys);
+  return next;
 }
 
 export function hiddenFor(h: HiddenDeletes, flockId: string | null): ReadonlySet<string> {
-  return flockId !== null && h.flockId === flockId ? h.keys : none;
+  return (flockId !== null && h.get(flockId)) || none;
 }
 
 /** After a successful refresh, keys the server no longer returns are dropped; a failed refresh keeps them hidden. */
@@ -132,14 +136,58 @@ export function releaseHidden(
   flockId: string,
   refresh: { ok: boolean; loadedKeys: ReadonlySet<string> },
 ): HiddenDeletes {
-  if (!refresh.ok || h.flockId !== flockId) return h;
-  const keys = new Set([...h.keys].filter(k => refresh.loadedKeys.has(k)));
-  return keys.size === h.keys.size ? h : { flockId, keys };
+  const cur = h.get(flockId);
+  if (!refresh.ok || !cur) return h;
+  const keys = new Set([...cur].filter(k => refresh.loadedKeys.has(k)));
+  if (keys.size === cur.size) return h;
+  const next = new Map(h);
+  if (keys.size === 0) next.delete(flockId);
+  else next.set(flockId, keys);
+  return next;
+}
+
+type QueryTimes = { dataUpdatedAt: number; errorUpdatedAt: number };
+
+/** Both page queries' timestamps when a delete in the shown flock was confirmed. */
+export type DeleteMark = { logs: QueryTimes; expenses: QueryTimes };
+
+export function deleteMarkOf(logs: QueryTimes, expenses: QueryTimes): DeleteMark {
+  return {
+    logs: { dataUpdatedAt: logs.dataUpdatedAt, errorUpdatedAt: logs.errorUpdatedAt },
+    expenses: { dataUpdatedAt: expenses.dataUpdatedAt, errorUpdatedAt: expenses.errorUpdatedAt },
+  };
+}
+
+/**
+ * Where the refresh after a delete stands: "loaded" once both page queries have new data, "failed" as soon as
+ * either reports a new error (its data never advances, so waiting would never end), else "pending".
+ */
+export function deleteRefreshOutcome(
+  mark: DeleteMark | null,
+  logs: QueryTimes,
+  expenses: QueryTimes,
+): "none" | "pending" | "loaded" | "failed" {
+  if (!mark) return "none";
+  if (logs.errorUpdatedAt > mark.logs.errorUpdatedAt || expenses.errorUpdatedAt > mark.expenses.errorUpdatedAt) {
+    return "failed";
+  }
+  if (logs.dataUpdatedAt > mark.logs.dataUpdatedAt && expenses.dataUpdatedAt > mark.expenses.dataUpdatedAt) {
+    return "loaded";
+  }
+  return "pending";
 }
 
 /** Applied to the merge's output, never its input: coverage needs each source's real last loaded row. */
 export function withoutHidden(shown: HistoryEntry[], hidden: ReadonlySet<string>): HistoryEntry[] {
   return hidden.size === 0 ? shown : shown.filter(e => !hidden.has(entryKey(e)));
+}
+
+/**
+ * A delete the server answers with NOT_FOUND has nothing left to delete (a retried delete whose first try
+ * succeeded, or a row removed elsewhere), so it counts as confirmed.
+ */
+export function isAlreadyDeleted(e: unknown): boolean {
+  return e instanceof TRPCClientError && (e.data as { code?: unknown } | undefined)?.code === "NOT_FOUND";
 }
 
 export function createDeleteRunner<E extends { key: string }>(deps: {

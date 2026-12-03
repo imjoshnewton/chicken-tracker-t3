@@ -11,6 +11,8 @@ import {
   type WeekGroup,
 } from "../lib/history";
 import {
+  deleteMarkOf,
+  deleteRefreshOutcome,
   feedStep,
   hiddenFor,
   hideDeleted,
@@ -18,6 +20,7 @@ import {
   noHiddenDeletes,
   releaseHidden,
   withoutHidden,
+  type DeleteMark,
   type FeedSnapshot,
   type FeedState,
   type HiddenDeletes,
@@ -169,31 +172,39 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
   const flockRef = useRef(flockId);
   flockRef.current = flockId;
   /**
-   * Each page query's `dataUpdatedAt` when the last delete in the shown flock was confirmed; null when nothing waits
-   * on a refresh. A delete confirmed after the user switched flocks records no mark, and if a page query never
-   * advances its keys stay hidden for the session. Harmless: those rows were deleted.
+   * Both page queries' timestamps when the last delete in the shown flock was confirmed; null when nothing waits on
+   * a refresh. Kept in state so clearing it re-renders (it drives the loading state below). It is cleared when both
+   * queries have new data, when either reports a new error, or when the flock changes. A delete confirmed after the
+   * user switched flocks records no mark; its keys stay hidden under that flock until a later refresh there drops
+   * them. Harmless: those rows were deleted.
    */
-  const deleteMark = useRef<{ logs: number; expenses: number } | null>(null);
+  const [deleteMark, setDeleteMark] = useState<{ flockId: string; mark: DeleteMark } | null>(null);
 
   const markDeleted = useCallback((k: string, id: string) => {
     setHidden((h) => hideDeleted(h, id, k));
     // The page queries' timestamps belong to the flock on screen; only they can tell when this delete's refresh lands.
     if (id === flockRef.current) {
-      deleteMark.current = { logs: latest.current.logs.dataUpdatedAt, expenses: latest.current.expenses.dataUpdatedAt };
+      const cur = latest.current;
+      setDeleteMark({ flockId: id, mark: deleteMarkOf(cur.logs, cur.expenses) });
     }
   }, []);
 
+  const outcome = deleteRefreshOutcome(deleteMark?.mark ?? null, logs, expenses);
   useEffect(() => {
-    const mark = deleteMark.current;
-    if (!mark || !flockId) return;
-    if (logs.dataUpdatedAt <= mark.logs || expenses.dataUpdatedAt <= mark.expenses) return;
-    deleteMark.current = null;
+    if (!deleteMark) return;
+    if (deleteMark.flockId !== flockId) {
+      setDeleteMark(null);
+      return;
+    }
+    if (outcome === "pending" || outcome === "none") return;
+    setDeleteMark(null);
+    if (outcome === "failed") return; // keys stay hidden; the rows were deleted
     const loadedKeys = new Set<string>([
       ...eggItems.map((e) => entryKey({ kind: "egg", ...e })),
       ...expenseItems.map((x) => entryKey({ kind: "expense", ...x })),
     ]);
-    setHidden((h) => releaseHidden(h, flockId, { ok: !logs.isError && !expenses.isError, loadedKeys }));
-  }, [logs.dataUpdatedAt, expenses.dataUpdatedAt, logs.isError, expenses.isError, eggItems, expenseItems, flockId]);
+    setHidden((h) => releaseHidden(h, deleteMark.flockId, { ok: !logs.isError && !expenses.isError, loadedKeys }));
+  }, [deleteMark, outcome, logs.isError, expenses.isError, eggItems, expenseItems, flockId]);
 
   // ---------- status ----------
 
@@ -202,7 +213,8 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
   const error = eggsFailed || expensesFailed || stalled;
   // Nothing showable yet while a source the merge still needs is loading or about to page.
   // Also while every row left is hidden by a delete whose refresh hasn't landed: the list may not really be empty.
-  const awaitingRelease = deleteMark.current !== null && groups.length === 0 && hiddenFor(hidden, flockId).size > 0;
+  const awaitingRelease =
+    deleteMark !== null && deleteMark.flockId === flockId && groups.length === 0 && hiddenFor(hidden, flockId).size > 0;
   const isLoading = enabled && !error && ((merged.shown.length === 0 && merged.needs !== null) || awaitingRelease);
   const loadingMore =
     (filter !== "expenses" && logs.isFetchingNextPage) || (filter !== "eggs" && expenses.isFetchingNextPage);

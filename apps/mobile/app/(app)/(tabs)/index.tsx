@@ -97,7 +97,8 @@ export default function TodayScreen() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [justLogged, setJustLogged] = useState<JustLogged | null>(null);
   const [logging, setLogging] = useState(false);
-  const inFlight = useRef(false);
+  // The save in flight, if any. Each save holds its own token, so a finishing save never clears a newer one.
+  const inFlight = useRef<object | null>(null);
 
   const todayRow = series?.[series.length - 1] ?? null;
   const held = unrefreshed && unrefreshed.key === key && totalsQuery.dataUpdatedAt <= unrefreshed.at ? unrefreshed : null;
@@ -149,7 +150,8 @@ export default function TodayScreen() {
     if (inFlight.current || !flockId || !key || !series || status.buttonDisabled) return;
     // The target is captured now; the result applies only to it.
     const captured = { key, flockId, date: today, count, totalBefore: todayTotal };
-    inFlight.current = true;
+    const token = {};
+    inFlight.current = token;
     setLogging(true);
     const release = beginSave();
     try {
@@ -163,12 +165,16 @@ export default function TodayScreen() {
       // as soon as it is done. The rest of the refresh never rejects and is covered by the save lock only.
       const { refreshed, rest } = await refreshAfterLog(utils, captured.flockId, captured.date);
       recordLogged(captured, refreshed);
-      inFlight.current = false;
-      setLogging(false);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setLogging(false);
+      }
       await rest;
     } finally {
-      inFlight.current = false;
-      setLogging(false);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setLogging(false);
+      }
       release();
     }
   };
