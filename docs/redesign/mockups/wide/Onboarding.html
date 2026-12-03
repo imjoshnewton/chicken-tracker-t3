@@ -53,7 +53,20 @@ a{color:#385968}a:hover{color:#24353D}
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":760}}'>
-
+class Component extends DCLogic {
+state = { counts: [6, 5, 5] };
+renderVals() {
+const names = ['Rhode Island Red', 'Barred Rock', 'Easter Egger'];
+const counts = this.state.counts;
+const set = (i, d) => () => this.setState({ counts: counts.map((c, k) => k === i ? Math.max(0, c + d) : c) });
+const total = counts.reduce((a, b) => a + b, 0);
+return {
+breeds: names.map((n, i) => ({ name: n, count: counts[i], minus: set(i, -1), plus: set(i, 1) })),
+total: total,
+target: Math.round(total * 0.75) + ' eggs'
+};
+}
+}
 </script>
 </body>
 </html>
