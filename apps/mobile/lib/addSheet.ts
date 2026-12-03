@@ -15,3 +15,9 @@ export function addView(req: AddRequest | undefined, last: AddSegment): AddView 
   if (req?.flock) return { kind: "chore", flockId: req.flock.id, flockName: req.flock.name };
   return { kind: "segments", segment: req?.segment ?? last };
 }
+
+/** The presenter's title: the flock being added to, or "Edit expense". */
+export function addSheetTitle(view: AddView, currentFlockName: string | null): string {
+  if (view.kind === "editExpense") return "Edit expense";
+  return `Add to ${(view.kind === "chore" ? view.flockName : currentFlockName) ?? "your flock"}`;
+}

@@ -1,10 +1,12 @@
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { expenseCategoryOptions, type DateOnly } from "@flocknerd/shared";
-import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, type MutableRefObject, type ReactNode } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { effectiveDate, type ExpenseDraft } from "../../lib/addDraft";
 import { parseAmount } from "../../lib/amount";
+import { EXPENSE_ERROR_MESSAGES, type ExpenseFieldError } from "../../lib/expenseEdit";
+import type { ExpenseFieldFocus } from "../../hooks/useExpenseComposer";
 import { useTheme } from "../../providers/ThemeProvider";
 import { Chip, PrimaryButton, Sheet, type SheetHandle } from "../ui";
 import { DateRow } from "./DateRow";
@@ -17,6 +19,12 @@ type FormProps = {
   onPatch(patch: Partial<ExpenseDraft>): void;
   onTogglePicker(open?: boolean): void;
   onSave(): void;
+  /** The limit the last press ran into, shown under its field. */
+  error?: ExpenseFieldError | null;
+  /** Where the form registers its amount and note inputs so a limit error can focus them. */
+  fields?: MutableRefObject<ExpenseFieldFocus>;
+  /** Defaults to "Save expense". */
+  submitLabel?: string;
   /** The bottom sheet needs its own input so the keyboard moves it; the form sheet uses React Native's. */
   TextInputComponent: typeof TextInput | typeof BottomSheetTextInput;
 };
@@ -30,11 +38,36 @@ export function ExpenseForm({
   onPatch,
   onTogglePicker,
   onSave,
+  error = null,
+  fields,
+  submitLabel = "Save expense",
   TextInputComponent,
 }: FormProps) {
-  const Input = TextInputComponent;
+  // Both inputs take React Native's TextInput props and forward its ref; typed as one so the refs line up.
+  const Input = TextInputComponent as typeof TextInput;
   const { colors, type, radius } = useTheme();
   const amount = parseAmount(draft.amount);
+  const amountRef = useRef<TextInput>(null);
+  const memoRef = useRef<TextInput>(null);
+
+  // Registered so a press over a limit can move focus to that input.
+  useEffect(() => {
+    if (!fields) return;
+    const registered = fields.current;
+    registered.amountMax = { focus: () => amountRef.current?.focus() };
+    registered.memo = { focus: () => memoRef.current?.focus() };
+    return () => {
+      registered.amountMax = null;
+      registered.memo = null;
+    };
+  }, [fields]);
+
+  const fieldError = (field: ExpenseFieldError): ReactNode =>
+    error === field ? (
+      <Text style={[type.body, styles.error, { color: colors.warmText }]} maxFontSizeMultiplier={1.4}>
+        {EXPENSE_ERROR_MESSAGES[field]}
+      </Text>
+    ) : null;
 
   return (
     <View style={styles.form}>
@@ -45,6 +78,7 @@ export function ExpenseForm({
             $
           </Text>
           <Input
+            ref={amountRef}
             value={draft.amount}
             onChangeText={(amountText) => onPatch({ amount: amountText })}
             editable={!saving}
@@ -52,6 +86,7 @@ export function ExpenseForm({
             placeholder="0.00"
             placeholderTextColor={colors.textMuted}
             accessibilityLabel="Amount in dollars"
+            accessibilityHint={error === "amountMax" ? EXPENSE_ERROR_MESSAGES.amountMax : undefined}
             maxFontSizeMultiplier={1.2}
             // No lineHeight: on iOS a single-line input with one draws its text at the top of the box.
             style={[
@@ -60,6 +95,7 @@ export function ExpenseForm({
             ]}
           />
         </View>
+        {fieldError("amountMax")}
       </View>
 
       <View style={styles.field}>
@@ -80,12 +116,14 @@ export function ExpenseForm({
       <View style={styles.field}>
         <Text style={[type.label, { color: colors.textAccent }]}>What was it?</Text>
         <Input
+          ref={memoRef}
           value={draft.memo}
           onChangeText={(memo) => onPatch({ memo })}
           editable={!saving}
           placeholder="Optional"
           placeholderTextColor={colors.textMuted}
           accessibilityLabel="What was it?"
+          accessibilityHint={error === "memo" ? EXPENSE_ERROR_MESSAGES.memo : undefined}
           maxFontSizeMultiplier={1.4}
           style={[
             type.body,
@@ -99,6 +137,7 @@ export function ExpenseForm({
             },
           ]}
         />
+        {fieldError("memo")}
       </View>
 
       <DateRow
@@ -111,7 +150,7 @@ export function ExpenseForm({
         onTogglePicker={onTogglePicker}
       />
 
-      <PrimaryButton label="Save expense" onPress={onSave} loading={saving} disabled={saving || amount === null} />
+      <PrimaryButton label={submitLabel} onPress={onSave} loading={saving} disabled={saving || amount === null} />
     </View>
   );
 }
@@ -150,4 +189,5 @@ const styles = StyleSheet.create({
   amountInput: { flex: 1, minHeight: 60, fontVariant: ["tabular-nums"], paddingVertical: 0 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   memo: { height: 48, borderWidth: 1, paddingHorizontal: 14 },
+  error: { fontSize: 14 },
 });

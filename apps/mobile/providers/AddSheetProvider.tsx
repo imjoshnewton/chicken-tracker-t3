@@ -20,11 +20,16 @@ import { useToday } from "../hooks/useToday";
 import { addButtonAction } from "../lib/addButton";
 import { addDraftsReducer, emptyAddDrafts, type AddDrafts, type AddDraftsEvent } from "../lib/addDrafts";
 import { addPresenterReducer, type AddPresenterEvent, type AddPresenterState } from "../lib/addPresenter";
-import { addView, type AddRequest, type AddSegment, type AddView } from "../lib/addSheet";
+import { addSheetTitle, addView, type AddRequest, type AddSegment, type AddView } from "../lib/addSheet";
+import type { ExpenseEditTarget } from "../lib/expenseEdit";
 import { showErrorToast } from "../lib/toast";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 
-type AddSheetValue = { open(req?: AddRequest): void };
+type AddSheetValue = {
+  open(req?: AddRequest): void;
+  /** Opens the expense edit form; ignored while a save is in flight or Add is already showing. */
+  editExpense(t: ExpenseEditTarget): void;
+};
 
 const AddSheetContext = createContext<AddSheetValue | null>(null);
 
@@ -40,6 +45,8 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
   const today = useToday();
   const [drafts, dispatchDrafts] = useReducer(draftsReducer, emptyAddDrafts);
   const [view, setView] = useState<AddView>({ kind: "segments", segment: "expense" });
+  // The view to go back to when an edit is dismissed.
+  const beforeEdit = useRef<AddView | null>(null);
   const [lastSegment, setLastSegment] = useState<AddSegment>("expense");
 
   // A request naming a flock adds the chore there; otherwise to the current flock.
@@ -51,7 +58,7 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
   const expense = useExpenseComposer(drafts, dispatchDrafts);
   const chore = useChoreComposer(choreTarget, drafts, dispatchDrafts);
   const busy = expense.saving || chore.saving;
-  const title = `Add to ${(view.kind === "chore" ? view.flockName : expense.flockName) ?? "your flock"}`;
+  const title = addSheetTitle(view, expense.flockName);
 
   const sheet = useRef<{ present(): void }>(null);
   const { width } = useWindowDimensions();
@@ -73,8 +80,8 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
   }, [width, dispatch]);
 
   // The composers' latest functions, so open() and dismissal stay stable.
-  const latest = useRef({ expense, chore, lastSegment });
-  latest.current = { expense, chore, lastSegment };
+  const latest = useRef({ expense, chore, lastSegment, view, busy });
+  latest.current = { expense, chore, lastSegment, view, busy };
 
   const open = useCallback(
     (req?: AddRequest) => {
@@ -103,6 +110,20 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
     [flockId, isLoading, error, retry, dispatch],
   );
 
+  const editExpense = useCallback(
+    (t: ExpenseEditTarget) => {
+      const { expense: e, view: current, busy: saving } = latest.current;
+      if (saving || presenterRef.current.open !== null) return;
+      if (!e.startEdit(t)) return;
+      beforeEdit.current = current;
+      setView({ kind: "editExpense" });
+      // The presenter is chosen for the current width and kept until dismissed, as for Add.
+      const shown = dispatch({ type: "open", width: Dimensions.get("window").width });
+      if (shown.open === "sheet") sheet.current?.present();
+    },
+    [dispatch],
+  );
+
   const onSegment = useCallback((segment: AddSegment) => {
     setView({ kind: "segments", segment });
     setLastSegment(segment);
@@ -111,10 +132,16 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
   const dismissed = useCallback(() => {
     latest.current.expense.togglePicker(false);
     latest.current.chore.setPicker(null);
+    if (latest.current.view.kind === "editExpense") {
+      // The edit's unsaved changes go; the create drafts were never touched.
+      latest.current.expense.endEdit();
+      setView(beforeEdit.current ?? { kind: "segments", segment: latest.current.lastSegment });
+      beforeEdit.current = null;
+    }
     dispatch({ type: "dismissed" });
   }, [dispatch]);
 
-  const value = useMemo(() => ({ open }), [open]);
+  const value = useMemo(() => ({ open, editExpense }), [open, editExpense]);
 
   const body = (onClose: () => void, TextInputComponent: Parameters<typeof AddBody>[0]["TextInputComponent"]) => (
     <AddBody

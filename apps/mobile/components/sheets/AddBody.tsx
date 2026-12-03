@@ -36,9 +36,26 @@ export function AddBody({ view, expense, chore, onSegment, today, onClose, TextI
     />
   );
 
+  const expenseForm = (submitLabel?: string) =>
+    expense.draft ? (
+      <ExpenseForm
+        draft={expense.draft}
+        today={expense.today}
+        saving={expense.saving}
+        showPicker={expense.showPicker}
+        onPatch={expense.patch}
+        onTogglePicker={expense.togglePicker}
+        onSave={() => void expense.save(onClose)}
+        error={expense.error}
+        fields={expense.fields}
+        submitLabel={submitLabel}
+        TextInputComponent={TextInputComponent}
+      />
+    ) : null;
+
   if (view.kind === "chore") return choreForm;
-  // Task 7 renders the expense edit form here.
-  if (view.kind === "editExpense") return null;
+  // The edit form alone; once the edit ends (saved, deleted, dismissed) nothing shows while the presenter closes.
+  if (view.kind === "editExpense") return expense.editing ? expenseForm("Save changes") : null;
 
   return (
     <View style={styles.body}>
@@ -50,20 +67,7 @@ export function AddBody({ view, expense, chore, onSegment, today, onClose, TextI
         accessibilityLabel="What to add"
         disabled={expense.saving || chore.saving}
       />
-      {view.segment === "chore" ? (
-        choreForm
-      ) : expense.draft ? (
-        <ExpenseForm
-          draft={expense.draft}
-          today={expense.today}
-          saving={expense.saving}
-          showPicker={expense.showPicker}
-          onPatch={expense.patch}
-          onTogglePicker={expense.togglePicker}
-          onSave={() => void expense.save(onClose)}
-          TextInputComponent={TextInputComponent}
-        />
-      ) : null}
+      {view.segment === "chore" ? choreForm : expenseForm()}
     </View>
   );
 }

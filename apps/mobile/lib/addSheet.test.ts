@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { addView } from "./addSheet";
+import { addSheetTitle, addView } from "./addSheet";
 
 describe("addView", () => {
   it("opens on the last segment when nothing is asked for", () => {
@@ -20,5 +20,14 @@ describe("addView", () => {
       flockName: "B",
     });
     expect(addView({ flock: { id: "f2", name: "B" }, segment: "expense" }, "expense").kind).toBe("chore");
+  });
+});
+
+describe("addSheetTitle", () => {
+  it("names the flock being added to, and says Edit expense while editing", () => {
+    expect(addSheetTitle({ kind: "segments", segment: "expense" }, "Hens")).toBe("Add to Hens");
+    expect(addSheetTitle({ kind: "segments", segment: "chore" }, null)).toBe("Add to your flock");
+    expect(addSheetTitle({ kind: "chore", flockId: "f2", flockName: "B" }, "Hens")).toBe("Add to B");
+    expect(addSheetTitle({ kind: "editExpense" }, "Hens")).toBe("Edit expense");
   });
 });

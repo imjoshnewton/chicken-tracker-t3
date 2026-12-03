@@ -78,6 +78,36 @@ describe("addDraftsReducer", () => {
     expect(choreDraftOf(s, "A", now).dueDay).toBe("2027-01-01");
   });
 
+  it("edits an expense without touching any flock's create drafts", () => {
+    let s = reduce(emptyAddDrafts, { type: "patchExpense", flockId: "A", patch: { amount: "12", memo: "feed" } });
+    s = reduce(s, { type: "patchChore", flockId: "A", patch: { title: "Water" } });
+    s = reduce(s, { type: "patchExpense", flockId: "B", patch: { amount: "4" } });
+    const expense = JSON.parse(JSON.stringify(s.expense));
+    const chore = JSON.parse(JSON.stringify(s.chore));
+    expect(s.edit).toBeNull();
+
+    const target = { id: "e1", flockId: "A", date: "2026-11-30", amount: 12.5, category: "feed", memo: null };
+    s = reduce(s, { type: "startEdit", target });
+    expect(s.edit).toEqual({
+      target,
+      draft: { flockId: "A", amount: "12.50", category: "feed", memo: "", date: "2026-11-30" },
+    });
+    s = reduce(s, { type: "patchEdit", patch: { amount: "99", memo: "grit" } });
+    expect(s.edit?.draft.amount).toBe("99");
+    expect(s.edit?.draft.memo).toBe("grit");
+    expect(s.expense).toEqual(expense);
+    expect(s.chore).toEqual(chore);
+
+    s = reduce(s, { type: "endEdit" });
+    expect(s.edit).toBeNull();
+    expect(s.expense).toEqual(expense);
+    expect(s.chore).toEqual(chore);
+  });
+
+  it("ignores an edit patch with no edit open", () => {
+    expect(reduce(emptyAddDrafts, { type: "patchEdit", patch: { amount: "1" } })).toBe(emptyAddDrafts);
+  });
+
   it("does not mutate the previous state", () => {
     const s = reduce(emptyAddDrafts, { type: "patchExpense", flockId: "A", patch: { amount: "1" } });
     const frozen = JSON.parse(JSON.stringify(s));
