@@ -3,7 +3,9 @@ import { TRPCError } from "@trpc/server";
 import { IMAGE_EXTENSIONS, IMAGE_MAX_BYTES, imageExtension } from "@flocknerd/shared";
 import { db } from "@lib/db";
 import { firebaseDownloadUrl, photoStore, signPhotoUpload, type StoredPhoto } from "@lib/firebase-admin";
+import type { DBOrTx } from "@lib/db/types";
 import * as breedsRepo from "../data/breeds.repository";
+import { withUserWriteLock } from "../data/user-lock";
 import { assertFlockOwner } from "./flocks.service";
 
 /** How long a signed upload URL stays valid. */
@@ -13,11 +15,17 @@ const UPLOAD_TTL_MS = 10 * 60 * 1000;
 const unavailable = (cause?: unknown) =>
   new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Photo uploads aren't available right now", cause });
 
-/** Checks the flock is the caller's and, when given, that the breed is in it (NOT_FOUND otherwise). */
-const assertPhotoTarget = async (flockId: string, breedId: string | undefined, userId: string) => {
-  await assertFlockOwner(flockId, userId);
+/**
+ * Checks the flock is the caller's and, when given, that the breed is in it (NOT_FOUND otherwise), under the
+ * caller's write lock (FORBIDDEN once the account is being deleted).
+ */
+const assertPhotoTarget = (flockId: string, breedId: string | undefined, userId: string) =>
+  withUserWriteLock(db, userId, (tx) => checkPhotoTarget(tx, flockId, breedId, userId));
+
+const checkPhotoTarget = async (tx: DBOrTx, flockId: string, breedId: string | undefined, userId: string) => {
+  await assertFlockOwner(flockId, userId, tx);
   if (breedId !== undefined) {
-    const breedFlockId = await breedsRepo.getBreedFlockId(db, breedId);
+    const breedFlockId = await breedsRepo.getBreedFlockId(tx, breedId);
     if (breedFlockId !== flockId) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
@@ -88,7 +96,7 @@ const isUploadedImage = (stored: StoredPhoto, ext: string) =>
   imageExtension(stored.contentType) === ext;
 
 /**
- * Finishes an upload made through `createBreedPhotoUpload`: re-checks the flock and breed, accepts only a path
+ * Finishes an upload made through `createBreedPhotoUpload`: re-checks the flock and breed (under the caller's lock), accepts only a path
  * inside the caller's own prefix for them, checks the object is there within the limits, then sets a fresh
  * download token on it through the Admin SDK and returns the URL that token serves. The token set by the
  * upload's header is not relied on.
@@ -118,10 +126,14 @@ export const confirmBreedPhotoUpload = async (
   }
 
   const token = crypto.randomUUID();
-  try {
-    await store.setDownloadToken(input.path, token);
-  } catch (error) {
-    throw unavailable(error);
-  }
+  const photoStoreHandle = store;
+  // Under the lock again, so a deletion requested since the check refuses the new token.
+  await withUserWriteLock(db, userId, async () => {
+    try {
+      await photoStoreHandle.setDownloadToken(input.path, token);
+    } catch (error) {
+      throw unavailable(error);
+    }
+  });
   return { downloadUrl: firebaseDownloadUrl(store.bucket, input.path, token) };
 };

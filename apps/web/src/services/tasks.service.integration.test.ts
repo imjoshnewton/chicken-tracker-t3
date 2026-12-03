@@ -205,4 +205,28 @@ describe.skipIf(!Bun.env.E2E_NEON_BRANCH_ID)("tasks.service on the E2E branch", 
       expect(await successors(id, tag)).toHaveLength(1);
     }
   }, 60_000);
+
+  test("the public chore path (createTaskForUser) takes the user lock once and completes within 5 s", async () => {
+    const title = `public-${runId}`;
+    // A self-wait (a second lock or transaction waiting on the first) would hang; the race turns that into a failure.
+    const created = await Promise.race([
+      service.createTaskForUser(
+        {
+          flockId,
+          title,
+          description: `public-${runId}`,
+          dueDate: shared.utcTimestampToDate("2026-12-03 07:00:00.000")!,
+          recurrence: "never",
+        },
+        userId,
+      ),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("createTaskForUser did not finish within 5 s")), 5_000),
+      ),
+    ]);
+    expect(created.userId).toBe(userId);
+    const stored = await row(created.id);
+    expect(stored?.title).toBe(title);
+    expect(stored?.flockId).toBe(flockId);
+  }, 10_000);
 });

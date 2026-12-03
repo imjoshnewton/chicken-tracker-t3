@@ -11,6 +11,14 @@ mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({
   withTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({}),
 }));
+// The user lock as a recorder: it runs the callback on `fakeTx`, or refuses with `lockError`.
+const fakeTx = { tx: "fake" };
+let lockError: unknown = null;
+const withUserWriteLock = mock(async (_db: unknown, _userId: string, fn: (tx: unknown) => Promise<unknown>) => {
+  if (lockError) throw lockError;
+  return fn(fakeTx);
+});
+mock.module("../data/user-lock", () => ({ withUserWriteLock }));
 type BreedRow = {
   id: string;
   name: string | null;
@@ -26,6 +34,9 @@ const getFlockBreedsRepo = mock(
 const getFlockById = mock(async (_db: unknown, _flockId: string) => ({ id: "f1", breeds: [] }));
 const getFlockTasks = mock(async (_db: unknown, _flockId: string) => []);
 const updateFlockRepo = mock(async (_tx: unknown, id: string, _data: unknown) => [{ id }]);
+const createFlockRepo = mock(async (_tx: unknown, data: { id: string }) => [data]);
+let deletedFlock: { id: string; userId: string } | null = null;
+const deleteFlockRepo = mock(async (_tx: unknown, _flockId: string, _userId: string) => deletedFlock);
 let stateRows: { id: string; name: string; deleted: boolean | null }[] = [];
 const getFlockStatesByUserId = mock(async (_db: unknown, _userId: string) => stateRows);
 mock.module("../data/flocks.repository", () => ({
@@ -35,9 +46,11 @@ mock.module("../data/flocks.repository", () => ({
   getFlockById,
   getFlockTasks,
   updateFlock: updateFlockRepo,
+  createFlock: createFlockRepo,
+  deleteFlock: deleteFlockRepo,
 }));
 
-const { assertFlockOwner, getUserFlockStates, getFlockBreeds, getFlockWithTasks, updateFlock } = await import(
+const { assertFlockOwner, getUserFlockStates, getFlockBreeds, getFlockWithTasks, updateFlock, createFlock, deleteFlock } = await import(
   "./flocks.service"
 );
 
@@ -158,6 +171,27 @@ describe("updateFlock", () => {
     expect(updateFlockRepo).not.toHaveBeenCalled();
   });
 
+  test("runs under the owner's lock: the check and the write get the lock's transaction", async () => {
+    row = { id: "f1", userId: "u1", deleted: false };
+    withUserWriteLock.mockClear();
+    await updateFlock("f1", "u1", data);
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(getFlockBasic.mock.calls[0]?.[0]).toBe(fakeTx);
+    expect(updateFlockRepo.mock.calls[0]?.[0]).toBe(fakeTx);
+  });
+
+  test("a refused lock (tombstoned account) is FORBIDDEN and nothing is written", async () => {
+    row = { id: "f1", userId: "u1", deleted: false };
+    lockError = new TRPCError({ code: "FORBIDDEN", message: "ACCOUNT_DELETION_PENDING" });
+    try {
+      await expect(updateFlock("f1", "u1", data)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    } finally {
+      lockError = null;
+    }
+    expect(updateFlockRepo).not.toHaveBeenCalled();
+  });
+
   test("the owner's flock is updated with the input unchanged", async () => {
     row = { id: "f1", userId: "u1", deleted: false };
     const result = await updateFlock("f1", "u1", data);
@@ -184,5 +218,57 @@ describe("getUserFlockStates", () => {
     expect(result.flocks.every((f) => f.name === `Flock ${f.id.slice(1)}`)).toBe(true);
     expect(getFlockStatesByUserId).toHaveBeenCalledTimes(1);
     expect(getFlockStatesByUserId.mock.calls[0]?.[1]).toBe("u1");
+  });
+});
+
+describe("createFlock", () => {
+  const data = { name: "Coop", description: "", type: "chicken", imageUrl: null, userId: "u1" };
+
+  beforeEach(() => {
+    lockError = null;
+    withUserWriteLock.mockClear();
+    createFlockRepo.mockClear();
+  });
+
+  test("inserts under the owner's lock on its transaction", async () => {
+    const result = await createFlock(data);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(createFlockRepo.mock.calls[0]?.[0]).toBe(fakeTx);
+    expect(createFlockRepo.mock.calls[0]?.[1]).toMatchObject({ name: "Coop", userId: "u1" });
+    expect(result?.id).toEqual(expect.any(String));
+  });
+
+  test("a refused lock is FORBIDDEN and nothing is inserted", async () => {
+    lockError = new TRPCError({ code: "FORBIDDEN", message: "ACCOUNT_DELETION_PENDING" });
+    await expect(createFlock(data)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(createFlockRepo).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteFlock", () => {
+  beforeEach(() => {
+    lockError = null;
+    deletedFlock = null;
+    withUserWriteLock.mockClear();
+    deleteFlockRepo.mockClear();
+  });
+
+  test("deletes the owner's flock under their lock, scoped to them", async () => {
+    deletedFlock = { id: "f1", userId: "u1" };
+    expect(await deleteFlock("f1", "u1")).toEqual(deletedFlock as never);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(deleteFlockRepo.mock.calls[0]).toEqual([fakeTx, "f1", "u1"]);
+  });
+
+  test("another user's (or a missing) flock is 'Could not find flock.'", async () => {
+    deletedFlock = null;
+    await expect(deleteFlock("f2", "u1")).rejects.toThrow("Could not find flock.");
+    expect(deleteFlockRepo.mock.calls[0]).toEqual([fakeTx, "f2", "u1"]);
+  });
+
+  test("a refused lock is FORBIDDEN and nothing is deleted", async () => {
+    lockError = new TRPCError({ code: "FORBIDDEN", message: "ACCOUNT_DELETION_PENDING" });
+    await expect(deleteFlock("f1", "u1")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(deleteFlockRepo).not.toHaveBeenCalled();
   });
 });

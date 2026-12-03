@@ -1,8 +1,6 @@
 import { user } from "@lib/db/schema-postgres";
 import { eq, sql } from "drizzle-orm";
-import { db } from "@lib/db";
-
-type DBOrTx = typeof db;
+import type { DBOrTx } from "@lib/db/types";
 
 export const getUserByClerkId = async (dbOrTx: DBOrTx, clerkId: string) => {
   const [dbUser] = await dbOrTx

@@ -1,6 +1,7 @@
 import * as flocksRepo from "../data/flocks.repository";
 import { db } from "@lib/db";
-import { withTransaction } from "@lib/db/utils";
+import type { DBOrTx } from "@lib/db/types";
+import { withUserWriteLock } from "../data/user-lock";
 import { createId } from "@paralleldrive/cuid2";
 import { TRPCError } from "@trpc/server";
 
@@ -35,8 +36,9 @@ export const getUserFlockLandingPath = async (userId: string) => {
   return "/app/flocks";
 };
 
-export const assertFlockOwner = async (flockId: string, userId: string): Promise<void> => {
-  const found = await flocksRepo.getFlockBasic(db, flockId);
+/** NOT_FOUND unless the (not deleted) flock is the user's. Writes pass their locked transaction as `dbOrTx`. */
+export const assertFlockOwner = async (flockId: string, userId: string, dbOrTx: DBOrTx = db): Promise<void> => {
+  const found = await flocksRepo.getFlockBasic(dbOrTx, flockId);
   if (!found || found.deleted || found.userId !== userId) {
     throw new TRPCError({ code: "NOT_FOUND" });
   }
@@ -91,10 +93,10 @@ export const createFlock = async (data: {
   userId: string;
 }) => {
   const id = createId();
-  return withTransaction(async (tx) => {
+  return withUserWriteLock(db, data.userId, async (tx) => {
     const result = await flocksRepo.createFlock(tx, { ...data, id });
     return result[0];
-  }, { maxRetries: 3, operation: "Create flock" });
+  });
 };
 
 export const updateFlock = async (id: string, userId: string, data: {
@@ -103,18 +105,18 @@ export const updateFlock = async (id: string, userId: string, data: {
   type: string;
   imageUrl: string | null;
 }) => {
-  // Outside the transaction so a NOT_FOUND is never retried.
-  await assertFlockOwner(id, userId);
-  return withTransaction(async (tx) => {
+  return withUserWriteLock(db, userId, async (tx) => {
+    await assertFlockOwner(id, userId, tx);
     const result = await flocksRepo.updateFlock(tx, id, data);
     return result[0];
-  }, { maxRetries: 3, operation: "Update flock" });
+  });
 };
 
-export const deleteFlock = async (flockId: string) => {
-  return withTransaction(async (tx) => {
-    const flock = await flocksRepo.deleteFlock(tx, flockId);
+/** Deletes the user's flock and everything in it, under their lock. Not theirs (or gone): "Could not find flock." */
+export const deleteFlock = async (flockId: string, userId: string) => {
+  return withUserWriteLock(db, userId, async (tx) => {
+    const flock = await flocksRepo.deleteFlock(tx, flockId, userId);
     if (!flock) throw new Error("Could not find flock.");
     return flock;
-  }, { maxRetries: 3, operation: "Delete flock" });
+  });
 };

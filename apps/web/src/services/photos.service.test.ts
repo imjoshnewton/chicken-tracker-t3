@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
 // u1 owns f1; any other flock is another user's (or missing).
-const assertFlockOwner = mock(async (flockId: string, userId: string) => {
+const assertFlockOwner = mock(async (flockId: string, userId: string, _dbOrTx?: unknown) => {
   if (userId !== "u1" || flockId !== "f1") throw new TRPCError({ code: "NOT_FOUND" });
 });
 // Stored flock of each breed.
@@ -43,6 +43,19 @@ const photoStore = mock(async () => {
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
+// The user lock as a recorder: it runs the callback on `fakeTx`; the call numbered `refuseLockCall` (1-based) is
+// refused as for a tombstoned account.
+const fakeTx = { tx: "fake" };
+let refuseLockCall: number | null = null;
+let lockCalls = 0;
+const withUserWriteLock = mock(async (_db: unknown, _userId: string, fn: (tx: unknown) => Promise<unknown>) => {
+  lockCalls += 1;
+  if (refuseLockCall === lockCalls) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "ACCOUNT_DELETION_PENDING" });
+  }
+  return fn(fakeTx);
+});
+mock.module("../data/user-lock", () => ({ withUserWriteLock }));
 mock.module("../data/breeds.repository", () => ({ getBreedFlockId }));
 mock.module("@lib/firebase-admin", () => ({
   signPhotoUpload,
@@ -71,6 +84,26 @@ describe("createBreedPhotoUpload", () => {
     signerResult = "ok";
     signPhotoUpload.mockClear();
     getBreedFlockId.mockClear();
+    assertFlockOwner.mockClear();
+    withUserWriteLock.mockClear();
+    refuseLockCall = null;
+    lockCalls = 0;
+  });
+
+  test("the target check runs on the caller's lock; signing follows it", async () => {
+    await createBreedPhotoUpload({ flockId: "f1", breedId: "b1", contentType: "image/jpeg", size: 10 }, "u1", now);
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u1", fakeTx]);
+    expect(getBreedFlockId.mock.calls[0]?.[0]).toBe(fakeTx);
+    expect(signPhotoUpload).toHaveBeenCalledTimes(1);
+  });
+
+  test("a tombstoned account is FORBIDDEN and nothing is signed", async () => {
+    refuseLockCall = 1;
+    const error = await code(createBreedPhotoUpload({ flockId: "f1", contentType: "image/jpeg", size: 10 }, "u1", now));
+    expect(error.code).toBe("FORBIDDEN");
+    expect(signPhotoUpload).not.toHaveBeenCalled();
   });
 
   test("another user's flock is NOT_FOUND and nothing is signed", async () => {
@@ -171,6 +204,32 @@ describe("confirmBreedPhotoUpload", () => {
     stat.mockClear();
     setDownloadToken.mockClear();
     photoStore.mockClear();
+    withUserWriteLock.mockClear();
+    refuseLockCall = null;
+    lockCalls = 0;
+  });
+
+  test("the target check and the token update each run under the caller's lock", async () => {
+    await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    expect(withUserWriteLock).toHaveBeenCalledTimes(2);
+    expect(withUserWriteLock.mock.calls.map((c) => c[1])).toEqual(["u1", "u1"]);
+    expect(setDownloadToken).toHaveBeenCalledTimes(1);
+  });
+
+  test("a tombstoned account on the first lock is FORBIDDEN and touches no object", async () => {
+    refuseLockCall = 1;
+    const error = await code(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
+    expect(error.code).toBe("FORBIDDEN");
+    expect(stat).not.toHaveBeenCalled();
+    expect(setDownloadToken).not.toHaveBeenCalled();
+  });
+
+  test("a tombstone set after the check refuses the second lock: no new token", async () => {
+    refuseLockCall = 2;
+    const error = await code(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
+    expect(error.code).toBe("FORBIDDEN");
+    expect(stat).toHaveBeenCalledTimes(1);
+    expect(setDownloadToken).not.toHaveBeenCalled();
   });
 
   const generic = async (promise: Promise<unknown>) => {

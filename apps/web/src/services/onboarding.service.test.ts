@@ -38,6 +38,24 @@ mock.module("@lib/db/utils", () => ({
     return runInTx(fn);
   },
 }));
+// The user lock as a recorder: it runs the callback on `fakeTx` (as "in the transaction"), or refuses.
+const fakeTx = { tx: "fake" };
+let lockRuns = 0;
+const lockUsers: string[] = [];
+let lockError: unknown = null;
+mock.module("../data/user-lock", () => ({
+  withUserWriteLock: async <T>(_db: unknown, userId: string, fn: (tx: unknown) => Promise<T>) => {
+    lockRuns++;
+    lockUsers.push(userId);
+    if (lockError) throw lockError;
+    inTx = true;
+    try {
+      return await fn(fakeTx);
+    } finally {
+      inTx = false;
+    }
+  },
+}));
 const noteRead = (name: string) => {
   if (inTx) readsInTx.push(name);
 };
@@ -83,7 +101,7 @@ mock.module("./flocks.service", () => ({
   getUserFlockLandingPath: async () => "/app/flocks",
   getUserFlockStates: async () => ({ flocks: [], activeFlockIds }),
 }));
-const assertBreedOwner = mock(async (id: string, userId: string) => {
+const assertBreedOwner = mock(async (id: string, userId: string, _dbOrTx?: unknown) => {
   const flockId = breedFlocks[id];
   if (!flockId || flocks[flockId]?.userId !== userId) throw new TRPCError({ code: "NOT_FOUND" });
 });
@@ -104,6 +122,9 @@ beforeEach(() => {
   activeFlockIds = [];
   assertBreedOwner.mockClear();
   realTxRuns = 0;
+  lockRuns = 0;
+  lockUsers.length = 0;
+  lockError = null;
   state = { onboardingContext: {}, defaultFlock: null, onboardingCurrentStep: 2 };
   calls.length = 0;
   txRuns = 0;
@@ -238,26 +259,24 @@ describe("findOwnedFlockId", () => {
 });
 
 describe("validation happens before any write", () => {
-  test("a foreign breed later in the batch writes nothing and never opens the transaction", async () => {
+  test("a foreign breed later in the batch writes nothing", async () => {
     state = { ...state, defaultFlock: "mine" };
     const error = await service
       .saveBreedGroups("u1", { groups: [group, { ...group, id: "myBreed" }, { ...group, id: "theirBreed" }] })
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(TRPCError);
-    expect(txRuns).toBe(0);
-    expect(calls.filter((c) => c[0] !== "updateState")).toEqual([]);
+    expect(calls).toEqual([]);
   });
 
-  test("a foreign egg-log breed never opens the transaction (old log is not deleted)", async () => {
+  test("a foreign egg-log breed writes nothing (old log is not deleted)", async () => {
     state = { ...state, defaultFlock: "mine", onboardingContext: { firstEggLog: { logId: "old" } } };
     await service
       .saveFirstEggLog("u1", { skipped: false, date: "2026-12-01", count: 3, breedId: "theirBreed" })
       .catch(() => undefined);
-    expect(txRuns).toBe(0);
-    expect(named("deleteLog")).toEqual([]);
+    expect(calls).toEqual([]);
   });
 
-  test("the write callbacks do no reads", async () => {
+  test("the reads run inside the user's lock, one lock per save", async () => {
     state = {
       ...state,
       defaultFlock: "mine",
@@ -266,8 +285,10 @@ describe("validation happens before any write", () => {
     await service.saveFirstFlock("u1", { name: "Hens", description: "", type: "chickens" });
     await service.saveBreedGroups("u1", { groups: [group] });
     await service.saveFirstEggLog("u1", { skipped: false, date: "2026-12-01", count: 3, breedId: "myBreed" });
-    expect(txRuns).toBe(3);
-    expect(readsInTx).toEqual([]);
+    expect(lockRuns).toBe(3);
+    expect(lockUsers).toEqual(["u1", "u1", "u1"]);
+    expect(txRuns + realTxRuns).toBe(0);
+    expect(readsInTx).toEqual(expect.arrayContaining(["state", "flock", "breed"]));
     expect(named("deleteLog").map((c) => c[1])).toEqual(["old"]);
   });
 });
@@ -379,7 +400,7 @@ describe("resetOnboardingFlock", () => {
       },
     };
     expect(await service.resetOnboardingFlock("u1")).toEqual({ reset: true });
-    expect(realTxRuns).toBe(1);
+    expect(lockRuns).toBe(1);
     const writes = named("updateState");
     expect(writes).toHaveLength(1);
     expect(writes[0]?.[1]).toEqual({ onboardingCurrentStep: 2, onboardingContext: { welcome } });
@@ -391,7 +412,7 @@ describe("resetOnboardingFlock", () => {
     expect(named("updateState")).toEqual([]);
   });
 
-  test("the state is re-read inside the transaction", async () => {
+  test("the state is re-read inside the user's lock", async () => {
     state = { ...state, onboardingCurrentStep: 4 };
     await service.resetOnboardingFlock("u1");
     expect(readsInTx).toContain("state");
@@ -440,7 +461,7 @@ describe("completeOnboardingForUser", () => {
   test("an owned context flock completes with it as the default flock", async () => {
     state = { ...state, defaultFlock: "theirs", onboardingContext: { flock: { flockId: "mine" } } };
     await expect(service.completeOnboardingForUser("u1")).resolves.toEqual({ completedAt: "now" });
-    expect(realTxRuns).toBe(1);
+    expect(lockRuns).toBe(1);
     const values = named("updateState")[0]?.[1] as Record<string, unknown>;
     expect(values.defaultFlock).toBe("mine");
     expect(values.onboardingCurrentStep).toBe(5);
@@ -477,18 +498,19 @@ describe("the ownership-checked save wrappers", () => {
     expect(error).toBeInstanceOf(TRPCError);
     expect((error as TRPCError).code).toBe("NOT_FOUND");
     expect(assertBreedOwner.mock.calls).toEqual([
-      ["myBreed", "u1"],
-      ["theirBreed", "u1"],
+      ["myBreed", "u1", fakeTx],
+      ["theirBreed", "u1", fakeTx],
     ]);
-    expect(txRuns).toBe(0);
-    expect(named("updateState")).toEqual([]);
+    expect(lockRuns).toBe(1);
+    expect(calls).toEqual([]);
   });
 
   test("saveBreedGroupsForUser: own and new groups save", async () => {
     state = { ...state, defaultFlock: "mine" };
     const result = await service.saveBreedGroupsForUser("u1", { groups: [{ ...group, id: "myBreed" }, group] });
     expect(result.flockId).toBe("mine");
-    expect(assertBreedOwner.mock.calls).toEqual([["myBreed", "u1"]]);
+    expect(assertBreedOwner.mock.calls).toEqual([["myBreed", "u1", fakeTx]]);
+    expect(lockRuns).toBe(1);
   });
 
   test("saveFirstEggLogForUser: a foreign breed is NOT_FOUND and nothing is logged", async () => {
@@ -497,7 +519,8 @@ describe("the ownership-checked save wrappers", () => {
       .saveFirstEggLogForUser("u1", { skipped: false, date: "2026-12-01", count: 3, breedId: "theirBreed" })
       .catch((e: unknown) => e);
     expect((error as TRPCError).code).toBe("NOT_FOUND");
-    expect(txRuns).toBe(0);
+    expect(assertBreedOwner.mock.calls).toEqual([["theirBreed", "u1", fakeTx]]);
+    expect(calls).toEqual([]);
   });
 
   test("saveFirstEggLogForUser: no breed, or a skipped log, needs no breed check", async () => {
@@ -505,6 +528,36 @@ describe("the ownership-checked save wrappers", () => {
     await service.saveFirstEggLogForUser("u1", { skipped: false, date: "2026-12-01", count: 3, breedId: "" });
     await service.saveFirstEggLogForUser("u1", { skipped: true, breedId: "theirBreed" });
     expect(assertBreedOwner).not.toHaveBeenCalled();
-    expect(txRuns).toBe(2);
+    expect(lockRuns).toBe(2);
+  });
+});
+
+describe("every onboarding write takes the user's lock once", () => {
+  const writes: Array<[string, () => Promise<unknown>]> = [
+    ["saveWelcomeContext", () => service.saveWelcomeContext("u1", { setupIntent: "starting_fresh", primaryGoal: "egg_tracking" })],
+    ["saveFirstFlock", () => service.saveFirstFlock("u1", { name: "Hens", description: "", type: "chickens" })],
+    ["saveBreedGroups", () => service.saveBreedGroups("u1", { groups: [group] })],
+    ["saveBreedGroupsForUser", () => service.saveBreedGroupsForUser("u1", { groups: [{ ...group, id: "myBreed" }] })],
+    ["saveFirstEggLog", () => service.saveFirstEggLog("u1", { skipped: false, date: "2026-12-01", count: 3 })],
+    ["saveFirstEggLogForUser", () => service.saveFirstEggLogForUser("u1", { skipped: false, date: "2026-12-01", count: 3, breedId: "myBreed" })],
+    ["completeOnboarding", () => service.completeOnboarding("u1")],
+    ["completeOnboardingForUser", () => service.completeOnboardingForUser("u1")],
+    ["resetOnboardingFlock", () => service.resetOnboardingFlock("u1")],
+  ];
+
+  test.each(writes)("%s: one lock, as the user, with the state read inside it", async (_name, run) => {
+    state = { ...state, defaultFlock: "mine", onboardingCurrentStep: 4, onboardingContext: {} };
+    await run();
+    expect(lockRuns).toBe(1);
+    expect(lockUsers).toEqual(["u1"]);
+    expect(readsInTx).toContain("state");
+    expect(txRuns + realTxRuns).toBe(0);
+  });
+
+  test.each(writes)("%s: a refused lock (tombstoned account) is FORBIDDEN and writes nothing", async (_name, run) => {
+    state = { ...state, defaultFlock: "mine", onboardingCurrentStep: 4, onboardingContext: {} };
+    lockError = new TRPCError({ code: "FORBIDDEN", message: "ACCOUNT_DELETION_PENDING" });
+    await expect(run()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(calls).toEqual([]);
   });
 });

@@ -6,7 +6,10 @@ import { db } from "@lib/db";
 import { user as Users } from "@lib/db/schema-postgres";
 import { createId } from "@paralleldrive/cuid2";
 import { eq } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { getWebhookSecret } from "@lib/clerk-webhook-secret";
+import { withClerkIdentityLock, withUserWriteLock } from "../../../../data/user-lock";
+import { linkClerkIdentity, provisionDecision } from "../../../../services/account-guard";
 
 async function handler(request: Request) {
   const payload = await request.json();
@@ -45,62 +48,43 @@ async function handler(request: Request) {
     const emailVerified = primaryEmailEntry?.verification?.status === "verified";
     const image = attributes.image_url as string;
 
-    // For user.created, check if user with the same email exists before creating a new record
-    if (eventType === "user.created") {
-      // Try to find existing user by email
-      const existingUsers = await db
-        .select()
-        .from(Users)
-        .where(eq(Users.email, email));
-      
-      if (existingUsers.length > 0 && !emailVerified) {
-        // Never link an unverified email to an existing account (that would
-        // hand the account to whoever typed the address).
-        console.warn("user.created: unverified email matches an existing user; not linking");
-      } else if (existingUsers.length > 0) {
-        // User exists with this email, update either primary or secondary ClerkId
-        const existingUser = existingUsers[0];
-        
-        if (existingUser && !existingUser.clerkId) {
-          // If primary clerkId is empty, use it
-          await db
-            .update(Users)
-            .set({ clerkId, name, image })
-            .where(eq(Users.id, existingUser.id));
-        } else if (existingUser && existingUser.clerkId !== clerkId && !existingUser.secondaryClerkId) {
-          // If primary is occupied but secondary is empty, use secondary
-          await db
-            .update(Users)
-            .set({ secondaryClerkId: clerkId, name, image })
-            .where(eq(Users.id, existingUser.id));
-        } 
-        // In case both are filled, we don't overwrite anything
-      } else {
-        // No existing user, create a new one
-        const id = createId();
-        await db.insert(Users).values({ id, clerkId, name, email, image });
+    // Everything runs under the Clerk identity lock, through the same decision sign-in uses: a deletion and a
+    // sign-in can't interleave with it, and a tombstoned account is never recreated or relinked. Anything refused
+    // or skipped still answers 200, so Clerk doesn't retry it.
+    await withClerkIdentityLock(db, [clerkId], async (tx) => {
+      const decision = await provisionDecision(tx, clerkId, email ?? null, emailVerified);
+      switch (decision.kind) {
+        case "existing": {
+          // user.created for a row that already holds this Clerk id writes nothing, as before; user.updated
+          // refreshes the profile of the row that holds it (never a row matched only by email).
+          const row = decision.row;
+          if (eventType !== "user.updated") return;
+          if (row.clerkId !== clerkId && row.secondaryClerkId !== clerkId) return;
+          await withUserWriteLock(
+            tx,
+            row.id,
+            (lockedTx) => lockedTx.update(Users).set({ name, email, image }).where(eq(Users.id, row.id)),
+            { ifTombstoned: "skip" },
+          );
+          return;
+        }
+        case "link":
+          try {
+            await linkClerkIdentity(tx, decision.row.id, clerkId, { email: email ?? null, image, name });
+          } catch (error) {
+            // Tombstoned since the decision: skip.
+            if (!(error instanceof TRPCError && error.code === "FORBIDDEN")) throw error;
+          }
+          return;
+        case "insert":
+          await tx.insert(Users).values({ id: createId(), clerkId, name, email, image });
+          return;
+        case "refuse":
+          // A tombstoned account, an unverified email matching another user, or a Clerk user deleted meanwhile.
+          console.warn(`${eventType}: provisioning refused for ${clerkId}; nothing written`);
+          return;
       }
-    } else if (eventType === "user.updated") {
-      // First, check if user exists with this primary clerkId
-      const primaryUsers = await db
-        .select()
-        .from(Users)
-        .where(eq(Users.clerkId, clerkId));
-      
-      if (primaryUsers.length > 0) {
-        // Update primary user
-        await db
-          .update(Users)
-          .set({ name, email, image })
-          .where(eq(Users.clerkId, clerkId));
-      } else {
-        // Try to update by secondary clerkId
-        await db
-          .update(Users)
-          .set({ name, email, image })
-          .where(eq(Users.secondaryClerkId, clerkId));
-      }
-    }
+    });
   }
 
   return NextResponse.json({}, { status: 200 });

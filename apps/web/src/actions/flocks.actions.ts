@@ -54,7 +54,7 @@ export async function updateFlock(input: {
 export async function deleteFlock(input: { flockId: string }) {
   const userId = await requireUserId();
   await flocksService.assertFlockOwner(input.flockId, userId);
-  const result = await flocksService.deleteFlock(input.flockId);
+  const result = await flocksService.deleteFlock(input.flockId, userId);
   revalidatePath(`/app/flocks/`);
   revalidatePath(`/app/flocks/[flockId]`);
   revalidatePath("/app", "layout");

@@ -1,11 +1,14 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { createId } from "@paralleldrive/cuid2";
 
-import { eq, sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import { sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "./db";
 import { isVerifiedEmail } from "./verified-email";
 import { user } from "./db/schema-postgres";
+import { withClerkIdentityLock } from "../data/user-lock";
+import { linkClerkIdentity, provisionDecision } from "../services/account-guard";
 
 type DbUser = typeof user.$inferSelect;
 type ClerkUserShape = {
@@ -65,77 +68,61 @@ export async function currentUsr(): Promise<CurrentUsr> {
       sql`${user.clerkId} = ${clerkUser.id} OR ${user.secondaryClerkId} = ${clerkUser.id}`,
     );
 
+  // Fast path, unlocked: the row is returned as is. A tombstoned one is refused by requireUserId / isAuthed.
   if (usr) {
     return { ...normalizedClerkUser, ...usr };
   }
 
-  if (primaryEmail && primaryEmailVerified) {
-    const [existingUser] = await db
-      .select()
-      .from(user)
-      .where(eq(user.email, primaryEmail))
-      .limit(1);
-
-    if (existingUser) {
-      const nextUser =
-        !existingUser.clerkId
-          ? await db
-              .update(user)
-              .set({
-                clerkId: clerkUser.id,
-                email: primaryEmail,
-                image: normalizedClerkUser.imageUrl,
-                name: normalizedClerkUser.fullName ?? existingUser.name,
-              })
-              .where(eq(user.id, existingUser.id))
-              .returning()
-          : existingUser.clerkId !== clerkUser.id && !existingUser.secondaryClerkId
-            ? await db
-                .update(user)
-                .set({
-                  secondaryClerkId: clerkUser.id,
-                  email: primaryEmail,
-                  image: normalizedClerkUser.imageUrl,
-                  name: normalizedClerkUser.fullName ?? existingUser.name,
-                })
-                .where(eq(user.id, existingUser.id))
-                .returning()
-            : [existingUser];
-
-      if (nextUser[0]) {
-        return { ...normalizedClerkUser, ...nextUser[0] };
+  // Anything that would write runs under the Clerk identity lock, so a deletion and a second provisioning run
+  // (another request, or the Clerk webhook) can't interleave with it.
+  const provisioned = await withClerkIdentityLock(db, [clerkUser.id], async (tx): Promise<DbUser | null> => {
+    const decision = await provisionDecision(tx, clerkUser.id, primaryEmail, primaryEmailVerified);
+    switch (decision.kind) {
+      case "existing":
+        return decision.row;
+      case "link":
+        try {
+          return await linkClerkIdentity<DbUser>(tx, decision.row.id, clerkUser.id, {
+            email: primaryEmail,
+            image: normalizedClerkUser.imageUrl,
+            name: normalizedClerkUser.fullName,
+          });
+        } catch (error) {
+          // The row was tombstoned since the decision: no link, the Clerk-only fallback.
+          if (error instanceof TRPCError && error.code === "FORBIDDEN") return null;
+          throw error;
+        }
+      case "insert": {
+        const [createdUser] = await tx
+          .insert(user)
+          .values({
+            id: createId(),
+            clerkId: clerkUser.id,
+            email: primaryEmail,
+            image: normalizedClerkUser.imageUrl,
+            name: normalizedClerkUser.fullName ?? primaryEmail ?? "FlockNerd User",
+          })
+          .onConflictDoNothing()
+          .returning();
+        if (createdUser) return createdUser;
+        const [retriedUser] = await tx
+          .select()
+          .from(user)
+          .where(
+            sql`${user.clerkId} = ${clerkUser.id} OR ${user.secondaryClerkId} = ${clerkUser.id}`,
+          )
+          .limit(1);
+        return retriedUser ?? null;
       }
+      case "refuse":
+        return null;
     }
-  }
+  });
 
-  const [createdUser] = await db
-    .insert(user)
-    .values({
-      id: createId(),
-      clerkId: clerkUser.id,
-      email: primaryEmail,
-      image: normalizedClerkUser.imageUrl,
-      name: normalizedClerkUser.fullName ?? primaryEmail ?? "FlockNerd User",
-    })
-    .onConflictDoNothing()
-    .returning();
-
-  if (createdUser) {
-    return { ...normalizedClerkUser, ...createdUser };
-  }
-
-  const [retriedUser] = await db
-    .select()
-    .from(user)
-    .where(
-      sql`${user.clerkId} = ${clerkUser.id} OR ${user.secondaryClerkId} = ${clerkUser.id}`,
-    )
-    .limit(1);
-
-  if (!retriedUser) {
+  if (!provisioned) {
     console.log(`No user found for Clerk ID: ${clerkUser.id}`);
     return normalizedClerkUser;
   }
 
-  return { ...normalizedClerkUser, ...retriedUser };
+  return { ...normalizedClerkUser, ...provisioned };
 }

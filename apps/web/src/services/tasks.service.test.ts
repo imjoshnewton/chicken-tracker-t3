@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
 // u1 owns f1; any other flock is another user's (or missing).
-const assertFlockOwner = mock(async (flockId: string, userId: string) => {
+const assertFlockOwner = mock(async (flockId: string, userId: string, _dbOrTx?: unknown) => {
   if (userId !== "u1" || flockId !== "f1") throw new TRPCError({ code: "NOT_FOUND" });
 });
 // Stored flock of each task.
@@ -39,6 +39,14 @@ const runTransaction = mock(async (fn: (tx: unknown) => Promise<unknown>) => fn(
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({ withTransaction, runTransaction }));
+// The user lock as a recorder: it runs the callback on `fakeTx`, or refuses with `lockError`.
+let lockError: unknown = null;
+const withUserWriteLock = mock(async (_db: unknown, _userId: string, fn: (tx: unknown) => Promise<unknown>) => {
+  if (lockError) throw lockError;
+  return fn(fakeTx);
+});
+mock.module("../data/user-lock", () => ({ withUserWriteLock }));
+const forbidden = () => new TRPCError({ code: "FORBIDDEN", message: "ACCOUNT_DELETION_PENDING" });
 mock.module("../data/tasks.repository", () => ({
   getTaskFlockId,
   getTaskById,
@@ -79,7 +87,9 @@ beforeEach(() => {
   stored = { ...baseTask };
   completeTaskIfOpen.mockImplementation(async () => completedRow());
   createTask.mockImplementation(async (_tx: unknown, data: Record<string, unknown>) => [data]);
+  lockError = null;
   for (const m of [
+    withUserWriteLock,
     assertFlockOwner,
     getTaskFlockId,
     getTaskById,
@@ -93,8 +103,6 @@ beforeEach(() => {
 
 function expectNoWrites() {
   for (const m of writes()) expect(m).not.toHaveBeenCalled();
-  expect(withTransaction).not.toHaveBeenCalled();
-  expect(runTransaction).not.toHaveBeenCalled();
 }
 
 describe("assertTaskOwner", () => {
@@ -105,7 +113,7 @@ describe("assertTaskOwner", () => {
 
   test("checks the task's stored flock", async () => {
     await notFound(tasksService.assertTaskOwner("t9", "u1"));
-    expect(assertFlockOwner.mock.calls[0]).toEqual(["f9", "u1"]);
+    expect(assertFlockOwner.mock.calls[0]?.slice(0, 2)).toEqual(["f9", "u1"]);
     await expect(tasksService.assertTaskOwner("t1", "u1")).resolves.toBeUndefined();
   });
 });
@@ -133,7 +141,7 @@ describe.each([
 describe("the owner's task", () => {
   test("markTaskAsComplete completes once, conditionally, in one transaction", async () => {
     const result = await tasksService.markTaskAsComplete("t1", "", "u1");
-    expect(runTransaction).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
     expect(completeTaskIfOpen).toHaveBeenCalledTimes(1);
     expect(completeTaskIfOpen.mock.calls[0]).toEqual([fakeTx, "t1"]);
     expect(markTaskComplete).not.toHaveBeenCalled();
@@ -225,7 +233,7 @@ describe("markTaskAsComplete is idempotent", () => {
       throw new Error("insert failed");
     });
     await expect(tasksService.markTaskAsComplete("t1", "", "u1")).rejects.toThrow("insert failed");
-    expect(runTransaction).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -276,5 +284,58 @@ describe("updateTask never writes completion fields", () => {
     expect(payload.recurrence).toBe("");
     expect(createTask).not.toHaveBeenCalled();
     expect(completeTaskIfOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe("the user's write lock", () => {
+  const input = {
+    title: "Water",
+    description: "",
+    dueDate: new Date(Date.UTC(2026, 11, 3, 15, 0)),
+    recurrence: "never",
+    flockId: "f1",
+  };
+
+  test("createTaskForUser takes the lock once; the check and the insert run on its transaction", async () => {
+    await tasksService.createTaskForUser(input, "u1");
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u1", fakeTx]);
+    expect(createTask.mock.calls[0]?.[0]).toBe(fakeTx);
+    expect(withTransaction).not.toHaveBeenCalled();
+    expect(runTransaction).not.toHaveBeenCalled();
+  });
+
+  test("createTask takes the lock once, as the row's user", async () => {
+    await tasksService.createTask({ ...input, userId: "u1" });
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(createTask.mock.calls[0]?.[0]).toBe(fakeTx);
+  });
+
+  test.each([
+    ["updateTask", () => tasksService.updateTask(edit("t1"), "u1"), updateTask],
+    ["deleteTask", () => tasksService.deleteTask("t1", "u1"), deleteTask],
+    ["markTaskAsComplete", () => tasksService.markTaskAsComplete("t1", "", "u1"), completeTaskIfOpen],
+  ] as const)("%s: the ownership check and the write run on the owner's lock", async (_name, run, write) => {
+    await run();
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(getTaskFlockId.mock.calls[0]?.[0]).toBe(fakeTx);
+    expect(assertFlockOwner.mock.calls[0]?.[2]).toBe(fakeTx);
+    expect((write as { mock: { calls: unknown[][] } }).mock.calls[0]?.[0]).toBe(fakeTx);
+  });
+
+  test("a refused lock is FORBIDDEN and nothing is written", async () => {
+    lockError = forbidden();
+    for (const run of [
+      () => tasksService.createTaskForUser(input, "u1"),
+      () => tasksService.updateTask(edit("t1"), "u1"),
+      () => tasksService.deleteTask("t1", "u1"),
+      () => tasksService.markTaskAsComplete("t1", "", "u1"),
+    ]) {
+      await expect(run()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    expectNoWrites();
   });
 });

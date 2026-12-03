@@ -17,7 +17,7 @@ const updateFlock = mock(async (id: string, userId: string, data: Record<string,
   if (owners[id] !== userId) throw new TRPCError({ code: "NOT_FOUND" });
   return { id, ...data };
 });
-const deleteFlock = mock(async (flockId: string) => ({ id: flockId, name: "Flock" }));
+const deleteFlock = mock(async (flockId: string, _userId?: string) => ({ id: flockId, name: "Flock" }));
 mock.module("../services/flocks.service", () => ({
   assertFlockOwner,
   createFlock,
@@ -88,6 +88,7 @@ describe("deleteFlock", () => {
   test("the owner deletes their flock", async () => {
     const result = await actions.deleteFlock({ flockId: "f1" });
     expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u1"]);
+    expect(deleteFlock.mock.calls[0]).toEqual(["f1", "u1"]);
     expect(result).toMatchObject({ id: "f1", name: "Flock" });
   });
 });

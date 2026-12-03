@@ -1,5 +1,5 @@
-import { flock, breed, task, user } from "@lib/db/schema-postgres";
-import { and, asc, eq } from "drizzle-orm";
+import { flock, breed, eggLog, expense, task, user } from "@lib/db/schema-postgres";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { DBOrTx } from "@lib/db/types";
 
 /**
@@ -106,22 +106,42 @@ export async function updateFlock(
     .returning();
 }
 
-/**
- * Delete a flock by ID. Returns the flock record that existed before deletion.
- * Performs a select then delete so the caller can inspect what was removed.
- */
-export async function deleteFlock(dbOrTx: DBOrTx, flockId: string) {
-  const [existing] = await dbOrTx
+/** The flock `flockId`, only when `userId` owns it (deleted or not). */
+export const ownedFlockQuery = (dbOrTx: DBOrTx, flockId: string, userId: string) =>
+  dbOrTx
     .select()
     .from(flock)
-    .where(eq(flock.id, flockId));
+    .where(and(eq(flock.id, flockId), eq(flock.userId, userId)))
+    .limit(1);
 
+/**
+ * The deletes that remove a flock and everything in it: its egg logs, expenses, breeds and tasks, then the flock.
+ * Every statement is scoped to the owner as well as the flock, so another user's flock is never touched.
+ */
+export function flockCascadeDeletes(dbOrTx: DBOrTx, flockId: string, userId: string) {
+  const owned = () =>
+    dbOrTx.select({ id: flock.id }).from(flock).where(and(eq(flock.id, flockId), eq(flock.userId, userId)));
+  return [
+    dbOrTx.delete(eggLog).where(and(eq(eggLog.flockId, flockId), inArray(eggLog.flockId, owned()))),
+    dbOrTx.delete(expense).where(and(eq(expense.flockId, flockId), inArray(expense.flockId, owned()))),
+    dbOrTx.delete(breed).where(and(eq(breed.flockId, flockId), inArray(breed.flockId, owned()))),
+    dbOrTx.delete(task).where(and(eq(task.flockId, flockId), inArray(task.flockId, owned()))),
+    dbOrTx.delete(flock).where(and(eq(flock.id, flockId), eq(flock.userId, userId))),
+  ] as const;
+}
+
+/**
+ * Deletes the user's flock with everything in it. Returns the flock as it was, or null when the user owns no such
+ * flock (nothing is deleted then). Run it in a transaction so the cascade is all or nothing.
+ */
+export async function deleteFlock(dbOrTx: DBOrTx, flockId: string, userId: string) {
+  const [existing] = await ownedFlockQuery(dbOrTx, flockId, userId);
   if (!existing) {
     return null;
   }
-
-  await dbOrTx.delete(flock).where(eq(flock.id, flockId));
-
+  for (const statement of flockCascadeDeletes(dbOrTx, flockId, userId)) {
+    await statement;
+  }
   return existing;
 }
 
