@@ -114,8 +114,17 @@ export function EggHeroCard({
         ))}
       </dl>
 
-      <PrimaryButton onHero busy={logging} disabled={status.buttonDisabled} onClick={onLog}>
-        {status.button}
+      {/* Never `disabled`: focus stays on the button while saving and after "Logged N eggs".
+          `aria-disabled` says it is unavailable; the label says it is saving; onLog ignores presses. */}
+      <PrimaryButton
+        onHero
+        aria-disabled={logging || status.buttonDisabled || undefined}
+        onClick={() => {
+          if (!logging && !status.buttonDisabled) onLog();
+        }}
+        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+      >
+        {logging ? "Logging…" : status.button}
       </PrimaryButton>
       <button
         type="button"
