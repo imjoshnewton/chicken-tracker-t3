@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
-let sessionUser: { id?: string } | null = { id: "u1" };
+let sessionUser: { id?: string; clerkId?: string | null } | null = { id: "u1", clerkId: "clerk_u1" };
 const flockOwners: Record<string, string> = { f1: "u1", f2: "u2" };
 const taskOwners: Record<string, string> = { t1: "u1", t2: "u2" };
 
@@ -54,7 +54,7 @@ const editTask = {
 const all = [assertFlockOwner, createTask, updateTask, deleteTask, markTaskAsComplete];
 
 beforeEach(() => {
-  sessionUser = { id: "u1" };
+  sessionUser = { id: "u1", clerkId: "clerk_u1" };
   for (const m of all) m.mockClear();
 });
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
-let sessionUser: { id?: string } | null = { id: "u1" };
+let sessionUser: { id?: string; clerkId?: string | null } | null = { id: "u1", clerkId: "clerk_u1" };
 const owners: Record<string, string> = { f1: "u1", f2: "u2" };
 
 mock.module("@lib/auth", () => ({ currentUsr: async () => sessionUser }));
@@ -29,7 +29,7 @@ const actions = await import("./flocks.actions");
 const flockInput = { name: "Hens", description: "", type: "chickens", imageUrl: "" };
 
 beforeEach(() => {
-  sessionUser = { id: "u1" };
+  sessionUser = { id: "u1", clerkId: "clerk_u1" };
   for (const m of [assertFlockOwner, createFlock, updateFlock, deleteFlock]) m.mockClear();
 });
 

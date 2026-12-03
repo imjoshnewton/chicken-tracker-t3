@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
 
-import { currentUsr } from "@lib/auth";
 import { FLOCK_ONBOARDING_ROUTE } from "@lib/onboarding";
 import * as onboardingService from "../services/onboarding.service";
 import { assertBreedOwner } from "../services/ownership.service";
+import { requireUserId } from "./require-user";
 
 type ActionResult<T> =
   | { success: true; data: T }
@@ -25,13 +25,7 @@ function getErrorMessage(error: unknown) {
 }
 
 async function getCurrentDbUserId() {
-  const user = await currentUsr();
-
-  if (!user?.id) {
-    throw new Error("Unauthorized");
-  }
-
-  return user.id;
+  return requireUserId();
 }
 
 function revalidateOnboardingPaths() {

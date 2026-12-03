@@ -2,14 +2,11 @@
 
 import * as logsService from "../services/logs.service";
 import { revalidatePath } from "next/cache";
-import { currentUsr } from "@lib/auth";
+import { requireUserId } from "./require-user";
 
 export async function deleteLog(id: string) {
-  const user = await currentUsr();
-  if (!user?.id) {
-    throw new Error("Unauthorized");
-  }
-  const result = await logsService.deleteLog(id, user.id);
+  const userId = await requireUserId();
+  const result = await logsService.deleteLog(id, userId);
   revalidatePath(`/app/logs`);
   return result;
 }

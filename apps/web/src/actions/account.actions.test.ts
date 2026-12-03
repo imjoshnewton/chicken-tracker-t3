@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
 // users.actions and notifications.actions.
-let sessionUser: { id?: string } | null = { id: "u1" };
+let sessionUser: { id?: string; clerkId?: string | null } | null = { id: "u1", clerkId: "clerk_u1" };
 const notificationOwners: Record<string, string> = { n1: "u1", n2: "u2" };
 
 mock.module("@lib/auth", () => ({ currentUsr: async () => sessionUser }));
@@ -25,7 +25,7 @@ const users = await import("./users.actions");
 const notifications = await import("./notifications.actions");
 
 beforeEach(() => {
-  sessionUser = { id: "u1" };
+  sessionUser = { id: "u1", clerkId: "clerk_u1" };
   for (const m of [updateUser, markNotificationAsRead]) m.mockClear();
 });
 

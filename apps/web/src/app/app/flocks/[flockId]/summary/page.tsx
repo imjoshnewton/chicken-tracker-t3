@@ -1,4 +1,5 @@
 import { currentUsr } from "@lib/auth";
+import { isDbBackedUser } from "@lib/db-user";
 import { notFound } from "next/navigation";
 import * as statsService from "../../../../../services/stats.service";
 import { ownsFlock } from "../../../../../services/ownership.service";
@@ -18,7 +19,7 @@ export default async function Summary(props: any) {
   const year = searchParams?.year as string;
 
   const user = await currentUsr();
-  if (typeof flockId !== "string" || !user?.id || !(await ownsFlock(flockId, user.id))) {
+  if (typeof flockId !== "string" || !isDbBackedUser(user) || !(await ownsFlock(flockId, user.id))) {
     notFound();
   }
 

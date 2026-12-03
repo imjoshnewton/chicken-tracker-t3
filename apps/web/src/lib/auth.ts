@@ -24,6 +24,8 @@ type ClerkUserShape = {
 
 export type CurrentUsr = ClerkUserShape & Partial<DbUser>;
 
+export { isDbBackedUser } from "./db-user";
+
 export async function currentUsr(): Promise<CurrentUsr> {
   const clerkUser = await currentUser();
 

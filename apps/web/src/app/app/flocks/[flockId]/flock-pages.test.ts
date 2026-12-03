@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 // Summary and Edit pages: only the flock's owner gets past notFound().
-let sessionUser: { id?: string } | null = { id: "u1" };
+let sessionUser: { id?: string; clerkId?: string | null } | null = { id: "u1", clerkId: "clerk_u1" };
 const owners: Record<string, string> = { f1: "u1", f2: "u2" };
 
 mock.module("@lib/auth", () => ({ currentUsr: async () => sessionUser }));
@@ -33,7 +33,7 @@ const props = (flockId: string) => ({
 });
 
 beforeEach(() => {
-  sessionUser = { id: "u1" };
+  sessionUser = { id: "u1", clerkId: "clerk_u1" };
   getFlockSummary.mockClear();
   findFirst.mockClear();
 });
@@ -59,5 +59,13 @@ describe("flock edit page", () => {
   test("the owner's flock loads", async () => {
     await Edit(props("f1"));
     expect(findFirst).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a Clerk-only user (no database row)", () => {
+  test("gets notFound on both pages", async () => {
+    sessionUser = { id: "u1" };
+    await expect(Summary(props("f1"))).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(Edit(props("f1"))).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });

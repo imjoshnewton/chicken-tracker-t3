@@ -2,14 +2,11 @@
 
 import * as expensesService from "../services/expenses.service";
 import { revalidatePath } from "next/cache";
-import { currentUsr } from "@lib/auth";
+import { requireUserId } from "./require-user";
 
 export async function deleteExpense(id: string) {
-  const user = await currentUsr();
-  if (!user?.id) {
-    throw new Error("Unauthorized");
-  }
-  const result = await expensesService.deleteExpense(id, user.id);
+  const userId = await requireUserId();
+  const result = await expensesService.deleteExpense(id, userId);
   revalidatePath(`/app/expenses`);
   return result;
 }
