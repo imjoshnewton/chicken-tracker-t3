@@ -2,59 +2,13 @@
 
 import { useId, useState } from "react";
 import { PRIMARY_GOAL_OPTIONS, SETUP_INTENT_OPTIONS } from "@flocknerd/shared";
-import type { FlockOnboardingContext } from "@lib/onboarding";
 import { saveWelcomeSetup } from "../../../actions/onboarding.actions";
-import { createStepSubmitter } from "../../../lib/screens/onboarding-screen";
 import { ChoiceGroup } from "./ChoiceGroup";
 import { OnboardingFrame } from "./OnboardingFrame";
-
-/** What every onboarding step gets from the onboarding screen. */
-export type StepProps = {
-  context: FlockOnboardingContext;
-  /** Go to the previous step; null on the first step. */
-  onBack: (() => void) | null;
-  /** The step saved: move on. */
-  onDone(): void;
-};
+import { STEP_SAVE_FAILED, useStepSubmitter, type StepProps } from "./useStepSubmitter";
 
 type SetupIntent = (typeof SETUP_INTENT_OPTIONS)[number]["value"];
 type PrimaryGoal = (typeof PRIMARY_GOAL_OPTIONS)[number]["value"];
-
-export const STEP_SAVE_FAILED = "Couldn't save this step. Try again.";
-
-/**
- * A step's submitter, plus a state tick so `locked()` (a closure, not React state) re-renders the frame's busy look
- * on each transition. Back only runs while unlocked.
- */
-export function useStepSubmitter(onBack: (() => void) | null) {
-  const [submitter] = useState(createStepSubmitter);
-  const [, setTick] = useState(0);
-  const rerender = () => setTick((t) => t + 1);
-  return {
-    locked: submitter.locked(),
-    back: onBack
-      ? () => {
-          if (!submitter.locked()) onBack();
-        }
-      : null,
-    /** Starts a save (no-op while locked) and re-renders once it has locked, and again when it settles. */
-    submit(send: () => Promise<{ ok: boolean }>, onSuccess: () => void, onFailure: () => void) {
-      if (submitter.locked()) return;
-      void submitter.run(
-        async () => ((await send()).ok ? { ok: true } : { ok: false }),
-        () => {
-          rerender();
-          onSuccess();
-        },
-        () => {
-          rerender();
-          onFailure();
-        },
-      );
-      rerender();
-    },
-  };
-}
 
 /** Step 1: two quick questions as chip radios. */
 export function WelcomeStep({ context, onBack, onDone }: StepProps) {
@@ -71,7 +25,7 @@ export function WelcomeStep({ context, onBack, onDone }: StepProps) {
   function onContinue() {
     setError(null);
     step.submit(
-      async () => ({ ok: (await saveWelcomeSetup({ setupIntent, primaryGoal })).success }),
+      async () => ((await saveWelcomeSetup({ setupIntent, primaryGoal })).success ? { ok: true } : { ok: false }),
       onDone,
       () => setError(STEP_SAVE_FAILED),
     );

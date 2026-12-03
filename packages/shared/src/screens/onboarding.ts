@@ -7,8 +7,12 @@ import { NO_VALUE, formatTarget } from "./money";
 export const ONBOARDING_STEP_COUNT = 5;
 export const ONBOARDING_MAX_GROUPS = 8;
 
-const NAME_MAX = 120;
-const DESCRIPTION_MAX = 500;
+/** The server's limits (`firstFlockSchema`, `breedGroupSchema`): names 120, descriptions and notes 500, flock type 80. */
+export const ONBOARDING_NAME_MAX = 120;
+export const ONBOARDING_DESCRIPTION_MAX = 500;
+export const ONBOARDING_TYPE_MAX = 80;
+const NAME_MAX = ONBOARDING_NAME_MAX;
+const DESCRIPTION_MAX = ONBOARDING_DESCRIPTION_MAX;
 const COUNT = /^\d{1,3}$/;
 
 function clampStep(step: number): number {
@@ -346,7 +350,9 @@ export function flockStepSubmission(f: {
   const name = f.name.trim();
   const description = f.description.trim();
   if (name === "") return { ok: false, error: "name" };
-  if (name.length > NAME_MAX || description.length > DESCRIPTION_MAX) return { ok: false, error: "long" };
+  if (name.length > NAME_MAX || description.length > DESCRIPTION_MAX || f.type.trim().length > ONBOARDING_TYPE_MAX) {
+    return { ok: false, error: "long" };
+  }
   return { ok: true, input: { name, description, type: f.type } };
 }
 

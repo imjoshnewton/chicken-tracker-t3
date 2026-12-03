@@ -1,21 +1,21 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { flockStepSubmission } from "@flocknerd/shared";
+import { ONBOARDING_DESCRIPTION_MAX, ONBOARDING_NAME_MAX, flockStepSubmission } from "@flocknerd/shared";
 import { saveFirstFlockSetup } from "../../../actions/onboarding.actions";
 import { flockTypeChoices } from "../../../lib/screens/flock-forms";
 import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT } from "../flock/fields";
 import { ChoiceGroup } from "./ChoiceGroup";
 import { OnboardingFrame } from "./OnboardingFrame";
-import { STEP_SAVE_FAILED, useStepSubmitter, type StepProps } from "./WelcomeStep";
-
-const NAME_MAX = 120;
-const DESCRIPTION_MAX = 500;
+import { STEP_SAVE_FAILED, useStepSubmitter, type StepProps } from "./useStepSubmitter";
 
 const MESSAGES = {
   name: "Name your flock.",
-  long: "Keep the name under 120 characters and the description under 500.",
+  long: `Keep the name under ${ONBOARDING_NAME_MAX} characters and the description under ${ONBOARDING_DESCRIPTION_MAX}.`,
 } as const;
+
+/** `TEXT_INPUT`'s look at a taller minimum, for the multi-line description. */
+const TEXT_AREA = `${TEXT_INPUT.replace("min-h-12", "min-h-24")} py-3`;
 
 type FieldErrorKey = keyof typeof MESSAGES;
 
@@ -40,8 +40,8 @@ export function FirstFlockStep({ context, onBack, onDone }: StepProps) {
   const descriptionHintId = `${id}-description-hint`;
   const fieldErrorId = `${id}-field-error`;
 
-  const nameLong = name.trim().length > NAME_MAX;
-  const descriptionLong = description.trim().length > DESCRIPTION_MAX;
+  const nameLong = name.trim().length > ONBOARDING_NAME_MAX;
+  const descriptionLong = description.trim().length > ONBOARDING_DESCRIPTION_MAX;
   const nameInvalid = fieldError === "name" || (fieldError === "long" && nameLong);
   const descriptionInvalid = fieldError === "long" && descriptionLong;
   // One message (it names both limits), under the first field that's too long; both fields point at it.
@@ -64,7 +64,7 @@ export function FirstFlockStep({ context, onBack, onDone }: StepProps) {
     }
     clear();
     step.submit(
-      async () => ({ ok: (await saveFirstFlockSetup(result.input)).success }),
+      async () => ((await saveFirstFlockSetup(result.input)).success ? { ok: true } : { ok: false }),
       onDone,
       () => setError(STEP_SAVE_FAILED),
     );
@@ -132,7 +132,7 @@ export function FirstFlockStep({ context, onBack, onDone }: StepProps) {
           }}
           aria-invalid={descriptionInvalid || undefined}
           aria-describedby={descriptionInvalid ? `${descriptionHintId} ${fieldErrorId}` : descriptionHintId}
-          className={`${TEXT_INPUT} min-h-24 py-3`}
+          className={TEXT_AREA}
         />
         <p id={descriptionHintId} className={FIELD_HINT}>
           Optional

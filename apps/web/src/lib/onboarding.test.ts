@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ONBOARDING_DESCRIPTION_MAX,
+  ONBOARDING_NAME_MAX,
+  ONBOARDING_TYPE_MAX,
   PRIMARY_GOAL_OPTIONS,
   SETUP_INTENT_OPTIONS,
   blankGroupForm,
@@ -20,6 +23,26 @@ describe("shared onboarding output fits the server's zod schemas", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(firstFlockSchema.parse(result.input)).toEqual({ name: "A", description: "", type: "quail" });
+  });
+
+  test("the flock limits match the schema at their boundaries", () => {
+    expect([ONBOARDING_NAME_MAX, ONBOARDING_DESCRIPTION_MAX, ONBOARDING_TYPE_MAX]).toEqual([120, 500, 80]);
+    const atLimit = flockStepSubmission({
+      name: "a".repeat(ONBOARDING_NAME_MAX),
+      description: "d".repeat(ONBOARDING_DESCRIPTION_MAX),
+      type: "t".repeat(ONBOARDING_TYPE_MAX),
+    });
+    expect(atLimit.ok).toBe(true);
+    if (!atLimit.ok) return;
+    expect(firstFlockSchema.safeParse(atLimit.input).success).toBe(true);
+
+    const longName = { name: "a".repeat(ONBOARDING_NAME_MAX + 1), description: "", type: "chickens" };
+    expect(flockStepSubmission(longName)).toEqual({ ok: false, error: "long" });
+    expect(firstFlockSchema.safeParse(longName).success).toBe(false);
+
+    const longType = { name: "A", description: "", type: "t".repeat(ONBOARDING_TYPE_MAX + 1) };
+    expect(flockStepSubmission(longType)).toEqual({ ok: false, error: "long" });
+    expect(firstFlockSchema.safeParse(longType).success).toBe(false);
   });
 
   test("a new breed group with a range rate parses", () => {
