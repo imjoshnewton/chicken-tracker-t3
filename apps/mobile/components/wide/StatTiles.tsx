@@ -18,7 +18,7 @@ export function StatTiles({ tiles }: { tiles: Tile[] }) {
           <View
             key={t.key}
             accessible
-            accessibilityLabel={`${t.label}, ${spokenValue(t.value)}, ${t.sub}`}
+            accessibilityLabel={[t.label, spokenValue(t.value), t.sub].filter((part) => part.trim() !== "").join(", ")}
             style={[
               styles.tile,
               isHero

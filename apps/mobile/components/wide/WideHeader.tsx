@@ -37,7 +37,7 @@ export function WideHeader({ title, subtitle, onTitlePress, titleLabel, actions 
         {onTitlePress ? (
           <Pressable
             onPress={onTitlePress}
-            accessibilityRole="header"
+            accessibilityRole="button"
             accessibilityLabel={titleLabel ?? title}
             style={styles.titleButton}
           >
@@ -56,6 +56,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 12 },
   titles: { flexShrink: 1, minWidth: 0 },
   titleButton: { minHeight: 44, justifyContent: "center" },
-  subtitle: { fontFamily: fontFamily.bodySemi, fontSize: 14 },
+  subtitle: { fontFamily: fontFamily.bodyMedium, fontSize: 14 },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
 });
