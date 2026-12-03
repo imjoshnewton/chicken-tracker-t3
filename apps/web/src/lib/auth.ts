@@ -4,6 +4,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "./db";
+import { isVerifiedEmail } from "./verified-email";
 import { user } from "./db/schema-postgres";
 
 type DbUser = typeof user.$inferSelect;
@@ -51,6 +52,10 @@ export async function currentUsr(): Promise<CurrentUsr> {
       (email) => email.id === normalizedClerkUser.primaryEmailAddressId,
     )?.emailAddress ?? null;
 
+  // Linking this sign-in to an existing user by email is only safe when Clerk
+  // has verified that the caller owns the address.
+  const primaryEmailVerified = isVerifiedEmail(clerkUser.emailAddresses, primaryEmail);
+
   const [usr] = await db
     .select()
     .from(user)
@@ -62,7 +67,7 @@ export async function currentUsr(): Promise<CurrentUsr> {
     return { ...normalizedClerkUser, ...usr };
   }
 
-  if (primaryEmail) {
+  if (primaryEmail && primaryEmailVerified) {
     const [existingUser] = await db
       .select()
       .from(user)
