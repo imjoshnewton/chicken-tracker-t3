@@ -54,7 +54,8 @@ export const getFlockById = async (flockId: string) => {
   return flocksRepo.getFlockById(db, flockId);
 };
 
-export const getFlockWithTasks = async (flockId: string) => {
+export const getFlockWithTasks = async (flockId: string, userId: string) => {
+  await assertFlockOwner(flockId, userId);
   const [flockData, taskData] = await Promise.all([
     flocksRepo.getFlockById(db, flockId),
     flocksRepo.getFlockTasks(db, flockId),
@@ -80,12 +81,14 @@ export const createFlock = async (data: {
   }, { maxRetries: 3, operation: "Create flock" });
 };
 
-export const updateFlock = async (id: string, data: {
+export const updateFlock = async (id: string, userId: string, data: {
   name: string;
   description: string;
   type: string;
   imageUrl: string | null;
 }) => {
+  // Outside the transaction so a NOT_FOUND is never retried.
+  await assertFlockOwner(id, userId);
   return withTransaction(async (tx) => {
     const result = await flocksRepo.updateFlock(tx, id, data);
     return result[0];

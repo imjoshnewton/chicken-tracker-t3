@@ -20,8 +20,8 @@ export const expensesRouter = router({
         category: z.string(),
       }),
     )
-    .mutation(async ({ input }) => {
-      return expensesService.createExpense(input);
+    .mutation(async ({ input, ctx }) => {
+      return expensesService.createExpense(input, ctx.session.user.id);
     }),
   deleteExpense: protectedProcedure
     .input(

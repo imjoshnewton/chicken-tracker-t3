@@ -5,6 +5,20 @@ import { db } from "@lib/db";
 type DBOrTx = typeof db;
 
 /**
+ * The flock a breed is stored in, or null when there is no such breed.
+ */
+export const getBreedFlockId = async (
+  dbOrTx: DBOrTx,
+  breedId: string,
+): Promise<string | null> => {
+  const [row] = await dbOrTx
+    .select({ flockId: breed.flockId })
+    .from(breed)
+    .where(eq(breed.id, breedId));
+  return row?.flockId ?? null;
+};
+
+/**
  * Create a new breed record.
  */
 export const createBreed = async (

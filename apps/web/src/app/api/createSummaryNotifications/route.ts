@@ -1,7 +1,7 @@
 import { db } from "@lib/db";
 import { flock, notification } from "@lib/db/schema-postgres";
 import { createId } from "@paralleldrive/cuid2";
-import { verifySignatureEdge } from "@upstash/qstash/nextjs";
+import { verifyQStashRequest } from "@lib/qstash-verify";
 import { subMonths } from "date-fns";
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
@@ -45,10 +45,13 @@ async function handler(_req: NextRequest) {
   );
 }
 
-// Next.js 15 compatible handler
+// The route is public in middleware, so only a request signed by QStash may
+// create notifications (503 until the signing keys are configured).
 export async function POST(req: NextRequest) {
-  // In production we would verify the signature
-  // For now, we'll call handler directly 
+  const rejected = await verifyQStashRequest(req);
+  if (rejected) {
+    return rejected;
+  }
   return handler(req);
 }
 

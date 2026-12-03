@@ -26,10 +26,10 @@ export const getUnreadNotificationsByUserId = async (dbOrTx: DBOrTx, userId: str
     .limit(10);
 };
 
-export const markNotificationAsRead = async (dbOrTx: DBOrTx, notificationId: string) => {
+export const markNotificationAsRead = (dbOrTx: DBOrTx, notificationId: string, userId: string) => {
   return dbOrTx
     .update(notification)
     .set({ read: true })
-    .where(eq(notification.id, notificationId))
+    .where(and(eq(notification.id, notificationId), eq(notification.userId, userId)))
     .returning();
 };

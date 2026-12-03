@@ -1,7 +1,9 @@
 "use server";
 
 import * as tasksService from "../services/tasks.service";
+import { assertFlockOwner } from "../services/flocks.service";
 import { revalidatePath } from "next/cache";
+import { requireUserId } from "./require-user";
 
 export async function createNewTask(input: {
   title: string;
@@ -9,9 +11,19 @@ export async function createNewTask(input: {
   dueDate: Date;
   recurrence: string;
   flockId: string;
-  userId: string;
+  /** Ignored: the task always belongs to the signed-in user. */
+  userId?: string;
 }) {
-  const result = await tasksService.createTask(input);
+  const userId = await requireUserId();
+  await assertFlockOwner(input.flockId, userId);
+  const result = await tasksService.createTask({
+    title: input.title,
+    description: input.description,
+    dueDate: input.dueDate,
+    recurrence: input.recurrence,
+    flockId: input.flockId,
+    userId,
+  });
   if (!result) {
     throw new Error("Could not create task.");
   }
@@ -20,7 +32,8 @@ export async function createNewTask(input: {
 }
 
 export async function deleteTask(input: { taskId: string }) {
-  const result = await tasksService.deleteTask(input.taskId);
+  const userId = await requireUserId();
+  const result = await tasksService.deleteTask(input.taskId, userId);
   revalidatePath(`/app/tasks`);
   return result;
 }
@@ -34,7 +47,17 @@ export async function updateTask(input: {
   status: string;
   completed: boolean;
 }) {
-  const result = await tasksService.updateTask(input);
+  const userId = await requireUserId();
+  // Pick fields explicitly so a caller can't move the task (flockId/userId).
+  const result = await tasksService.updateTask({
+    id: input.id,
+    title: input.title,
+    description: input.description,
+    dueDate: input.dueDate,
+    recurrence: input.recurrence,
+    status: input.status,
+    completed: input.completed,
+  }, userId);
   if (!result) {
     throw new Error("Could not update task.");
   }
@@ -46,7 +69,8 @@ export async function markTaskAsComplete(input: {
   taskId: string;
   recurrence: string;
 }) {
-  const result = await tasksService.markTaskAsComplete(input.taskId, input.recurrence);
+  const userId = await requireUserId();
+  const result = await tasksService.markTaskAsComplete(input.taskId, input.recurrence, userId);
   revalidatePath(`/app/tasks`);
   return result;
 }
