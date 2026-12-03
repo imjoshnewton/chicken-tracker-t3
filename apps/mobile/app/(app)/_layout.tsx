@@ -24,7 +24,7 @@ export default function AppLayout() {
               />
               <Stack.Screen
                 name="flocks/[flockId]/edit"
-                options={{ title: "Edit Flock" }}
+                options={{ headerShown: false, title: "Edit flock" }}
               />
               <Stack.Screen
                 name="notifications"

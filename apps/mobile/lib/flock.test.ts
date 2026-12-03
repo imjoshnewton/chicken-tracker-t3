@@ -1,11 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import {
+  breedDraftFrom,
   breedInitials,
+  breedSavePayload,
   displayableImage,
   flockBreedRows,
+  flockSavePayload,
   flockStripItems,
   recurringChores,
   summaryLinkView,
+  type BreedFormBreed,
   type FlockBreed,
 } from "./flock";
 
@@ -134,5 +138,102 @@ describe("summaryLinkView", () => {
     expect(summaryLinkView("2026-11", null).meta).toBeNull();
     expect(summaryLinkView("2026-11", null).accessibilityLabel).toBe("November summary");
     expect(summaryLinkView("2026-11", { totalEggs: 1, totalSpent: 0 }).meta).toBe("1 egg · $0 spent");
+  });
+});
+
+describe("breedDraftFrom / breedSavePayload", () => {
+  const b: BreedFormBreed = {
+    id: "b1",
+    name: "Henrietta",
+    breed: "Rhode Island Red",
+    description: "Lays brown eggs",
+    count: 6,
+    averageProduction: 0.75,
+    imageUrl: "https://x/b.jpg",
+  };
+
+  it("opening and saving an existing breed unchanged keeps its description", () => {
+    expect(breedSavePayload(breedDraftFrom(b), b, "f1").description).toBe("Lays brown eggs");
+  });
+
+  it("accepts a FlockBreed as the form's breed (the Flock screen's call)", () => {
+    const fb: FlockBreed = breed({ id: "b2", description: "Quiet", deleted: false });
+    const asForm: BreedFormBreed = fb;
+    expect(breedDraftFrom(asForm).description).toBe("Quiet");
+    expect(breedSavePayload(breedDraftFrom(fb), fb, "f1")).toMatchObject({ id: "b2", flockId: "f1" });
+  });
+
+  it("starts empty for a new breed", () => {
+    expect(breedDraftFrom(undefined)).toEqual({ name: "", breed: "", description: "", count: 0, averageProduction: 0 });
+  });
+
+  it("fills a null name and description with empty strings", () => {
+    const draft = breedDraftFrom({ name: null, breed: "Silkie", description: null, count: 2, averageProduction: 0.4 });
+    expect(draft).toEqual({ name: "", breed: "Silkie", description: "", count: 2, averageProduction: 0.4 });
+  });
+
+  it("creates without an imageUrl and with the flock id", () => {
+    const payload = breedSavePayload(
+      { name: " Hen ", breed: " Silkie ", description: " Fluffy ", count: 3, averageProduction: 0.5 },
+      null,
+      "f1",
+    );
+    expect(payload).toEqual({
+      name: "Hen",
+      breed: "Silkie",
+      description: "Fluffy",
+      count: 3,
+      averageProduction: 0.5,
+      flockId: "f1",
+    });
+    expect("imageUrl" in payload).toBe(false);
+  });
+
+  it("updates with the existing photo URL unchanged", () => {
+    const payload = breedSavePayload(breedDraftFrom(b), b, "f1");
+    expect(payload).toEqual({
+      id: "b1",
+      name: "Henrietta",
+      breed: "Rhode Island Red",
+      description: "Lays brown eggs",
+      count: 6,
+      averageProduction: 0.75,
+      imageUrl: "https://x/b.jpg",
+      flockId: "f1",
+    });
+  });
+
+  it("keeps a stored local file URI as it is", () => {
+    expect(breedSavePayload(breedDraftFrom(b), { id: "b1", imageUrl: "file:///local.jpg" }, "f1")).toMatchObject({
+      imageUrl: "file:///local.jpg",
+    });
+  });
+
+  it("sends an empty imageUrl when the breed has no photo", () => {
+    expect(breedSavePayload(breedDraftFrom(b), { id: "b1", imageUrl: null }, "f1")).toMatchObject({ imageUrl: "" });
+  });
+
+  it("trims names; a blank name on an update is null", () => {
+    const draft = { ...breedDraftFrom(b), name: "  Henny  ", breed: "  Barred Rock " };
+    expect(breedSavePayload(draft, b, "f1")).toMatchObject({ name: "Henny", breed: "Barred Rock" });
+    expect(breedSavePayload({ ...draft, name: "   " }, b, "f1")).toMatchObject({ name: null });
+  });
+});
+
+describe("flockSavePayload", () => {
+  it("trims text and sends the stored imageUrl unchanged", () => {
+    expect(
+      flockSavePayload(
+        { name: "  Backyard  ", description: " Our hens ", type: "ducks" },
+        { id: "f1", imageUrl: "file:///local.jpg" },
+      ),
+    ).toEqual({ id: "f1", name: "Backyard", description: "Our hens", type: "ducks", imageUrl: "file:///local.jpg" });
+  });
+
+  it("keeps an https photo and a missing photo as they are", () => {
+    expect(flockSavePayload({ name: "A", description: "", type: "chickens" }, { id: "f1", imageUrl: "https://x/f.jpg" }).imageUrl).toBe(
+      "https://x/f.jpg",
+    );
+    expect(flockSavePayload({ name: "A", description: "", type: "chickens" }, { id: "f1", imageUrl: null }).imageUrl).toBeNull();
   });
 });

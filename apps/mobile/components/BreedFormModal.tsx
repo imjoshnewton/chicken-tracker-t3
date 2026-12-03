@@ -1,265 +1,332 @@
+import { Image } from "expo-image";
+import * as Haptics from "expo-haptics";
 import React from "react";
 import {
-  View,
-  Text,
-  Modal,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  ScrollView,
-  ActivityIndicator,
-  Platform,
-  KeyboardAvoidingView,
   Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
+
+import {
+  breedDraftFrom,
+  breedSavePayload,
+  displayableImage,
+  type BreedDraft,
+  type BreedFormBreed,
+} from "../lib/flock";
 import { refreshAfterBreedChange } from "../lib/refresh";
-import { trpc } from "../lib/trpc";
-import { colors } from "../constants/Colors";
 import { showErrorToast } from "../lib/toast";
+import { trpc } from "../lib/trpc";
+import { useCurrentFlock } from "../providers/CurrentFlockProvider";
+import { useTheme } from "../providers/ThemeProvider";
+import { PrimaryButton } from "./ui";
+import { pressedStyle } from "./ui/pressed";
 
 interface BreedFormModalProps {
   visible: boolean;
   onClose: () => void;
   flockId: string;
-  breed?: {
-    id: string;
-    name: string | null;
-    breed: string;
-    description: string | null;
-    count: number;
-    averageProduction: number;
-    imageUrl: string | null;
+  breed?: BreedFormBreed;
+}
+
+type Fields = { name: string; breed: string; description: string; count: string; averageProduction: string };
+
+/** The text the inputs start with: the breed's values, or empty inputs for a new breed. */
+function fieldsFrom(breed: BreedFormBreed | undefined): Fields {
+  const draft = breedDraftFrom(breed);
+  return {
+    name: draft.name,
+    breed: draft.breed,
+    description: draft.description,
+    count: breed ? String(draft.count) : "",
+    averageProduction: breed ? String(draft.averageProduction) : "",
   };
 }
 
+function draftOf(fields: Fields): BreedDraft {
+  return {
+    name: fields.name,
+    breed: fields.breed,
+    description: fields.description,
+    count: parseInt(fields.count, 10) || 0,
+    averageProduction: parseFloat(fields.averageProduction) || 0,
+  };
+}
+
+/** A read-only breed photo (photo picking waits for uploads); nothing when there is none or it fails to load. */
+function BreedPhoto({ uri, label }: { uri: string | null; label: string }) {
+  const { colors } = useTheme();
+  const [failedUri, setFailedUri] = React.useState<string | null>(null);
+  if (uri === null || failedUri === uri) return null;
+  return (
+    <Image
+      source={{ uri }}
+      style={[styles.photo, { backgroundColor: colors.surfaceMuted }]}
+      contentFit="cover"
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`Photo of ${label}`}
+      onError={() => setFailedUri(uri)}
+    />
+  );
+}
+
 export default function BreedFormModal({ visible, onClose, flockId, breed }: BreedFormModalProps) {
+  const { colors, type, radius } = useTheme();
+  const { beginSave } = useCurrentFlock();
+  const utils = trpc.useUtils();
   const isEdit = !!breed;
 
-  const [name, setName] = React.useState("");
-  const [breedType, setBreedType] = React.useState("");
-  const [description, setDescription] = React.useState("");
-  const [count, setCount] = React.useState("");
-  const [avgProduction, setAvgProduction] = React.useState("");
-  const [imageUrl, setImageUrl] = React.useState<string | undefined>(undefined);
+  const [fields, setFields] = React.useState<Fields>(() => fieldsFrom(breed));
+  // The form fills from the breed each time it opens, and keeps its values while it animates out.
+  const [wasVisible, setWasVisible] = React.useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setFields(fieldsFrom(breed));
+  }
+  const set = (key: keyof Fields) => (value: string) => setFields((f) => ({ ...f, [key]: value }));
 
-  React.useEffect(() => {
-    if (!visible) {
-      resetForm();
-      return;
+  // One request at a time. Each save owns a token; only the save that still holds it clears it.
+  const inFlight = React.useRef<object | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  const createBreed = trpc.breeds.createBreed.useMutation();
+  const updateBreed = trpc.breeds.updateBreed.useMutation();
+  const deleteBreed = trpc.breeds.deleteBreed.useMutation();
+
+  const label = breed ? (breed.name && breed.name.trim() !== "" ? breed.name.trim() : breed.breed) : "";
+
+  /**
+   * Sends the request with the current flock locked. The form stays open until the server confirms; then it
+   * closes (success haptic) and the flock's breed reads refresh before the lock is released. On error it keeps
+   * everything the user typed.
+   */
+  const run = async (targetFlockId: string, request: () => Promise<unknown>, failure: string) => {
+    if (inFlight.current) return;
+    const token = {};
+    inFlight.current = token;
+    setBusy(true);
+    const release = beginSave();
+    const settle = () => {
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setBusy(false);
+      }
+    };
+    try {
+      try {
+        await request();
+      } catch {
+        showErrorToast(failure);
+        return;
+      }
+      settle();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      onClose();
+      await refreshAfterBreedChange(utils, targetFlockId);
+    } finally {
+      settle();
+      release();
     }
-    if (breed) {
-      setName(breed.name || "");
-      setBreedType(breed.breed || "");
-      setDescription(breed.description || "");
-      setCount(String(breed.count));
-      setAvgProduction(String(breed.averageProduction));
-      setImageUrl(breed.imageUrl || undefined);
-    } else {
-      resetForm();
-    }
-  }, [breed, visible]);
-
-  const utils = trpc.useContext();
-
-  // The flock the request was for (from the mutation's input where it has one), captured when it was sent.
-  const createBreed = trpc.breeds.createBreed.useMutation({
-    onSuccess: (_data, input) => refreshAfterBreedChange(utils, input.flockId),
-    onError: () => showErrorToast("Failed to add breed"),
-  });
-
-  const updateBreed = trpc.breeds.updateBreed.useMutation({
-    onSuccess: (_data, input) => refreshAfterBreedChange(utils, input.flockId),
-    onError: () => showErrorToast("Failed to update breed"),
-  });
-
-  const deleteBreed = trpc.breeds.deleteBreed.useMutation({
-    onSuccess: (_data, _input, context) => refreshAfterBreedChange(utils, context.flockId),
-    onMutate: () => ({ flockId }),
-    onError: () => showErrorToast("Failed to delete breed"),
-  });
-
-  const resetForm = () => {
-    setName("");
-    setBreedType("");
-    setDescription("");
-    setCount("");
-    setAvgProduction("");
-    setImageUrl(undefined);
   };
 
-  const handleSubmit = () => {
-    if (!breedType.trim()) { showErrorToast("Enter a breed name"); return; }
-    const parsedCount = parseInt(count) || 0;
-    const parsedAvg = parseFloat(avgProduction) || 0;
-
-    if (isEdit && breed) {
-      updateBreed.mutate({
-        id: breed.id,
-        name: name.trim() || null,
-        breed: breedType.trim(),
-        description: description.trim(),
-        count: parsedCount,
-        averageProduction: parsedAvg,
-        imageUrl: imageUrl || "",
-        flockId,
-      });
-    } else {
-      createBreed.mutate({
-        name: name.trim(),
-        breed: breedType.trim(),
-        description: description.trim(),
-        count: parsedCount,
-        averageProduction: parsedAvg,
-        imageUrl: imageUrl || "",
-        flockId,
-      });
+  const handleSave = () => {
+    if (inFlight.current) return;
+    if (!fields.breed.trim()) {
+      showErrorToast("Enter a breed name");
+      return;
     }
-    onClose();
+    // Captured at tap: the flock, the breed and the values sent.
+    const targetFlockId = flockId;
+    const draft = draftOf(fields);
+    if (breed) {
+      const payload = breedSavePayload(draft, { id: breed.id, imageUrl: breed.imageUrl }, targetFlockId);
+      void run(targetFlockId, () => updateBreed.mutateAsync(payload), "Couldn't save. Try again.");
+    } else {
+      const payload = breedSavePayload(draft, null, targetFlockId);
+      void run(targetFlockId, () => createBreed.mutateAsync(payload), "Couldn't save. Try again.");
+    }
   };
 
   const handleDelete = () => {
-    if (!breed) return;
-    Alert.alert("Delete Breed", `Are you sure you want to delete "${breed.name || breed.breed}"?`, [
+    if (!breed || inFlight.current) return;
+    const targetFlockId = flockId;
+    const id = breed.id;
+    Alert.alert("Delete Breed", `Delete ${label}? Past egg logs keep its name.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
         style: "destructive",
-        onPress: () => deleteBreed.mutate({ id: breed.id }),
+        onPress: () => {
+          void run(targetFlockId, () => deleteBreed.mutateAsync({ id }), "Couldn't delete. Try again.");
+        },
       },
     ]);
   };
 
-  const handlePickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets[0]) {
-      setImageUrl(result.assets[0].uri);
-    }
+  const close = () => {
+    if (!inFlight.current) onClose();
   };
 
-  const isSubmitting = createBreed.isPending || updateBreed.isPending;
+  const canSave = fields.breed.trim() !== "";
+  const inputStyle = [
+    type.body,
+    styles.input,
+    {
+      fontSize: 16,
+      color: colors.text,
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.input,
+    },
+  ];
+  const fieldLabel = (text: string) => (
+    <Text style={[type.label, styles.label, { color: colors.textAccent }]}>{text}</Text>
+  );
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Cancel" accessibilityRole="button">
-            <Text style={styles.cancelText}>Cancel</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>{isEdit ? "Edit Breed" : "Add Breed"}</Text>
-          <TouchableOpacity onPress={handleSubmit} disabled={!breedType.trim() || isSubmitting} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel={isEdit ? "Save breed changes" : "Add breed"} accessibilityRole="button" accessibilityState={{ disabled: !breedType.trim() || isSubmitting }}>
-            <Text style={[styles.headerAction, (!breedType.trim() || isSubmitting) && { opacity: 0.4 }]}>{isEdit ? "Save" : "Add"}</Text>
-          </TouchableOpacity>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+      <KeyboardAvoidingView
+        style={[styles.flex, { backgroundColor: colors.bg }]}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <View style={[styles.header, { borderBottomColor: colors.divider }]}>
+          <Pressable
+            onPress={close}
+            disabled={busy}
+            accessibilityLabel="Cancel"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy }}
+            style={({ pressed }) => [styles.headerButton, pressed && pressedStyle.pressed, busy && styles.dim]}
+          >
+            <Text style={[type.body, { fontSize: 16, color: colors.textMuted }]}>Cancel</Text>
+          </Pressable>
+          <Text style={[type.section, { color: colors.primary }]} accessibilityRole="header">
+            {isEdit ? "Edit breed" : "Add breed"}
+          </Text>
+          <View style={styles.headerButton} />
         </View>
 
-        <ScrollView style={styles.form} contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
-          {/* Image */}
-          <TouchableOpacity style={styles.imageContainer} onPress={handlePickImage} accessibilityLabel="Pick breed photo" accessibilityRole="button">
-            {imageUrl ? (
-              <Image source={{ uri: imageUrl }} style={styles.image} contentFit="cover" />
-            ) : (
-              <View style={styles.imagePlaceholder}>
-                <Text style={styles.imagePlaceholderEmoji}>🐓</Text>
-                <Text style={styles.imagePlaceholderText}>Add photo</Text>
-              </View>
-            )}
-          </TouchableOpacity>
+        <ScrollView style={styles.flex} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          {breed ? <BreedPhoto uri={displayableImage(breed.imageUrl)} label={label} /> : null}
 
-          <Text style={styles.label}>Name (optional)</Text>
+          {fieldLabel("Name (optional)")}
           <TextInput
-            style={styles.input}
+            style={inputStyle}
             placeholder="e.g. Henrietta"
-            value={name}
-            onChangeText={setName}
-            placeholderTextColor={colors.gray[400]}
+            value={fields.name}
+            onChangeText={set("name")}
+            editable={!busy}
+            placeholderTextColor={colors.textMuted}
             accessibilityLabel="Breed name"
           />
 
-          <Text style={styles.label}>Breed</Text>
+          {fieldLabel("Breed")}
           <TextInput
-            style={styles.input}
+            style={inputStyle}
             placeholder="e.g. Rhode Island Red"
-            value={breedType}
-            onChangeText={setBreedType}
-            placeholderTextColor={colors.gray[400]}
+            value={fields.breed}
+            onChangeText={set("breed")}
+            editable={!busy}
+            placeholderTextColor={colors.textMuted}
             accessibilityLabel="Breed type"
           />
 
-          <Text style={styles.label}>Description (optional)</Text>
+          {fieldLabel("Description (optional)")}
           <TextInput
-            style={[styles.input, styles.textArea]}
+            style={[inputStyle, styles.textArea]}
             multiline
             numberOfLines={2}
-            placeholder="Notes about this breed..."
-            value={description}
-            onChangeText={setDescription}
-            placeholderTextColor={colors.gray[400]}
+            placeholder="Notes about this breed"
+            value={fields.description}
+            onChangeText={set("description")}
+            editable={!busy}
+            placeholderTextColor={colors.textMuted}
             accessibilityLabel="Description"
           />
 
           <View style={styles.row}>
-            <View style={styles.halfField}>
-              <Text style={styles.label}>Count</Text>
+            <View style={styles.half}>
+              {fieldLabel("Count")}
               <TextInput
-                style={styles.input}
+                style={[inputStyle, styles.number]}
                 keyboardType="number-pad"
                 placeholder="0"
-                value={count}
-                onChangeText={setCount}
-                placeholderTextColor={colors.gray[400]}
+                value={fields.count}
+                onChangeText={set("count")}
+                editable={!busy}
+                placeholderTextColor={colors.textMuted}
                 accessibilityLabel="Bird count"
               />
             </View>
-            <View style={styles.halfField}>
-              <Text style={styles.label}>Avg Production/Day</Text>
+            <View style={styles.half}>
+              {fieldLabel("Eggs a day per bird")}
               <TextInput
-                style={styles.input}
+                style={[inputStyle, styles.number]}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                value={avgProduction}
-                onChangeText={setAvgProduction}
-                placeholderTextColor={colors.gray[400]}
+                value={fields.averageProduction}
+                onChangeText={set("averageProduction")}
+                editable={!busy}
+                placeholderTextColor={colors.textMuted}
                 accessibilityLabel="Average daily production"
               />
             </View>
           </View>
 
-          {isEdit && (
-            <TouchableOpacity style={styles.deleteButton} onPress={handleDelete} accessibilityLabel="Delete breed" accessibilityRole="button">
-              <Text style={styles.deleteButtonText}>Delete Breed</Text>
-            </TouchableOpacity>
-          )}
+          <View style={styles.actions}>
+            <PrimaryButton
+              label={isEdit ? "Save breed" : "Add breed"}
+              onPress={handleSave}
+              disabled={!canSave}
+              loading={busy}
+            />
+            {isEdit ? (
+              <Pressable
+                onPress={handleDelete}
+                disabled={busy}
+                accessibilityLabel="Delete breed"
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy }}
+                style={({ pressed }) => [styles.deleteButton, pressed && pressedStyle.pressed, busy && styles.dim]}
+              >
+                <Text style={[type.label, { fontSize: 16, color: colors.warmText }]}>Delete breed</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </ScrollView>
-
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 1, borderBottomColor: colors.gray[200] },
-  cancelText: { fontSize: 16, color: colors.primary },
-  headerTitle: { fontSize: 18, fontWeight: "600", color: colors.gray[900] },
-  headerAction: { fontSize: 16, fontWeight: "600", color: colors.primary },
-  form: { flex: 1 },
-  formContent: { padding: 16, gap: 8 },
-  imageContainer: { alignSelf: "center", marginBottom: 8 },
-  image: { width: 100, height: 100, borderRadius: 50 },
-  imagePlaceholder: { width: 100, height: 100, borderRadius: 50, backgroundColor: colors.gray[100], justifyContent: "center", alignItems: "center" },
-  imagePlaceholderEmoji: { fontSize: 32 },
-  imagePlaceholderText: { fontSize: 12, color: colors.gray[400], marginTop: 2 },
-  label: { fontSize: 14, fontWeight: "500", color: colors.gray[700], marginTop: 8 },
-  input: { backgroundColor: colors.white, borderRadius: 12, padding: 16, fontSize: 16, borderWidth: 1, borderColor: colors.gray[200], color: colors.gray[900] },
-  textArea: { minHeight: 60, textAlignVertical: "top" },
+  flex: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderBottomWidth: 1,
+  },
+  headerButton: { minWidth: 64, minHeight: 44, paddingHorizontal: 8, justifyContent: "center" },
+  dim: { opacity: 0.4 },
+  body: { padding: 20, paddingBottom: 40 },
+  photo: { width: 36, height: 36, borderRadius: 18 },
+  label: { marginBottom: 6, marginTop: 16 },
+  input: { minHeight: 48, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 13 },
+  textArea: { height: 72, textAlignVertical: "top" },
+  number: { fontVariant: ["tabular-nums"] },
   row: { flexDirection: "row", gap: 12 },
-  halfField: { flex: 1 },
-  deleteButton: { marginTop: 24, padding: 16, alignItems: "center" },
-  deleteButtonText: { fontSize: 16, color: "#dc2626", fontWeight: "500" },
+  half: { flex: 1 },
+  actions: { marginTop: 28, gap: 8 },
+  deleteButton: { minHeight: 44, alignItems: "center", justifyContent: "center" },
 });
