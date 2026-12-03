@@ -15,8 +15,8 @@ export const breedsRouter = router({
         flockId: z.string(),
       })
     )
-    .mutation(async ({ input }) => {
-      return breedsService.createBreed(input);
+    .mutation(async ({ input, ctx }) => {
+      return breedsService.createBreed(input, ctx.session.user.id);
     }),
   updateBreed: protectedProcedure
     .input(
@@ -31,8 +31,8 @@ export const breedsRouter = router({
         flockId: z.string(),
       })
     )
-    .mutation(async ({ input }) => {
-      return breedsService.updateBreed(input);
+    .mutation(async ({ input, ctx }) => {
+      return breedsService.updateBreed(input, ctx.session.user.id);
     }),
   deleteBreed: protectedProcedure
     .input(
@@ -40,7 +40,7 @@ export const breedsRouter = router({
         id: z.string(),
       })
     )
-    .mutation(async ({ input }) => {
-      return breedsService.deleteBreed(input.id);
+    .mutation(async ({ input, ctx }) => {
+      return breedsService.deleteBreed(input.id, ctx.session.user.id);
     }),
 });

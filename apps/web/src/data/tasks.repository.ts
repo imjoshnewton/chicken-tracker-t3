@@ -32,6 +32,20 @@ export const getTaskById = async (dbOrTx: DBOrTx, taskId: string) => {
 };
 
 /**
+ * The flock a task belongs to, or null when there is no such task.
+ */
+export const getTaskFlockId = async (
+  dbOrTx: DBOrTx,
+  taskId: string,
+): Promise<string | null> => {
+  const [row] = await dbOrTx
+    .select({ flockId: task.flockId })
+    .from(task)
+    .where(eq(task.id, taskId));
+  return row?.flockId ?? null;
+};
+
+/**
  * Delete a task by its ID.
  */
 export const deleteTask = async (dbOrTx: DBOrTx, taskId: string) => {

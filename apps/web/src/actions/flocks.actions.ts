@@ -2,6 +2,7 @@
 
 import * as flocksService from "../services/flocks.service";
 import { revalidatePath } from "next/cache";
+import { currentUsr } from "@lib/auth";
 
 export async function createFlock(input: {
   userId: string;
@@ -28,7 +29,11 @@ export async function updateFlock(input: {
   type: string;
   imageUrl: string;
 }) {
-  const result = await flocksService.updateFlock(input.id, {
+  const user = await currentUsr();
+  if (!user?.id) {
+    throw new Error("Unauthorized");
+  }
+  const result = await flocksService.updateFlock(input.id, user.id, {
     name: input.name,
     description: input.description,
     type: input.type,
