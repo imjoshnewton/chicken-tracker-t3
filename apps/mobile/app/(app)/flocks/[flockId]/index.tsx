@@ -176,6 +176,14 @@ export default function FlockScreen() {
     ) : null;
 
     const description = flock.description?.trim() ?? "";
+    const summaryError =
+      summary === undefined && summaryQuery.isError && !summaryQuery.isFetching ? (
+        <StateCard
+          message={`Couldn't load the ${linkView.title}.`}
+          actionLabel="Try again"
+          onAction={() => void summaryQuery.refetch()}
+        />
+      ) : null;
 
     if (wide) {
       const about = flockAbout(flock);
@@ -220,6 +228,7 @@ export default function FlockScreen() {
               }}
               onOpen={openTask}
             />
+            {summaryError}
           </Column>
         </Columns>
       );
@@ -254,13 +263,7 @@ export default function FlockScreen() {
           </View>
 
           <SummaryLink view={linkView} onPress={openSummary} />
-          {summary === undefined && summaryQuery.isError && !summaryQuery.isFetching ? (
-            <StateCard
-              message={`Couldn't load the ${linkView.title}.`}
-              actionLabel="Try again"
-              onAction={() => void summaryQuery.refetch()}
-            />
-          ) : null}
+          {summaryError}
         </>
       );
     }
