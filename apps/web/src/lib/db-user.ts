@@ -9,3 +9,12 @@ export function isDbBackedUser<T extends { id?: unknown }>(
 ): usr is T & { id: string; clerkId: string | null } {
   return !!usr && typeof usr.id === "string" && usr.id.length > 0 && "clerkId" in usr;
 }
+
+/**
+ * True when the user row carries a deletion request: the account is being
+ * deleted, so it can no longer read or write anything. A missing row is not
+ * tombstoned (callers handle "missing" separately).
+ */
+export function isTombstoned(u: { deletionRequestedAt?: string | null } | null | undefined): boolean {
+  return u?.deletionRequestedAt != null;
+}

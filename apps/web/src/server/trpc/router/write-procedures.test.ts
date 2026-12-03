@@ -54,6 +54,7 @@ const { expensesRouter } = await import("./expenses");
 const { tasksRouter } = await import("./tasks");
 const { breedsRouter } = await import("./breeds");
 const { onboardingRouter } = await import("./onboarding");
+const { router, signedInProcedure } = await import("../trpc");
 
 /** Resolves the session user for the known Clerk ids (`clerk_dead` is tombstoned), nobody otherwise. */
 const fakeDb = (clerkId: string | null) => ({
@@ -93,6 +94,18 @@ describe("logs.updateLog", () => {
   const valid = { id: "l1", date: "2026-12-01", count: 4, breedId: null, notes: "" };
 
   beforeEach(() => updateLog.mockClear());
+
+  test("a tombstoned account is FORBIDDEN and the service is never called", async () => {
+    const error = await logs("clerk_dead").updateLog(valid).catch((e: unknown) => e as TRPCError);
+    expect(error).toBeInstanceOf(TRPCError);
+    expect(error).toMatchObject({ code: "FORBIDDEN", message: ACCOUNT_DELETION_PENDING });
+    expect(updateLog).not.toHaveBeenCalled();
+  });
+
+  test("an unknown Clerk id is UNAUTHORIZED with the missing-account message", async () => {
+    const error = await logs("clerk_unknown").updateLog(valid).catch((e: unknown) => e as TRPCError);
+    expect(error).toMatchObject({ code: "UNAUTHORIZED", message: MISSING_ACCOUNT_MESSAGE });
+  });
 
   test("no session is UNAUTHORIZED and the service is never called", async () => {
     expect(await code(logs(null).updateLog(valid))).toBe("UNAUTHORIZED");
@@ -452,13 +465,32 @@ describe("onboarding", () => {
     expect(error).toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: "connection lost" });
   });
 
-  // The tombstone guard on protectedProcedure arrives with Task 3 (the `deletionRequestedAt` column); until then a
-  // tombstoned row still passes. Task 3 turns this on.
-  test.todo("a tombstoned account is FORBIDDEN and the service is never called", async () => {
+  test("a tombstoned account is FORBIDDEN and the service is never called", async () => {
     for (const [name, input, service] of procedures) {
       const error = await call("clerk_dead", name, input).catch((e: unknown) => e as TRPCError);
       expect(error).toMatchObject({ code: "FORBIDDEN", message: ACCOUNT_DELETION_PENDING });
       expect(service).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("signedInProcedure", () => {
+  const probe = router({
+    whoami: signedInProcedure.query(({ ctx }) => ctx.clerkUserId),
+  });
+  const select = mock(() => {
+    throw new Error("signedInProcedure must not read the database");
+  });
+  const caller = (userId: string | null) =>
+    probe.createCaller({ auth: { userId }, db: { select } } as never);
+
+  test("no Clerk session is UNAUTHORIZED", async () => {
+    expect(await code(caller(null).whoami())).toBe("UNAUTHORIZED");
+  });
+
+  test("continues with the Clerk id and never touches the database, even for a tombstoned account", async () => {
+    expect(await caller("clerk_dead").whoami()).toBe("clerk_dead");
+    expect(await caller("clerk_nobody").whoami()).toBe("clerk_nobody");
+    expect(select).not.toHaveBeenCalled();
   });
 });

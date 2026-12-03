@@ -1,5 +1,6 @@
 import { currentUsr } from "@lib/auth";
-import { isDbBackedUser } from "@lib/db-user";
+import { isDbBackedUser, isTombstoned } from "@lib/db-user";
+import { ACCOUNT_DELETION_PENDING } from "@flocknerd/shared";
 
 /**
  * The signed-in user's database id. Server actions are reachable by POST from
@@ -12,6 +13,10 @@ export async function requireUserId(): Promise<string> {
   // A Clerk-only fallback user (no database row) is not signed in for our data.
   if (!isDbBackedUser(user)) {
     throw new Error("Unauthorized");
+  }
+  // The account is being deleted: no further reads or writes as this user.
+  if (isTombstoned(user)) {
+    throw new Error(ACCOUNT_DELETION_PENDING);
   }
   return user.id;
 }
