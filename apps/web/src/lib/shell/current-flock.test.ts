@@ -41,6 +41,12 @@ describe("resolveShellFlockId", () => {
     expect(resolve({ selectedId: "gone", defaultFlockId: "c" })).toBe("c");
   });
 
+  test("an archived cookie id (absent from the shell list) gives way to the new default", () => {
+    // The shell list leaves archived flocks out, so "old" is not offered.
+    expect(resolve({ flocks: [{ id: "new" }], selectedId: "old", defaultFlockId: "new" })).toBe("new");
+    expect(resolve({ flocks: [{ id: "b" }, { id: "new" }], selectedId: "old", defaultFlockId: "new" })).toBe("new");
+  });
+
   test("nothing set: the first flock", () => {
     expect(resolve({})).toBe("a");
   });

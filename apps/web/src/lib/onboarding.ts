@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  ONBOARDING_DESCRIPTION_MAX,
+  ONBOARDING_MAX_GROUPS,
+  ONBOARDING_NAME_MAX,
+  ONBOARDING_TYPE_MAX,
+  isDateOnly,
+} from "@flocknerd/shared";
 
 export type FlockSetupIntent =
   | "starting_fresh"
@@ -87,11 +94,28 @@ export const FLOCK_ONBOARDING_STEPS: FlockOnboardingStepDefinition[] = [
   },
 ];
 
-export const FLOCK_ONBOARDING_STEP_COUNT = FLOCK_ONBOARDING_STEPS.length;
 export const FLOCK_ONBOARDING_ROUTE = "/app/onboarding";
 
-export function clampFlockOnboardingStep(step: number): number {
-  return Math.min(Math.max(step, 1), FLOCK_ONBOARDING_STEP_COUNT);
+/** Exactly `/app/onboarding`, with or without a trailing slash, or anything under it. */
+export function isOnboardingPath(pathname: string): boolean {
+  return (
+    pathname === FLOCK_ONBOARDING_ROUTE ||
+    pathname === `${FLOCK_ONBOARDING_ROUTE}/` ||
+    pathname.startsWith(`${FLOCK_ONBOARDING_ROUTE}/`)
+  );
+}
+
+/**
+ * Where the app layout sends a request: into onboarding when it's needed and elsewhere, to Today when it isn't
+ * and on the onboarding route, else nowhere. The two targets are each other's no-redirect case, so no loop.
+ */
+export function appEntryRedirect(x: {
+  needsOnboarding: boolean;
+  onOnboardingRoute: boolean;
+}): "/app/onboarding" | "/app" | null {
+  if (x.needsOnboarding && !x.onOnboardingRoute) return "/app/onboarding";
+  if (!x.needsOnboarding && x.onOnboardingRoute) return "/app";
+  return null;
 }
 
 export function isFlockOnboardingComplete(userLike: {
@@ -136,16 +160,16 @@ export const flockWelcomeSchema = z.object({
 });
 
 export const firstFlockSchema = z.object({
-  name: z.string().trim().min(1, "Name your flock").max(120),
-  description: z.string().trim().max(500).default(""),
-  type: z.string().trim().min(1, "Choose a flock type").max(80),
+  name: z.string().trim().min(1, "Name your flock").max(ONBOARDING_NAME_MAX),
+  description: z.string().trim().max(ONBOARDING_DESCRIPTION_MAX).default(""),
+  type: z.string().trim().min(1, "Choose a flock type").max(ONBOARDING_TYPE_MAX),
 });
 
 export const breedGroupSchema = z.object({
   id: z.string().trim().optional(),
-  name: z.string().trim().min(1, "Add a group name").max(120),
-  breed: z.string().trim().min(1, "Add a breed").max(120),
-  description: z.string().trim().max(500).default(""),
+  name: z.string().trim().min(1, "Add a group name").max(ONBOARDING_NAME_MAX),
+  breed: z.string().trim().min(1, "Add a breed").max(ONBOARDING_NAME_MAX),
+  description: z.string().trim().max(ONBOARDING_DESCRIPTION_MAX).default(""),
   count: z.coerce.number().int().min(1, "Count must be at least 1").max(999),
   averageProduction: z.coerce.number().min(0).max(24).default(0),
 });
@@ -154,7 +178,7 @@ export const breedGroupListSchema = z.object({
   groups: z
     .array(breedGroupSchema)
     .min(1, "Add at least one breed group")
-    .max(8, "Keep onboarding to 8 breed groups or fewer"),
+    .max(ONBOARDING_MAX_GROUPS, `Keep onboarding to ${ONBOARDING_MAX_GROUPS} breed groups or fewer`),
 });
 
 export const firstEggLogSchema = z
@@ -163,14 +187,14 @@ export const firstEggLogSchema = z
     date: z.string().trim().optional(),
     count: z.coerce.number().int().min(1).max(999).optional(),
     breedId: z.string().trim().optional(),
-    notes: z.string().trim().max(500).optional(),
+    notes: z.string().trim().max(ONBOARDING_DESCRIPTION_MAX).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.skipped) {
       return;
     }
 
-    if (!value.date) {
+    if (!value.date || !isDateOnly(value.date)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Choose a log date",

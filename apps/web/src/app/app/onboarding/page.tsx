@@ -1,12 +1,10 @@
 import { currentUsr } from "@lib/auth";
 import type { Breed, Flock } from "@lib/db/schema-postgres";
-import {
-  clampFlockOnboardingStep,
-  normalizeFlockOnboardingContext,
-} from "@lib/onboarding";
+import { normalizeFlockOnboardingContext } from "@lib/onboarding";
+import { clampOnboardingStep } from "@flocknerd/shared";
 import * as flocksService from "../../../services/flocks.service";
 import * as onboardingService from "../../../services/onboarding.service";
-import { OnboardingShell } from "./onboarding-shell";
+import { OnboardingScreen } from "../../../components/homestead/onboarding/OnboardingScreen";
 
 export const metadata = {
   title: "FlockNerd - Onboarding",
@@ -20,11 +18,10 @@ export default async function OnboardingPage(props: any) {
   const searchParams = await props.searchParams;
   const requestedStep = Number(searchParams?.step ?? Number.NaN);
   const onboardingState = await onboardingService.getOnboardingState(user.id);
-  const unlockedStep = clampFlockOnboardingStep(
-    onboardingState.onboardingCurrentStep ?? 1,
-  );
+  const unlockedStep = clampOnboardingStep(onboardingState.onboardingCurrentStep ?? 1);
+  // A fractional `?step` truncates; a non-numeric or infinite one resumes at the unlocked step.
   const currentStep = Number.isFinite(requestedStep)
-    ? clampFlockOnboardingStep(Math.min(requestedStep, unlockedStep))
+    ? clampOnboardingStep(Math.min(requestedStep, unlockedStep))
     : unlockedStep;
   const context = normalizeFlockOnboardingContext(onboardingState.onboardingContext);
   // The saved/default flock may predate ownership checks: show it only if it
@@ -44,7 +41,7 @@ export default async function OnboardingPage(props: any) {
   }
 
   return (
-    <OnboardingShell
+    <OnboardingScreen
       currentStep={currentStep}
       unlockedStep={unlockedStep}
       context={context}

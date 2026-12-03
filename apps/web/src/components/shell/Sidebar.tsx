@@ -2,11 +2,12 @@
 
 import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { LuPlus } from "react-icons/lu";
 import { primaryNav, secondaryNav, type NavKey } from "../../lib/shell/nav";
 import { signOutClearingSelection } from "../../lib/shell/sign-out";
 import { useAddDialog } from "../homestead/add/AddDialogProvider";
+import { ARIA_DISABLED } from "../homestead/ui/Buttons";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 import { FlockSwitcher } from "./FlockSwitcher";
 import { LogoMark } from "./LogoMark";
@@ -14,23 +15,32 @@ import { PRIMARY_ICONS } from "./nav-icons";
 import { COLOR_TRANSITION, FOCUS_RING, NavPill } from "./NavPill";
 import { NotificationsLink } from "./NotificationsLink";
 
-/** Clerk sign-out with a pending state, for onboarding (the shell signs out from Settings); the look comes from the caller. */
+/**
+ * Clerk sign-out with a pending state, for onboarding (the shell signs out from Settings); the look comes from the
+ * caller. While pending it is `aria-disabled` + `aria-busy` (never `disabled`, which drops focus) and ignores clicks.
+ */
 export function SignOutButton({ className }: { className: string }) {
   const { signOut } = useClerk();
   const [pending, setPending] = useState(false);
+  // Synchronous guard: a second click before the pending render lands still sends one sign-out.
+  const sending = useRef(false);
 
   return (
     <button
       type="button"
-      disabled={pending}
-      className={`${className} disabled:cursor-default disabled:opacity-70`}
+      aria-disabled={pending || undefined}
+      aria-busy={pending || undefined}
+      className={`${className} ${ARIA_DISABLED}`}
       onClick={async () => {
+        if (sending.current) return;
+        sending.current = true;
         setPending(true);
         try {
           // The next person on this browser starts on their own default flock.
           await signOutClearingSelection(() => signOut({ redirectUrl: "/" }));
         } catch {
           // Nothing was cleared for good (the helper put the selection back); the button offers it again.
+          sending.current = false;
           setPending(false);
           return;
         }

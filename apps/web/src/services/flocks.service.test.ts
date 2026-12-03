@@ -26,15 +26,18 @@ const getFlockBreedsRepo = mock(
 const getFlockById = mock(async (_db: unknown, _flockId: string) => ({ id: "f1", breeds: [] }));
 const getFlockTasks = mock(async (_db: unknown, _flockId: string) => []);
 const updateFlockRepo = mock(async (_tx: unknown, id: string, _data: unknown) => [{ id }]);
+let stateRows: { id: string; name: string; deleted: boolean | null }[] = [];
+const getFlockStatesByUserId = mock(async (_db: unknown, _userId: string) => stateRows);
 mock.module("../data/flocks.repository", () => ({
   getFlockBasic,
+  getFlockStatesByUserId,
   getFlockBreeds: getFlockBreedsRepo,
   getFlockById,
   getFlockTasks,
   updateFlock: updateFlockRepo,
 }));
 
-const { assertFlockOwner, getFlockBreeds, getFlockWithTasks, updateFlock } = await import(
+const { assertFlockOwner, getUserFlockStates, getFlockBreeds, getFlockWithTasks, updateFlock } = await import(
   "./flocks.service"
 );
 
@@ -162,5 +165,24 @@ describe("updateFlock", () => {
     expect(updateFlockRepo.mock.calls[0]?.[1]).toBe("f1");
     expect(updateFlockRepo.mock.calls[0]?.[2]).toEqual(data);
     expect(result?.id).toBe("f1");
+  });
+});
+
+describe("getUserFlockStates", () => {
+  test.each([
+    ["active and legacy-null rows are active", [{ deleted: false }, { deleted: null }], ["f0", "f1"]],
+    ["deleted-only rows have none active", [{ deleted: true }], []],
+    ["mixed rows keep the active one", [{ deleted: true }, { deleted: false }], ["f1"]],
+    ["no rows", [], []],
+  ] as const)("%s", async (_name, rows, expectedActive) => {
+    stateRows = rows.map((r, i) => ({ id: `f${i}`, name: `Flock ${i}`, deleted: r.deleted }));
+    getFlockStatesByUserId.mockClear();
+    const result = await getUserFlockStates("u1");
+    expect(result.activeFlockIds).toEqual([...expectedActive]);
+    // The shell offers exactly the active flocks, from the same single read and the same filter.
+    expect(result.flocks.map((f) => f.id)).toEqual([...expectedActive]);
+    expect(result.flocks.every((f) => f.name === `Flock ${f.id.slice(1)}`)).toBe(true);
+    expect(getFlockStatesByUserId).toHaveBeenCalledTimes(1);
+    expect(getFlockStatesByUserId.mock.calls[0]?.[1]).toBe("u1");
   });
 });

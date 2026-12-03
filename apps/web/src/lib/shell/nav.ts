@@ -1,3 +1,5 @@
+import { isOnboardingPath } from "@lib/onboarding";
+
 export type NavKey =
   | "today"
   | "trends"
@@ -71,8 +73,9 @@ export const HOMESTEAD_ROUTES: readonly RegExp[] = [
   /^\/app\/flocks\/[^/]+\/summary\/?$/,
 ];
 
+/** The Homestead routes, plus onboarding (its own Homestead screen, no sidebar or tab bar; see AppLayout). */
 export function isHomesteadPath(pathname: string): boolean {
-  return HOMESTEAD_ROUTES.some((route) => route.test(pathname));
+  return isOnboardingPath(pathname) || HOMESTEAD_ROUTES.some((route) => route.test(pathname));
 }
 
 /** The pages that read an old Logs / Expenses bookmark's `?flock=`: exactly `/app`, `/app/trends` and `/app/history`. */

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
+import { ZodError } from "zod";
 
 type Flock = { id: string; userId: string; deleted: boolean };
 let flocks: Record<string, Flock> = {};
@@ -157,9 +158,32 @@ describe("saveFirstEggLog", () => {
     await service.saveFirstEggLog("u1", { ...log, breedId: "myBreed" });
     expect(named("createLog")[0]?.[1]).toMatchObject({ flockId: "mine", breedId: "myBreed", count: 3 });
   });
+
+  test("the log keeps the day as sent, whatever the server's zone", async () => {
+    state = { ...state, defaultFlock: "mine" };
+    await service.saveFirstEggLog("u1", { skipped: false, date: "2026-12-01", count: 3 });
+    expect((named("createLog")[0]?.[1] as Record<string, unknown>).date).toBe("2026-12-01");
+  });
+
+  test("a date that isn't YYYY-MM-DD is rejected and nothing is logged", async () => {
+    state = { ...state, defaultFlock: "mine" };
+    const error = await service
+      .saveFirstEggLog("u1", { skipped: false, date: "12/01/2026", count: 3 })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ZodError);
+    expect((error as ZodError).issues).toEqual([
+      expect.objectContaining({ path: ["date"], message: "Choose a log date" }),
+    ]);
+    expect(named("createLog")).toEqual([]);
+  });
 });
 
 describe("completeOnboarding", () => {
+  test("hands off to Today", async () => {
+    state = { ...state, defaultFlock: "mine" };
+    await expect(service.completeOnboarding("u1")).resolves.toMatchObject({ handoffPath: "/app" });
+  });
+
   test("a foreign default flock is replaced by the user's own onboarding flock", async () => {
     state = { ...state, defaultFlock: "theirs", onboardingContext: { flock: { flockId: "mine" } } };
     await service.completeOnboarding("u1");
