@@ -12,23 +12,47 @@ const record = (name: string, result: unknown = []) => async (...args: unknown[]
 };
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
+// Tracks whether a read happens inside the (retrying) write callback.
+let inTx = false;
+let txRuns = 0;
+const readsInTx: string[] = [];
 mock.module("@lib/db/utils", () => ({
-  withTransaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn({}),
+  withTransaction: async <T>(fn: (tx: unknown) => Promise<T>) => {
+    txRuns++;
+    inTx = true;
+    try {
+      return await fn({});
+    } finally {
+      inTx = false;
+    }
+  },
 }));
+const noteRead = (name: string) => {
+  if (inTx) readsInTx.push(name);
+};
 mock.module("../data/onboarding.repository", () => ({
-  getUserOnboardingState: async () => state,
+  getUserOnboardingState: async () => {
+    noteRead("state");
+    return state;
+  },
   updateUserOnboardingState: async (_db: unknown, _userId: string, values: Record<string, unknown>) => {
     calls.push(["updateState", values]);
     return [{ onboardingCurrentStep: 3, onboardingCompletedAt: "now" }];
   },
 }));
 mock.module("../data/flocks.repository", () => ({
-  getFlockBasic: async (_db: unknown, id: string) => flocks[id],
+  getFlockBasic: async (_db: unknown, id: string) => {
+    noteRead("flock");
+    return flocks[id];
+  },
   updateFlock: record("updateFlock"),
   createFlock: record("createFlock"),
 }));
 mock.module("../data/breeds.repository", () => ({
-  getBreedFlockId: async (_db: unknown, id: string) => breedFlocks[id] ?? null,
+  getBreedFlockId: async (_db: unknown, id: string) => {
+    noteRead("breed");
+    return breedFlocks[id] ?? null;
+  },
   updateBreed: record("updateBreed"),
   createBreed: record("createBreed"),
   deleteBreed: record("deleteBreed"),
@@ -52,6 +76,8 @@ beforeEach(() => {
   breedFlocks = { myBreed: "mine", theirBreed: "theirs" };
   state = { onboardingContext: {}, defaultFlock: null, onboardingCurrentStep: 2 };
   calls.length = 0;
+  txRuns = 0;
+  readsInTx.length = 0;
 });
 
 describe("saveFirstFlock", () => {
@@ -155,5 +181,40 @@ describe("findOwnedFlockId", () => {
 
   test("null when none is owned", async () => {
     expect(await service.findOwnedFlockId("u1", "theirs", null, undefined, "missing")).toBeNull();
+  });
+});
+
+describe("validation happens before any write", () => {
+  test("a foreign breed later in the batch writes nothing and never opens the transaction", async () => {
+    state = { ...state, defaultFlock: "mine" };
+    const error = await service
+      .saveBreedGroups("u1", { groups: [group, { ...group, id: "myBreed" }, { ...group, id: "theirBreed" }] })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TRPCError);
+    expect(txRuns).toBe(0);
+    expect(calls.filter((c) => c[0] !== "updateState")).toEqual([]);
+  });
+
+  test("a foreign egg-log breed never opens the transaction (old log is not deleted)", async () => {
+    state = { ...state, defaultFlock: "mine", onboardingContext: { firstEggLog: { logId: "old" } } };
+    await service
+      .saveFirstEggLog("u1", { skipped: false, date: "2026-12-01", count: 3, breedId: "theirBreed" })
+      .catch(() => undefined);
+    expect(txRuns).toBe(0);
+    expect(named("deleteLog")).toEqual([]);
+  });
+
+  test("the write callbacks do no reads", async () => {
+    state = {
+      ...state,
+      defaultFlock: "mine",
+      onboardingContext: { flock: { flockId: "mine" }, breedGroups: [{ id: "myBreed" }], firstEggLog: { logId: "old" } },
+    };
+    await service.saveFirstFlock("u1", { name: "Hens", description: "", type: "chickens" });
+    await service.saveBreedGroups("u1", { groups: [group] });
+    await service.saveFirstEggLog("u1", { skipped: false, date: "2026-12-01", count: 3, breedId: "myBreed" });
+    expect(txRuns).toBe(3);
+    expect(readsInTx).toEqual([]);
+    expect(named("deleteLog").map((c) => c[1])).toEqual(["old"]);
   });
 });
