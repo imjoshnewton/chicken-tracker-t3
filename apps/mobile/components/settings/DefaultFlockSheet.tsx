@@ -49,21 +49,29 @@ function DefaultFlockList({ flocks, selected, state, onSelect, onRetry }: Defaul
   );
 }
 
+type DefaultFlockSheetProps = {
+  /** True once a sign out is under way: no new choice is sent. */
+  signOutActive?: () => boolean;
+};
+
 /**
  * The flock that opens on Today. One chooser per sheet: a new generation starts whenever the sheet opens or is
  * dismissed, so a request from an earlier opening never reports into this one. The sheet can't be closed while a
- * choice is saving or re-reading.
+ * choice is saving or re-reading. The send and re-read hold the save lock, so a sign out waits for them.
  */
-export const DefaultFlockSheet = forwardRef<SheetHandle>(function DefaultFlockSheet(_props, ref) {
-  const { flocks, selectFlock } = useCurrentFlock();
+export const DefaultFlockSheet = forwardRef<SheetHandle, DefaultFlockSheetProps>(function DefaultFlockSheet(
+  { signOutActive },
+  ref,
+) {
+  const { flocks, selectFlock, beginSave } = useCurrentFlock();
   const userQuery = trpc.auth.getUser.useQuery({ clerkId: "" });
   const setDefaultFlock = trpc.auth.setDefaultFlock.useMutation();
   const utils = trpc.useUtils();
   const sheet = useRef<SheetHandle>(null);
 
   // The chooser lives as long as the sheet; its deps read the latest values through a ref.
-  const deps = useRef({ setDefaultFlock, utils, selectFlock });
-  deps.current = { setDefaultFlock, utils, selectFlock };
+  const deps = useRef({ setDefaultFlock, utils, selectFlock, beginSave, signOutActive });
+  deps.current = { setDefaultFlock, utils, selectFlock, beginSave, signOutActive };
   const [state, setState] = useState<ChooserState>({ kind: "idle" });
   const chooser = useRef<ReturnType<typeof createDefaultFlockChooser> | null>(null);
   if (!chooser.current) {
@@ -78,6 +86,8 @@ export const DefaultFlockSheet = forwardRef<SheetHandle>(function DefaultFlockSh
       },
       onSendError: () => showErrorToast("Couldn't save. Try again."),
       onChange: setState,
+      beginSave: () => deps.current.beginSave(),
+      blocked: () => deps.current.signOutActive?.() ?? false,
     });
   }
 

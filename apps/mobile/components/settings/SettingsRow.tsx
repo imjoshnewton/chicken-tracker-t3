@@ -16,6 +16,8 @@ type SettingsRowProps = {
   trailing?: ReactNode;
   /** Pressable rows get a chevron. */
   onPress?: () => void;
+  /** A pressable row that can't be pressed right now (dimmed). */
+  disabled?: boolean;
   divider?: boolean;
   accessibilityLabel?: string;
 };
@@ -28,6 +30,7 @@ export function SettingsRow({
   valueTone = "accent",
   trailing,
   onPress,
+  disabled = false,
   divider = false,
   accessibilityLabel,
 }: SettingsRowProps) {
@@ -76,10 +79,12 @@ export function SettingsRow({
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={subtitle}
-      style={({ pressed }) => [rowStyle, pressed && pressedStyle.pressed]}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [rowStyle, pressed && pressedStyle.pressed, disabled && styles.disabled]}
     >
       {content}
     </Pressable>
@@ -92,5 +97,6 @@ const styles = StyleSheet.create({
   title: { fontFamily: fontFamily.bodySemi, fontSize: 15 },
   subtitle: { fontFamily: fontFamily.body, fontSize: 12 },
   right: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, maxWidth: "50%" },
+  disabled: { opacity: 0.5 },
   value: { fontFamily: fontFamily.body, fontSize: 14, fontVariant: ["tabular-nums"], flexShrink: 1 },
 });

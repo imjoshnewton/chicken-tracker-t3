@@ -152,7 +152,10 @@ export default function SettingsScreen() {
                         ? "Default flock, couldn't load. Try again"
                         : "Default flock, loading"
                   }
+                  // Once a sign out is under way no new default is saved.
+                  disabled={busyButton}
                   onPress={() => {
+                    if (gate.active()) return;
                     if (userFailed) void userQuery.refetch();
                     else if (userLoaded) defaultSheet.current?.present();
                   }}
@@ -200,7 +203,7 @@ export default function SettingsScreen() {
           </Pressable>
         </ScreenColumn>
       </ScrollView>
-      <DefaultFlockSheet ref={defaultSheet} />
+      <DefaultFlockSheet ref={defaultSheet} signOutActive={gate.active} />
       <AppearanceSheet ref={appearanceSheet} />
     </View>
   );

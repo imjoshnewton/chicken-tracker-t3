@@ -52,6 +52,10 @@ export type ChooserState =
  * The default-flock choice: send once, then re-read before success. A reload that fails leaves the save done
  * (`reloadFailed`); `retryReload` re-reads without re-sending. `reset` (sheet opened or dismissed) starts a new
  * generation: anything still pending from before settles without calling back.
+ *
+ * Optional `beginSave` holds the app's save lock over the send and the re-read (released `"failed"` only when the
+ * send threw, and before `onSaved`, so selecting the flock isn't refused); a stale run still releases it. Optional
+ * `blocked` refuses a new choice (a sign out is under way).
  */
 export function createDefaultFlockChooser(deps: {
   send(id: string): Promise<unknown>;
@@ -59,6 +63,8 @@ export function createDefaultFlockChooser(deps: {
   onSaved(id: string): void;
   onSendError(): void;
   onChange(s: ChooserState): void;
+  beginSave?(): (outcome?: "ok" | "failed") => void;
+  blocked?(): boolean;
 }): {
   choose(id: string): Promise<void>;
   retryReload(): Promise<void>;
@@ -72,8 +78,9 @@ export function createDefaultFlockChooser(deps: {
     state = next;
     deps.onChange(next);
   };
+  const begin = () => deps.beginSave?.() ?? (() => {});
 
-  async function reloadThenFinish(id: string, gen: number) {
+  async function reloadThenFinish(id: string, gen: number, release: (outcome?: "ok" | "failed") => void) {
     set({ kind: "reloading", id });
     let fresh = false;
     try {
@@ -81,6 +88,8 @@ export function createDefaultFlockChooser(deps: {
     } catch {
       fresh = false;
     }
+    // The save is confirmed either way; a failed re-read is still "ok".
+    release("ok");
     if (gen !== generation) return;
     if (fresh) {
       set({ kind: "idle" });
@@ -92,23 +101,36 @@ export function createDefaultFlockChooser(deps: {
 
   return {
     async choose(id) {
-      if (state.kind !== "idle") return;
+      if (state.kind !== "idle" || deps.blocked?.()) return;
       const gen = generation;
-      set({ kind: "saving", id });
+      const release = begin();
+      let ok = false;
       try {
-        await deps.send(id);
-      } catch {
+        set({ kind: "saving", id });
+        try {
+          await deps.send(id);
+          ok = true;
+        } catch {
+          release("failed");
+          if (gen !== generation) return;
+          set({ kind: "idle" });
+          deps.onSendError();
+          return;
+        }
         if (gen !== generation) return;
-        set({ kind: "idle" });
-        deps.onSendError();
-        return;
+        await reloadThenFinish(id, gen, release);
+      } finally {
+        release(ok ? "ok" : "failed");
       }
-      if (gen !== generation) return;
-      await reloadThenFinish(id, gen);
     },
     async retryReload() {
       if (state.kind !== "reloadFailed") return;
-      await reloadThenFinish(state.id, generation);
+      const release = begin();
+      try {
+        await reloadThenFinish(state.id, generation, release);
+      } finally {
+        release("ok");
+      }
     },
     state: () => state,
     reset() {
@@ -132,7 +154,7 @@ export function createSignOutGate(deps: {
   afterSignOut(): void;
   onBlocked(): void;
   onChange(waiting: boolean): void;
-}): { request(): Promise<void>; changed(): Promise<void>; waiting(): boolean } {
+}): { request(): Promise<void>; changed(): Promise<void>; waiting(): boolean; active(): boolean } {
   let phase: "idle" | "waiting" | "signingOut" = "idle";
   let mark = 0;
 
@@ -181,5 +203,7 @@ export function createSignOutGate(deps: {
       await check();
     },
     waiting: () => phase === "waiting",
+    /** A sign out is under way (waiting or signing out): new saves should not start. */
+    active: () => phase !== "idle",
   };
 }
