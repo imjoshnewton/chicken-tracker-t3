@@ -1,14 +1,20 @@
 "use client";
 
-import { flockTypeOptions, refreshAfterFlockChange } from "@flocknerd/shared";
+import { refreshAfterFlockChange } from "@flocknerd/shared";
 import { trpc } from "@utils/trpc";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import { deleteFlock, updateFlock } from "../../../actions/flocks.actions";
-import { createSubmitGuard, flockFormFrom, flockSubmission, type FlockFormState } from "../../../lib/screens/flock-forms";
+import {
+  createSubmitGuard,
+  flockFormFrom,
+  flockSubmission,
+  flockTypeChoices,
+  type FlockFormState,
+} from "../../../lib/screens/flock-forms";
 import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
-import { PrimaryButton } from "../ui/Buttons";
+import { ARIA_DISABLED, PrimaryButton } from "../ui/Buttons";
 import { Chip } from "../ui/Chip";
 import { ConfirmDialog, HsDialog } from "../ui/HsDialog";
 import { FieldError, FIELD_LABEL, TEXT_INPUT } from "./fields";
@@ -30,7 +36,6 @@ const MESSAGES = {
 type FieldKey = keyof typeof MESSAGES;
 
 /** Visible busy state for a button kept focusable (`aria-disabled`, not `disabled`, while busy). */
-const ARIA_DISABLED = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
 
 export function EditFlockDialog({
   open,
@@ -216,7 +221,7 @@ function EditFlockBody({
           Type
         </div>
         <div role="group" aria-labelledby={typeLabelId} className="flex min-w-0 flex-wrap gap-2">
-          {flockTypeOptions.map((t) => (
+          {flockTypeChoices(flock.type).map((t) => (
             <Chip key={t.value} label={t.label} selected={form.type === t.value} onClick={() => update({ type: t.value })} />
           ))}
         </div>
@@ -240,7 +245,6 @@ function EditFlockBody({
         type="submit"
         aria-busy={saving || undefined}
         aria-disabled={saveBlocked || undefined}
-        className={ARIA_DISABLED}
       >
         {saving ? "Saving…" : "Save flock"}
       </PrimaryButton>

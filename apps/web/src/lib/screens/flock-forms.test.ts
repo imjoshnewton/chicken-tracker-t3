@@ -11,6 +11,7 @@ import {
   editYearText,
   flockFormFrom,
   flockSubmission,
+  flockTypeChoices,
   imageFileError,
   imageUploadPath,
   type BreedFormState,
@@ -57,14 +58,35 @@ describe("imageUploadPath", () => {
   });
 });
 
+describe("flockTypeChoices", () => {
+  test("the standard types for a known, empty or missing stored type", () => {
+    const standard = flockTypeChoices(null).map((t) => t.value);
+    expect(standard).toEqual(["chickens", "ducks", "quail", "other"]);
+    expect(flockTypeChoices("").map((t) => t.value)).toEqual(standard);
+    expect(flockTypeChoices("ducks").map((t) => t.value)).toEqual(standard);
+  });
+  test("an unknown stored type is an extra chip, labelled as stored", () => {
+    const choices = flockTypeChoices("Backyard flock");
+    expect(choices).toHaveLength(5);
+    expect(choices[4]).toEqual({ value: "Backyard flock", label: "Backyard flock" });
+  });
+});
+
 describe("flockFormFrom / flockSubmission", () => {
-  test("a stored flock prefills; a missing type defaults to chickens", () => {
+  test("a stored flock prefills; a missing type stays unset, never chickens", () => {
     expect(flockFormFrom({ name: "Coop", description: null, type: null })).toEqual({
       name: "Coop",
       description: "",
-      type: "chickens",
+      type: "",
     });
     expect(flockFormFrom({ name: "Coop", description: "d", type: "ducks" }).type).toBe("ducks");
+  });
+
+  test("an unknown stored type is kept as is, and saved unchanged when untouched", () => {
+    const form = flockFormFrom({ name: "Coop", description: null, type: "Backyard flock" });
+    expect(form.type).toBe("Backyard flock");
+    const sent = flockSubmission(form, { id: "f1", imageUrl: null }, null);
+    expect(sent.ok && sent.input.type).toBe("Backyard flock");
   });
 
   test("trims, and sends an empty imageUrl when there is none", () => {

@@ -2,6 +2,7 @@ import {
   breedDraftFrom,
   breedSavePayload,
   flockSavePayload,
+  flockTypeOptions,
   formatEggsPerYear,
   parseEggsPerYear,
   type BreedCreateInput,
@@ -41,8 +42,15 @@ export function imageUploadPath(userId: string, id: string, f: { type: string })
 
 export type FlockFormState = { name: string; description: string; type: string };
 
+/** The stored type is kept as is: none stays unset (""), and a type outside the chips (onboarding's) stays too. */
 export function flockFormFrom(f: { name: string; description: string | null; type: string | null }): FlockFormState {
-  return { name: f.name, description: f.description ?? "", type: f.type ?? "chickens" };
+  return { name: f.name, description: f.description ?? "", type: f.type ?? "" };
+}
+
+/** The type chips: the standard types, plus the stored type as its own chip when it is none of them. */
+export function flockTypeChoices(stored: string | null): readonly { value: string; label: string }[] {
+  if (!stored || flockTypeOptions.some((t) => t.value === stored)) return flockTypeOptions;
+  return [...flockTypeOptions, { value: stored, label: stored }];
 }
 
 export function flockSubmission(
