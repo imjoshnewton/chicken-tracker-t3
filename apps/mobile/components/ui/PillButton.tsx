@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useTheme } from "../../providers/ThemeProvider";
 import { pressedStyle } from "./pressed";
@@ -12,6 +12,8 @@ type PillButtonProps = {
   /** `md` is 44 pt high; `sm` draws 36 pt inside a 44 pt touch area. */
   size?: "md" | "sm";
   disabled?: boolean;
+  /** A spinner replaces the label inside the same pill; presses are ignored while it shows. */
+  loading?: boolean;
 };
 
 const HEIGHT = { md: 44, sm: 36 } as const;
@@ -23,6 +25,7 @@ export function PillButton({
   tone = "surface",
   size = "md",
   disabled = false,
+  loading = false,
 }: PillButtonProps) {
   const { colors, type } = useTheme();
   const height = HEIGHT[size];
@@ -40,28 +43,38 @@ export function PillButton({
       ]}
     >
       <Text
-        style={[type.label, { fontSize: size === "md" ? 14 : 13, color: colors.primary }]}
+        style={[
+          type.label,
+          { fontSize: size === "md" ? 14 : 13, color: colors.primary },
+          // Kept in the layout (hidden) so the pill keeps the label's width while the spinner shows.
+          loading && styles.hidden,
+        ]}
         numberOfLines={1}
         maxFontSizeMultiplier={1.4}
       >
         {label}
       </Text>
+      {loading ? (
+        <View style={styles.spinner} pointerEvents="none">
+          <ActivityIndicator size="small" color={colors.primary} />
+        </View>
+      ) : null}
     </View>
   );
 
   return (
     <Pressable
       onPress={onPress}
-      disabled={disabled}
+      disabled={disabled || loading}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
+      accessibilityState={loading ? { disabled: true, busy: true } : { disabled }}
       // The small pill draws 36 pt inside a 44 pt frame, so the target and the Accessibility Inspector both read 44
       // (a 36 pt frame with 4 pt of hitSlop would read 36 in the inspector).
       style={({ pressed }) => [
         styles.target,
         disabled && styles.disabled,
-        pressed && !disabled && pressedStyle.pressed,
+        pressed && !disabled && !loading && pressedStyle.pressed,
       ]}
     >
       {pill}
@@ -73,4 +86,6 @@ const styles = StyleSheet.create({
   target: { minHeight: 44, minWidth: 44, justifyContent: "center" },
   pill: { alignItems: "center", justifyContent: "center" },
   disabled: { opacity: 0.4 },
+  hidden: { opacity: 0 },
+  spinner: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
 });
