@@ -9,7 +9,9 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 
 import { fontAssets } from "../constants/theme";
+import { authRoute } from "../lib/accountDeleted";
 import { tokenCache } from "../lib/auth";
+import { deletedMark, useDeletedMark } from "../lib/deletedMarkStore";
 import { ThemeProvider, useTheme } from "../providers/ThemeProvider";
 import { TRPCProvider } from "../providers/TRPCProvider";
 
@@ -24,24 +26,35 @@ export const unstable_settings = {
 SplashScreen.preventAutoHideAsync();
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, signOut } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const { loaded: markLoaded, notice } = useDeletedMark();
+  const deleted = notice !== null;
 
   useEffect(() => {
-    if (!isLoaded) return;
+    void deletedMark.load();
+  }, []);
+
+  // A deleted account's session that outlived the deletion is signed out; the mark keeps it out meanwhile.
+  useEffect(() => {
+    if (isLoaded && markLoaded && deleted && isSignedIn) void signOut().catch(() => {});
+  }, [isLoaded, markLoaded, deleted, isSignedIn, signOut]);
+
+  useEffect(() => {
+    if (!isLoaded || !markLoaded) return;
 
     // The component gallery is reachable without signing in, in development builds only.
     if (__DEV__ && segments[0] === "dev") return;
 
-    const inAuthGroup = segments[0] === "(auth)";
-
-    if (!isSignedIn && !inAuthGroup) {
-      router.replace("/(auth)/sign-in");
-    } else if (isSignedIn && inAuthGroup) {
-      router.replace("/(app)/(tabs)");
-    }
-  }, [isLoaded, isSignedIn, segments]);
+    const route = authRoute({
+      isSignedIn: !!isSignedIn,
+      deleted,
+      inAuthGroup: segments[0] === "(auth)",
+    });
+    if (route === "toSignIn") router.replace("/(auth)/sign-in");
+    else if (route === "toApp") router.replace("/(app)/(tabs)");
+  }, [isLoaded, markLoaded, deleted, isSignedIn, segments]);
 
   return <>{children}</>;
 }

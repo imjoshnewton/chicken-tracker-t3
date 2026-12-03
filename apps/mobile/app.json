@@ -17,6 +17,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.flocknerd.app",
       "appleTeamId": "Z499G7FHGQ",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
         "UISupportedInterfaceOrientations~ipad": [
@@ -44,6 +45,7 @@
       "expo-router",
       "expo-secure-store",
       "expo-image-picker",
+      "expo-apple-authentication",
       "./plugins/withPodDeploymentTarget"
     ],
     "experiments": {

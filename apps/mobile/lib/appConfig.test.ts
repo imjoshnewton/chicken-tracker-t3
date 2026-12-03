@@ -28,3 +28,12 @@ describe("app.json orientation", () => {
     expect(ios.infoPlist?.UIRequiresFullScreen).toBeUndefined();
   });
 });
+
+describe("app.json Sign in with Apple", () => {
+  test("iOS uses Apple sign in", () => {
+    expect((appJson.expo.ios as { usesAppleSignIn?: boolean }).usesAppleSignIn).toBe(true);
+  });
+  test("the Apple authentication plugin is registered", () => {
+    expect(appJson.expo.plugins as unknown[]).toContain("expo-apple-authentication");
+  });
+});

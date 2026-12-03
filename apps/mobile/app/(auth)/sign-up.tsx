@@ -1,110 +1,180 @@
 import { useSignUp } from "@clerk/clerk-expo";
-import { Link, useRouter } from "expo-router";
-import React, { useState } from "react";
+import { useRouter } from "expo-router";
+import { useRef, useState } from "react";
+import { StyleSheet, Text, TextInput, View } from "react-native";
+
+import { AuthField, AuthFrame, AuthLink } from "../../components/auth/AuthFrame";
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-} from "react-native";
-import { colors } from "../../constants/Colors";
+  ProviderButtons,
+  useAuthFlowGuard,
+  useProviderSignIn,
+  useSessionSteps,
+} from "../../components/auth/ProviderButtons";
+import { PrimaryButton } from "../../components/ui/PrimaryButton";
+import { useIsWide } from "../../hooks/useIsWide";
+import { AUTH_MESSAGES, clerkErrorMessage, isEmail } from "../../lib/signIn";
+import { useTheme } from "../../providers/ThemeProvider";
+
+const SIGN_UP_FAILED = "Couldn't create your account. Try again.";
+const ENTER_CODE = "Enter the code from your email.";
 
 export default function SignUpScreen() {
-  const { signUp, setActive, isLoaded } = useSignUp();
+  const { colors, type } = useTheme();
+  const wide = useIsWide();
   const router = useRouter();
+  const { signUp, isLoaded } = useSignUp();
+  const { guard, busy } = useAuthFlowGuard();
+  const { onApple, onGoogle } = useProviderSignIn(guard);
+  const steps = useSessionSteps();
 
+  const [stage, setStage] = useState<"details" | "code">("details");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [pendingVerification, setPendingVerification] = useState(false);
   const [code, setCode] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const codeRef = useRef<TextInput>(null);
 
-  const onSignUp = async () => {
-    if (!isLoaded) return;
-    setLoading(true);
-    setError("");
-    try {
-      await signUp.create({ emailAddress: email, password });
-      await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
-      setPendingVerification(true);
-    } catch (err: any) {
-      setError(err.errors?.[0]?.message || "Sign up failed");
-    } finally {
-      setLoading(false);
+  const disabled = busy !== null;
+
+  const onCreate = () => {
+    if (!isEmail(email)) {
+      setEmailError(AUTH_MESSAGES.email);
+      emailRef.current?.focus();
+      return;
     }
+    if (!password) {
+      setPasswordError(AUTH_MESSAGES.password);
+      passwordRef.current?.focus();
+      return;
+    }
+    void guard
+      .run("email", async () => {
+        setEmailError(null);
+        setPasswordError(null);
+        await steps.prepare();
+        try {
+          if (!isLoaded) throw new Error("Clerk isn't ready");
+          await signUp.create({ emailAddress: email.trim(), password });
+          await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+          setCodeError(null);
+          setStage("code");
+        } catch (e) {
+          setPasswordError(clerkErrorMessage(e, SIGN_UP_FAILED));
+          passwordRef.current?.focus();
+        }
+      })
+      .catch(() => setPasswordError(SIGN_UP_FAILED));
   };
 
-  const onVerify = async () => {
-    if (!isLoaded) return;
-    setLoading(true);
-    setError("");
-    try {
-      const result = await signUp.attemptEmailAddressVerification({ code });
-      if (result.status === "complete") {
-        await setActive({ session: result.createdSessionId });
-        router.replace("/(app)/(tabs)");
-      }
-    } catch (err: any) {
-      setError(err.errors?.[0]?.message || "Verification failed");
-    } finally {
-      setLoading(false);
+  const onVerify = () => {
+    if (!code.trim()) {
+      setCodeError(ENTER_CODE);
+      codeRef.current?.focus();
+      return;
     }
+    void guard
+      .run("email", async () => {
+        setCodeError(null);
+        try {
+          if (!isLoaded) throw new Error("Clerk isn't ready");
+          const result = await signUp.attemptEmailAddressVerification({ code: code.trim() });
+          if (result.status !== "complete" || !result.createdSessionId) throw new Error(result.status ?? "incomplete");
+          await steps.activate(result.createdSessionId);
+          steps.navigate();
+        } catch {
+          setCodeError(AUTH_MESSAGES.code);
+          codeRef.current?.focus();
+        }
+      })
+      .catch(() => setCodeError(AUTH_MESSAGES.code));
   };
 
-  if (pendingVerification) {
+  const footer = (
+    <View style={styles.footer}>
+      <Text style={[type.body, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+        Already have an account?
+      </Text>
+      <AuthLink label="Sign in" disabled={disabled} onPress={() => router.replace("/(auth)/sign-in")} />
+    </View>
+  );
+
+  if (stage === "code") {
     return (
-      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <View style={styles.inner}>
-          <Text style={styles.title}>Verify Email</Text>
-          <Text style={styles.subtitle}>Enter the code sent to {email}</Text>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <TextInput style={styles.input} placeholder="Verification code" placeholderTextColor={colors.gray[400]} value={code} onChangeText={setCode} keyboardType="number-pad" accessibilityLabel="Verification code" />
-          <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]} onPress={onVerify} disabled={loading} accessibilityLabel="Verify email" accessibilityRole="button">
-            {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>Verify</Text>}
-          </TouchableOpacity>
-        </View>
-      </KeyboardAvoidingView>
+      <AuthFrame title="Check your email">
+        <Text style={[type.body, { color: colors.text }]} maxFontSizeMultiplier={1.4}>
+          We sent a code to {email.trim()}.
+        </Text>
+        <AuthField
+          label="Verification code"
+          inputRef={codeRef}
+          value={code}
+          onChangeText={(t) => {
+            setCode(t);
+            if (codeError) setCodeError(null);
+          }}
+          error={codeError}
+          editable={!disabled}
+          textContentType="oneTimeCode"
+          autoComplete="one-time-code"
+          keyboardType="number-pad"
+          autoFocus
+          returnKeyType="done"
+          onSubmitEditing={onVerify}
+        />
+        <PrimaryButton label="Verify" onPress={onVerify} disabled={disabled} loading={busy === "email"} />
+        {footer}
+      </AuthFrame>
     );
   }
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <View style={styles.inner}>
-        <Text style={styles.title}>FlockNerd</Text>
-        <Text style={styles.subtitle}>Create your account</Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <TextInput style={styles.input} placeholder="Email" placeholderTextColor={colors.gray[400]} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" accessibilityLabel="Email" />
-        <TextInput style={styles.input} placeholder="Password" placeholderTextColor={colors.gray[400]} value={password} onChangeText={setPassword} secureTextEntry accessibilityLabel="Password" />
-        <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]} onPress={onSignUp} disabled={loading} accessibilityLabel="Sign up" accessibilityRole="button">
-          {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>Sign Up</Text>}
-        </TouchableOpacity>
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Already have an account? </Text>
-          <Link href="/(auth)/sign-in" asChild>
-            <TouchableOpacity accessibilityLabel="Sign in" accessibilityRole="link"><Text style={styles.link}>Sign In</Text></TouchableOpacity>
-          </Link>
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+    <AuthFrame title={wide ? "Create account" : undefined}>
+      <ProviderButtons busy={busy} onApple={onApple} onGoogle={onGoogle} />
+      <AuthField
+        label="Email address"
+        inputRef={emailRef}
+        value={email}
+        onChangeText={(t) => {
+          setEmail(t);
+          if (emailError) setEmailError(null);
+        }}
+        error={emailError}
+        editable={!disabled}
+        textContentType="emailAddress"
+        autoComplete="email"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="next"
+        onSubmitEditing={() => passwordRef.current?.focus()}
+      />
+      <AuthField
+        label="Password"
+        inputRef={passwordRef}
+        value={password}
+        onChangeText={(t) => {
+          setPassword(t);
+          if (passwordError) setPasswordError(null);
+        }}
+        error={passwordError}
+        editable={!disabled}
+        secureTextEntry
+        textContentType="newPassword"
+        autoComplete="new-password"
+        autoCapitalize="none"
+        returnKeyType="go"
+        onSubmitEditing={onCreate}
+      />
+      <PrimaryButton label="Create account" onPress={onCreate} disabled={disabled} loading={busy === "email"} />
+      {footer}
+    </AuthFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  inner: { flex: 1, justifyContent: "center", paddingHorizontal: 24 },
-  title: { fontSize: 36, fontWeight: "bold", color: colors.primary, textAlign: "center", marginBottom: 8 },
-  subtitle: { fontSize: 16, color: colors.gray[500], textAlign: "center", marginBottom: 32 },
-  input: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[200], borderRadius: 12, padding: 16, fontSize: 16, marginBottom: 12, color: colors.gray[900] },
-  button: { backgroundColor: colors.primary, borderRadius: 12, padding: 16, alignItems: "center", marginTop: 8 },
-  buttonDisabled: { opacity: 0.7 },
-  buttonText: { color: colors.white, fontSize: 16, fontWeight: "600" },
-  error: { color: colors.accent1, textAlign: "center", marginBottom: 16 },
-  footer: { flexDirection: "row", justifyContent: "center", marginTop: 24 },
-  footerText: { color: colors.gray[500] },
-  link: { color: colors.primary, fontWeight: "600" },
+  footer: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", columnGap: 6 },
 });
