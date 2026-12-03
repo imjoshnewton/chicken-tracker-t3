@@ -26,7 +26,7 @@ type FormProps = {
 const modeOptions = [{ value: "expense", label: "Expense" }];
 
 // Rendered inside the Sheet portal: everything arrives as props from AddSheet's body.
-function ExpenseForm({ draft, today, saving, showPicker, onPatch, onTogglePicker, onSave }: FormProps) {
+export function ExpenseForm({ draft, today, saving, showPicker, onPatch, onTogglePicker, onSave }: FormProps) {
   const { colors, type, radius } = useTheme();
   const amount = parseAmount(draft.amount);
 
@@ -55,7 +55,11 @@ function ExpenseForm({ draft, today, saving, showPicker, onPatch, onTogglePicker
             placeholderTextColor={colors.textMuted}
             accessibilityLabel="Amount in dollars"
             maxFontSizeMultiplier={1.2}
-            style={[type.bigNumber, styles.amountInput, { color: colors.text }]}
+            // No lineHeight: on iOS a single-line input with one draws its text at the top of the box.
+            style={[
+              styles.amountInput,
+              { fontFamily: type.bigNumber.fontFamily, fontSize: type.bigNumber.fontSize, color: colors.text },
+            ]}
           />
         </View>
       </View>
@@ -214,9 +218,9 @@ export const AddSheet = forwardRef<{ present(): void }>(function AddSheet(_props
 const styles = StyleSheet.create({
   form: { gap: 14 },
   field: { gap: 6 },
-  amountRow: { flexDirection: "row", alignItems: "center", gap: 6, borderBottomWidth: 2, paddingBottom: 4 },
+  amountRow: { flexDirection: "row", alignItems: "baseline", gap: 4, borderBottomWidth: 2 },
   dollar: { fontFamily: "BricolageGrotesque_800ExtraBold", fontSize: 32 },
-  amountInput: { flex: 1, fontVariant: ["tabular-nums"], paddingVertical: 4 },
+  amountInput: { flex: 1, minHeight: 60, fontVariant: ["tabular-nums"], paddingVertical: 0 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   memo: { height: 48, borderWidth: 1, paddingHorizontal: 14 },
 });

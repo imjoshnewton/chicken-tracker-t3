@@ -47,7 +47,8 @@ export const CountPadSheet = forwardRef<SheetHandle, CountPadSheetProps>(functio
         onSubmitEditing={submit}
         accessibilityLabel="Eggs today"
         style={[
-          type.bigNumber,
+          // No lineHeight: on iOS a single-line input with one draws its text at the top of the box.
+          { fontFamily: type.bigNumber.fontFamily, fontSize: type.bigNumber.fontSize },
           styles.input,
           {
             color: colors.text,
