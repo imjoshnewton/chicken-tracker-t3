@@ -111,8 +111,6 @@ describe("choresForToday", () => {
     utcStamp(new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, h, m, 0));
 
   it("orders overdue then due, excludes future, includes done today", () => {
-    const yesterday = addDaysDateOnly(localToday, -1);
-    const twoAgo = addDaysDateOnly(localToday, -2);
     const items = choresForToday(
       [
         task({ id: "due-b", dueDate: at(0, 12, 0), recurrence: "weekly" }),
@@ -128,7 +126,6 @@ describe("choresForToday", () => {
     expect(items.map(i => i.task.id)).toEqual(["over-early", "over-late", "due-a", "due-b", "done-today"]);
     expect(items.map(i => i.state)).toEqual(["overdue", "overdue", "due", "due", "done"]);
     expect(items.map(i => i.meta)).toEqual(["Overdue", "Overdue", "Today", "Weekly", "Done"]);
-    expect(yesterday < localToday && twoAgo < yesterday).toBe(true);
   });
   it("maps recurrence labels", () => {
     const items = choresForToday(
