@@ -42,6 +42,7 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
   const utils = trpc.useContext();
   const { beginSave } = useCurrentFlock();
   const [saving, setSaving] = React.useState(false);
+  const inFlight = React.useRef(false);
   const createExpense = trpc.expenses.createExpense.useMutation();
 
   // The form cannot be closed while the request is in flight.
@@ -63,7 +64,7 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
   }, [visible]);
 
   const handleSubmit = async () => {
-    if (saving) return;
+    if (inFlight.current) return;
     const numAmount = parseFloat(amount);
     if (!numAmount || numAmount <= 0) { showErrorToast("Enter a valid amount"); return; }
     const input = {
@@ -73,6 +74,7 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
       category,
       memo: memo || undefined,
     };
+    inFlight.current = true;
     const release = beginSave();
     setSaving(true);
     try {
@@ -88,6 +90,7 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
       setSaving(false);
       showErrorToast("Failed to log expense");
     } finally {
+      inFlight.current = false;
       release();
     }
   };

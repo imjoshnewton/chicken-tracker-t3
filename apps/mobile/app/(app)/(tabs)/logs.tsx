@@ -115,9 +115,11 @@ export default function LogsScreen() {
         onEndReachedThreshold={0.5}
         ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ paddingVertical: 16 }} color={colors.primary} /> : null}
       />
-      <TouchableOpacity style={[styles.fab, { bottom: inset.fabBottom }]} onPress={() => setShowLogEggs(true)} activeOpacity={0.8} accessibilityLabel="Log eggs" accessibilityRole="button">
-        <Text style={styles.fabPlus}>+</Text>
-      </TouchableOpacity>
+      {defaultFlock && (
+        <TouchableOpacity style={[styles.fab, { bottom: inset.fabBottom }]} onPress={() => setShowLogEggs(true)} activeOpacity={0.8} accessibilityLabel="Log eggs" accessibilityRole="button">
+          <Text style={styles.fabPlus}>+</Text>
+        </TouchableOpacity>
+      )}
       {defaultFlock && (
         <LogEggsModal
           visible={showLogEggs}

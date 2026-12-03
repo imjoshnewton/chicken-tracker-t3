@@ -43,6 +43,7 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
   const utils = trpc.useContext();
   const { beginSave } = useCurrentFlock();
   const [saving, setSaving] = React.useState(false);
+  const inFlight = React.useRef(false);
   const createLog = trpc.logs.createLog.useMutation();
 
   // The form cannot be closed while the request is in flight.
@@ -64,7 +65,7 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
   }, [visible]);
 
   const handleSubmit = async () => {
-    if (saving) return;
+    if (inFlight.current) return;
     if (count <= 0) { showErrorToast("Add at least 1 egg"); return; }
     // The target (flock, day, values) is captured now and the result applies only to it.
     const input = {
@@ -74,6 +75,7 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
       breedId,
       notes: notes || undefined,
     };
+    inFlight.current = true;
     const release = beginSave();
     setSaving(true);
     try {
@@ -92,6 +94,7 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
       setSaving(false);
       showErrorToast("Failed to log eggs");
     } finally {
+      inFlight.current = false;
       release();
     }
   };

@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 
 import { useCurrentFlock } from "../../providers/CurrentFlockProvider";
 import { useTheme } from "../../providers/ThemeProvider";
@@ -24,7 +24,7 @@ type SwitcherListProps = {
 function SwitcherList({ flocks, currentId, saving, onSelect, onOpen, onAdd, currentName }: SwitcherListProps) {
   const { colors } = useTheme();
   return (
-    <View style={styles.list}>
+    <View>
       {flocks.map((f) => {
         const selected = f.id === currentId;
         return (
@@ -79,8 +79,7 @@ export const FlockSwitcherSheet = forwardRef<SheetHandle, FlockSwitcherSheetProp
         currentName={flock?.name ?? null}
         saving={saving}
         onSelect={(id) => {
-          selectFlock(id);
-          sheet.current?.dismiss();
+          if (selectFlock(id)) sheet.current?.dismiss();
         }}
         onOpen={() => {
           if (!flockId) return;
@@ -94,8 +93,4 @@ export const FlockSwitcherSheet = forwardRef<SheetHandle, FlockSwitcherSheetProp
       />
     </Sheet>
   );
-});
-
-const styles = StyleSheet.create({
-  list: { gap: 0 },
 });

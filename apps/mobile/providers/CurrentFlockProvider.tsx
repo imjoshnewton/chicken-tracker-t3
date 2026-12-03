@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { createSaveLock, resolveCurrentFlockId } from "../lib/currentFlock";
+import { createSaveLock, currentFlockState } from "../lib/currentFlock";
 import { trpc } from "../lib/trpc";
 
 type FlockSummary = { id: string; name: string };
@@ -10,7 +10,10 @@ type CurrentFlockValue = {
   flock: FlockSummary | null;
   flocks: FlockSummary[];
   isLoading: boolean;
-  selectFlock(id: string): void;
+  error: unknown | null;
+  retry(): void;
+  /** Returns false (and changes nothing) while a save holds the lock. */
+  selectFlock(id: string): boolean;
   saving: boolean;
   beginSave(): () => void;
 };
@@ -30,13 +33,28 @@ export function CurrentFlockProvider({ children }: { children: ReactNode }) {
     [flocksQuery.data],
   );
   const defaultFlockId = (userQuery.data as { defaultFlock?: string | null } | null | undefined)?.defaultFlock;
-  const flockId = resolveCurrentFlockId(flocks, defaultFlockId, selectedId);
+  const state = currentFlockState({
+    flocks,
+    flocksStatus: flocksQuery.status,
+    defaultFlockId,
+    userStatus: userQuery.status,
+    selectedId,
+  });
+  const flockId = state.flockId;
   const flock = flocks.find((f) => f.id === flockId) ?? null;
 
   const selectFlock = useCallback((id: string) => {
-    if (lock.current?.saving()) return;
+    if (lock.current?.saving()) return false;
     setSelectedId(id);
+    return true;
   }, []);
+  const { refetch: refetchFlocks } = flocksQuery;
+  const { refetch: refetchUser } = userQuery;
+  const retry = useCallback(() => {
+    void refetchFlocks();
+    void refetchUser();
+  }, [refetchFlocks, refetchUser]);
+  const error = state.error ? (flocksQuery.error ?? userQuery.error ?? true) : null;
   const beginSave = useCallback(() => lock.current!.begin(), []);
 
   const value = useMemo<CurrentFlockValue>(
@@ -44,12 +62,14 @@ export function CurrentFlockProvider({ children }: { children: ReactNode }) {
       flockId,
       flock,
       flocks,
-      isLoading: flocksQuery.isLoading || userQuery.isLoading,
+      isLoading: state.isLoading,
+      error,
+      retry,
       selectFlock,
       saving,
       beginSave,
     }),
-    [flockId, flock, flocks, flocksQuery.isLoading, userQuery.isLoading, selectFlock, saving, beginSave],
+    [flockId, flock, flocks, state.isLoading, error, retry, selectFlock, saving, beginSave],
   );
 
   return <CurrentFlockContext.Provider value={value}>{children}</CurrentFlockContext.Provider>;

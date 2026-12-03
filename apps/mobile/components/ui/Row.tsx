@@ -16,7 +16,7 @@ type RowProps = {
   done?: boolean;
   /** Row toggles `done` (a chore): exposed as a checkbox with checked state instead of a button. */
   toggle?: boolean;
-  /** Marks the row as the selected option (a picker row). */
+  /** Marks a non-toggle pressable row as the selected (or, when false, unselected) option of a picker. Leave undefined for plain buttons. */
   selected?: boolean;
   /** Pressable row that cannot be pressed right now. */
   disabled?: boolean;
@@ -33,7 +33,7 @@ export function Row({
   divider = true,
   done = false,
   toggle = false,
-  selected = false,
+  selected,
   disabled = false,
   accessibilityLabel,
 }: RowProps) {
@@ -83,9 +83,9 @@ export function Row({
         onPress={onPress}
         disabled={disabled}
         accessibilityRole={toggle ? "checkbox" : "button"}
-        accessibilityState={toggle ? { checked: done, disabled } : { selected, disabled }}
+        accessibilityState={toggle ? { checked: done, disabled } : { disabled, ...(selected === undefined ? {} : { selected }) }}
         accessibilityLabel={accessibilityLabel ?? (meta ? `${title}, ${meta}` : title)}
-        style={({ pressed }) => [rowStyle, pressed && pressedStyle.pressed]}
+        style={({ pressed }) => [rowStyle, pressed && pressedStyle.pressed, disabled && styles.disabled]}
       >
         {content}
       </Pressable>
@@ -102,5 +102,6 @@ export function Row({
 const styles = StyleSheet.create({
   row: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 12 },
   title: { flexGrow: 1, flexShrink: 1 },
+  disabled: { opacity: 0.5 },
   done: { textDecorationLine: "line-through" },
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createSaveLock, resolveCurrentFlockId } from "./currentFlock";
+import { createSaveLock, currentFlockState, resolveCurrentFlockId } from "./currentFlock";
 
 const a = { id: "a" };
 const b = { id: "b" };
@@ -50,5 +50,26 @@ describe("createSaveLock", () => {
     await Promise.reject(new Error("x")).catch(() => {}).finally(release);
     expect(lock.saving()).toBe(false);
     expect(changes).toEqual([true, false]);
+  });
+});
+
+describe("currentFlockState", () => {
+  const base = { flocks: [a, b], flocksStatus: "success" as const, defaultFlockId: "b", userStatus: "success" as const, selectedId: null };
+  it("flocks success + user pending is null and loading", () => {
+    expect(currentFlockState({ ...base, userStatus: "pending", defaultFlockId: undefined })).toEqual({ flockId: null, isLoading: true, error: false });
+  });
+  it("flocks pending is null and loading", () => {
+    expect(currentFlockState({ ...base, flocksStatus: "pending", flocks: [] })).toEqual({ flockId: null, isLoading: true, error: false });
+  });
+  it("user error is null and error, never flocks[0]", () => {
+    expect(currentFlockState({ ...base, userStatus: "error", defaultFlockId: undefined })).toEqual({ flockId: null, isLoading: false, error: true });
+  });
+  it("flocks error is null and error", () => {
+    expect(currentFlockState({ ...base, flocksStatus: "error" })).toEqual({ flockId: null, isLoading: false, error: true });
+  });
+  it("both success resolves as before", () => {
+    expect(currentFlockState(base)).toEqual({ flockId: "b", isLoading: false, error: false });
+    expect(currentFlockState({ ...base, selectedId: "a" }).flockId).toBe("a");
+    expect(currentFlockState({ ...base, flocks: [] })).toEqual({ flockId: null, isLoading: false, error: false });
   });
 });
