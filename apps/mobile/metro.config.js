@@ -18,8 +18,10 @@ config.resolver.nodeModulesPaths = [
 
 // 3. Force ALL react/react-native imports to resolve to a single copy
 //    This prevents duplicate React instances across the monorepo
-const reactPath = path.resolve(projectRoot, "node_modules/react");
-const reactNativePath = path.resolve(monorepoRoot, "node_modules/react-native");
+//    Resolve from wherever bun installed them (hoisted to the root or local).
+const packageDir = (name) => path.dirname(require.resolve(`${name}/package.json`, { paths: [projectRoot] }));
+const reactPath = packageDir("react");
+const reactNativePath = packageDir("react-native");
 
 const originalResolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
