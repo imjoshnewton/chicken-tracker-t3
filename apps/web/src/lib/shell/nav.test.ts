@@ -182,6 +182,8 @@ describe("isHomesteadPath", () => {
     "/app/settings/",
     "/app/onboarding",
     "/app/onboarding/",
+    // The same paths the layout treats as onboarding (isOnboardingPath), so the two never disagree.
+    "/app/onboarding/x",
   ])("%s -> true", (path) => {
     expect(isHomesteadPath(path)).toBe(true);
   });
@@ -201,7 +203,6 @@ describe("isHomesteadPath", () => {
     "/app/settings/x",
     "/app/settingsx",
     "/app/onboardingx",
-    "/app/onboarding/x",
     "/app//",
     "/",
     "",
