@@ -30,7 +30,7 @@ function Cell({ label, value, note, fill, border, labelColor, valueColor, noteCo
       accessible
       accessibilityLabel={`${label}, ${value}, ${note}`}
     >
-      <Text style={[styles.label, { color: labelColor }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+      <Text style={[styles.label, { color: labelColor }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
         {label}
       </Text>
       <Text
