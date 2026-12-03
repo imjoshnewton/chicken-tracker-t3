@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  App Store Connect / TestFlight export (scripts/build-ios.sh --app-store).
+  destination "export" writes an .ipa to upload with Xcode Organizer or Transporter;
+  --upload copies this file with destination "upload" so Xcode sends it to App
+  Store Connect itself. Diawi keeps using ExportOptions.plist.
+  Manual signing: the "Apple Distribution" certificate in this Mac's login
+  keychain and the "FlockNerd App Store (API)" profile (both made with the
+  App Store Connect API key; see README "Signing and upload").
+-->
+<plist version="1.0">
+<dict>
+    <key>method</key>
+    <string>app-store-connect</string>
+    <key>destination</key>
+    <string>export</string>
+    <key>signingStyle</key>
+    <string>manual</string>
+    <key>signingCertificate</key>
+    <string>Apple Distribution</string>
+    <key>provisioningProfiles</key>
+    <dict>
+        <key>com.flocknerd.app</key>
+        <string>FlockNerd App Store (API)</string>
+    </dict>
+    <key>teamID</key>
+    <string>Z499G7FHGQ</string>
+    <key>uploadSymbols</key>
+    <true/>
+    <key>manageAppVersionAndBuildNumber</key>
+    <false/>
+    <key>stripSwiftSymbols</key>
+    <true/>
+</dict>
+</plist>
