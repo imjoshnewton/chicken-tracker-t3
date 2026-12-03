@@ -1,6 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { TRPCError } from "@trpc/server";
-import { IMAGE_MAX_BYTES, imageExtension } from "@flocknerd/shared";
+import { imageExtension } from "@flocknerd/shared";
 import { db } from "@lib/db";
 import { firebaseDownloadUrl, signPhotoUpload } from "@lib/firebase-admin";
 import * as breedsRepo from "../data/breeds.repository";
@@ -9,10 +9,15 @@ import { assertFlockOwner } from "./flocks.service";
 /** How long a signed upload URL stays valid. */
 const UPLOAD_TTL_MS = 10 * 60 * 1000;
 
+/** The one message any signing failure shows; the original error is kept only as its cause. */
+const unavailable = (cause?: unknown) =>
+  new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Photo uploads aren't available right now", cause });
+
 /**
  * A short-lived signed PUT for one breed photo in the caller's own flock. The object path is
  * scoped to the caller, flock and breed (or a draft id for a breed not saved yet); the signature
- * fixes the content type, the download token and the size limit.
+ * fixes the content type, the download token and the declared size (already capped at
+ * IMAGE_MAX_BYTES by the router).
  */
 export const createBreedPhotoUpload = async (
   input: { flockId: string; breedId?: string; contentType: string; size: number },
@@ -36,15 +41,15 @@ export const createBreedPhotoUpload = async (
   const token = crypto.randomUUID();
   const expiresAt = new Date(now.getTime() + UPLOAD_TTL_MS);
 
-  const signed = await signPhotoUpload({
-    path,
-    contentType: input.contentType,
-    maxBytes: IMAGE_MAX_BYTES,
-    token,
-    expiresAt,
-  });
+  let signed: Awaited<ReturnType<typeof signPhotoUpload>>;
+  try {
+    signed = await signPhotoUpload({ path, contentType: input.contentType, size: input.size, token, expiresAt });
+  } catch (error) {
+    // Admin init, key parsing and GCS/IAM errors can name the service account; never pass them on.
+    throw unavailable(error);
+  }
   if (!signed) {
-    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Photo uploads aren't available right now" });
+    throw unavailable();
   }
 
   return {

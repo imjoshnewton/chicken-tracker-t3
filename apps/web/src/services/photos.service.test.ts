@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
-import { IMAGE_MAX_BYTES } from "@flocknerd/shared";
 
 // u1 owns f1; any other flock is another user's (or missing).
 const assertFlockOwner = mock(async (flockId: string, userId: string) => {
@@ -10,21 +9,24 @@ const assertFlockOwner = mock(async (flockId: string, userId: string) => {
 const breedFlocks: Record<string, string> = { b1: "f1", b2: "f2" };
 const getBreedFlockId = mock(async (_db: unknown, breedId: string) => breedFlocks[breedId] ?? null);
 
-type SignParams = { path: string; contentType: string; maxBytes: number; token: string; expiresAt: Date };
-let signerResult: "ok" | "null" = "ok";
-const signPhotoUpload = mock(async (p: SignParams) =>
-  signerResult === "null"
+type SignParams = { path: string; contentType: string; size: number; token: string; expiresAt: Date };
+let signerResult: "ok" | "null" | "throw" = "ok";
+const signPhotoUpload = mock(async (p: SignParams) => {
+  if (signerResult === "throw") {
+    throw new Error("Failed to parse private key; FIREBASE svc@proj.iam.gserviceaccount.com lacks storage.objects.create");
+  }
+  return signerResult === "null"
     ? null
     : {
         url: "https://signed",
         headers: {
           "x-goog-meta-firebaseStorageDownloadTokens": p.token,
-          "x-goog-content-length-range": `0,${p.maxBytes}`,
+          "x-goog-content-length-range": `1,${p.size}`,
           "Content-Type": p.contentType,
         },
         bucket: "b",
-      },
-);
+      };
+});
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
@@ -91,10 +93,10 @@ describe("createBreedPhotoUpload", () => {
     expect(lastSign().path).not.toBe(first);
   });
 
-  test("the signer gets the content type, the shared size limit and a 10 minute expiry", async () => {
-    const result = await createBreedPhotoUpload({ flockId: "f1", contentType: "image/webp", size: 10 }, "u1", now);
+  test("the signer gets the content type, the declared size and a 10 minute expiry", async () => {
+    const result = await createBreedPhotoUpload({ flockId: "f1", contentType: "image/webp", size: 204800 }, "u1", now);
     expect(lastSign().contentType).toBe("image/webp");
-    expect(lastSign().maxBytes).toBe(IMAGE_MAX_BYTES);
+    expect(lastSign().size).toBe(204800);
     expect(lastSign().expiresAt.getTime()).toBe(now.getTime() + 600_000);
     expect(result.expiresAt).toBe(new Date(now.getTime() + 600_000).toISOString());
   });
@@ -127,5 +129,15 @@ describe("createBreedPhotoUpload", () => {
     expect(error.code).toBe("INTERNAL_SERVER_ERROR");
     expect(error.message).toBe("Photo uploads aren't available right now");
     expect(error.message).not.toContain("FIREBASE");
+  });
+
+  test("a signing failure is the same generic error, keeping the original only as its cause", async () => {
+    signerResult = "throw";
+    const error = await code(createBreedPhotoUpload({ flockId: "f1", contentType: "image/jpeg", size: 10 }, "u1", now));
+    expect(error.code).toBe("INTERNAL_SERVER_ERROR");
+    expect(error.message).toBe("Photo uploads aren't available right now");
+    expect(error.message).not.toContain("FIREBASE");
+    expect(error.message).not.toContain("private key");
+    expect((error.cause as Error).message).toContain("Failed to parse private key");
   });
 });

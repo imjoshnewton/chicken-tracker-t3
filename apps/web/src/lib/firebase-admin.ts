@@ -52,7 +52,8 @@ export type PhotoBucket = {
 export type PhotoSignParams = {
   path: string;
   contentType: string;
-  maxBytes: number;
+  /** The declared size in bytes; the upload must be exactly this many bytes, and at least 1. */
+  size: number;
   token: string;
   expiresAt: Date;
 };
@@ -61,18 +62,18 @@ export type SignedPhotoUpload = { url: string; headers: Record<string, string>; 
 
 /**
  * A signer for single-object PUT uploads. The signature covers the content type, the download
- * token metadata and the allowed size range, so the uploader must send exactly those headers.
+ * token metadata and the declared size (1 byte at least), so the uploader must send exactly those headers.
  * Null when no bucket is configured.
  */
 export function createPhotoSigner(
   getBucket: () => Promise<PhotoBucket | null>,
 ): (p: PhotoSignParams) => Promise<SignedPhotoUpload | null> {
-  return async ({ path, contentType, maxBytes, token, expiresAt }) => {
+  return async ({ path, contentType, size, token, expiresAt }) => {
     const bucket = await getBucket();
     if (!bucket) return null;
     const extensionHeaders = {
       "x-goog-meta-firebaseStorageDownloadTokens": token,
-      "x-goog-content-length-range": `0,${maxBytes}`,
+      "x-goog-content-length-range": `1,${size}`,
     };
     const [url] = await bucket.file(path).getSignedUrl({
       version: "v4",

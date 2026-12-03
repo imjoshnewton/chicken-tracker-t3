@@ -53,7 +53,7 @@ describe("createPhotoSigner", () => {
   const params = {
     path: "uploads/u1/flocks/f1/breeds/b1-x.jpg",
     contentType: "image/jpeg",
-    maxBytes: 5242880,
+    size: 204800,
     token: "tok",
     expiresAt: expires,
   };
@@ -79,7 +79,7 @@ describe("createPhotoSigner", () => {
       contentType: "image/jpeg",
       extensionHeaders: {
         "x-goog-meta-firebaseStorageDownloadTokens": "tok",
-        "x-goog-content-length-range": "0,5242880",
+        "x-goog-content-length-range": "1,204800",
       },
     });
     expect((getSignedUrl.mock.calls[0]?.[0] as { expires: Date }).expires).toBe(expires);
@@ -87,7 +87,7 @@ describe("createPhotoSigner", () => {
       url: "https://signed",
       headers: {
         "x-goog-meta-firebaseStorageDownloadTokens": "tok",
-        "x-goog-content-length-range": "0,5242880",
+        "x-goog-content-length-range": "1,204800",
         "Content-Type": "image/jpeg",
       },
       bucket: "bucket-name",
