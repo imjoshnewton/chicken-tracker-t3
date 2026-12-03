@@ -50,5 +50,10 @@ describe("date-input", () => {
     test("rejects an impossible today", () => {
       expect(parse("2026-02", "2026-02-30")).toBe(false);
     });
+
+    test("a malformed today fails validation instead of throwing", () => {
+      expect(() => parse("2026-12", "garbage")).not.toThrow();
+      expect(parse("2026-12", "garbage")).toBe(false);
+    });
   });
 });

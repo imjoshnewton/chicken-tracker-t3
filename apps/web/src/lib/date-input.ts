@@ -30,4 +30,5 @@ export const monthSummaryInput = z
     month: z.string().refine(isMonthString),
     today: z.string().refine(isDateOnly),
   })
-  .refine((v) => v.month <= monthOfDateOnly(v.today));
+  // Object refines run even when a field failed, so guard `today` before deriving its month.
+  .refine((v) => isDateOnly(v.today) && v.month <= monthOfDateOnly(v.today));
