@@ -15,9 +15,11 @@ type TrendChartProps = {
   fromLabel: string;
   toLabel: string;
   a11y: { label: string; value: string };
+  /** Passed to TrendBars (default 110; wide Trends 220). */
+  barHeight?: number;
 };
 
-export function TrendChart({ summary, bars, targetRatio, target, fromLabel, toLabel, a11y }: TrendChartProps) {
+export function TrendChart({ summary, bars, targetRatio, target, fromLabel, toLabel, a11y, barHeight }: TrendChartProps) {
   const { colors, type } = useTheme();
   const showTarget = target !== null && target > 0;
 
@@ -48,6 +50,7 @@ export function TrendChart({ summary, bars, targetRatio, target, fromLabel, toLa
         fromLabel={fromLabel}
         toLabel={toLabel}
         middleLabel={bestDayLabel(summary)}
+        barHeight={barHeight}
         a11y={a11y}
       />
     </Card>

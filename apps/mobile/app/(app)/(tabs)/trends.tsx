@@ -124,6 +124,7 @@ export default function TrendsScreen() {
           fromLabel={fromLabel}
           toLabel={toLabel}
           a11y={trendChartA11y(range, summary, target)}
+          barHeight={wide ? 220 : undefined}
         />
       );
     }

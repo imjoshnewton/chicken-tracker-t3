@@ -5,19 +5,24 @@ import type { summaryHeadline } from "../../lib/summary";
 import { useTheme } from "../../providers/ThemeProvider";
 import { Card } from "../ui";
 
-type SummaryHeroProps = { headline: ReturnType<typeof summaryHeadline> };
+type SummaryHeroProps = {
+  headline: ReturnType<typeof summaryHeadline>;
+  /** `large`: the wide layout's 96 pt total, filling its column's height with the text centred. */
+  size?: "default" | "large";
+};
 
 /** The month's headline: who laid, the total, and the rate against the breed target. One accessibility element. */
-export function SummaryHero({ headline }: SummaryHeroProps) {
+export function SummaryHero({ headline, size = "default" }: SummaryHeroProps) {
   const { colors } = useTheme();
+  const large = size === "large";
   return (
-    <Card padded={false} style={styles.card}>
+    <Card padded={false} style={[styles.card, large && styles.cardLarge]}>
       <View accessible accessibilityLabel={headline.accessibilityLabel} style={styles.inner}>
         <Text style={[styles.caption, { color: colors.textAccent }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
           {headline.caption}
         </Text>
         <View style={styles.totalRow}>
-          <Text style={[styles.total, { color: colors.primary }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+          <Text style={[styles.total, large && styles.totalLarge, { color: colors.primary }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>
             {headline.total}
           </Text>
           <Text style={[styles.unit, { color: colors.textAccent }]} maxFontSizeMultiplier={1.4}>
@@ -38,6 +43,8 @@ const styles = StyleSheet.create({
   caption: { fontFamily: fontFamily.bodySemi, fontSize: 13 },
   totalRow: { flexDirection: "row", alignItems: "baseline", gap: 8 },
   total: { fontFamily: fontFamily.display, fontSize: 64, lineHeight: 64, fontVariant: ["tabular-nums"] },
+  cardLarge: { flex: 1, padding: 20, justifyContent: "center" },
+  totalLarge: { fontSize: 96, lineHeight: 96 },
   unit: { fontFamily: fontFamily.body, fontSize: 16 },
   line: { fontFamily: fontFamily.body, fontSize: 14, fontVariant: ["tabular-nums"] },
 });

@@ -147,9 +147,9 @@ export default function SummaryScreen() {
       const chart = wide ? summaryChart(summary, target, flockName) : null;
       head = chart ? (
         <>
-          <Columns>
+          <Columns stretch>
             <Column basis={300}>
-              <SummaryHero headline={summaryHeadline(summary, flockName, target)} />
+              <SummaryHero headline={summaryHeadline(summary, flockName, target)} size="large" />
             </Column>
             <Column basis={460} grow={2}>
               <Card padded={false} style={styles.chartCard}>
@@ -177,6 +177,7 @@ export default function SummaryScreen() {
                   fromLabel={chart.fromLabel}
                   toLabel={chart.toLabel}
                   a11y={{ label: chart.label, value: chart.description }}
+                  barHeight={150}
                 />
               </Card>
             </Column>
