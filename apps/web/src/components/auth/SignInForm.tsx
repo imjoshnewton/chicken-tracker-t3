@@ -29,6 +29,7 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Set once the session is active: the form stays busy until navigation unmounts it.
   const signedInRef = useRef(false);
+  const emailRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -62,6 +63,8 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
         signedInRef.current = true;
       } catch (err) {
         setError(getClerkErrorMessage(err));
+        // Both fields are marked invalid; focus goes to the first.
+        emailRef.current?.focus();
       } finally {
         if (!signedInRef.current) setIsSubmitting(false);
       }
@@ -83,6 +86,7 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
             Email address
           </label>
           <input
+            ref={emailRef}
             id="email"
             type="email"
             autoComplete="email"
