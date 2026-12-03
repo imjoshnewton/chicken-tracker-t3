@@ -1,42 +1,36 @@
 import { currentUsr } from "@lib/auth";
 import { isDbBackedUser } from "@lib/db-user";
-import { notFound } from "next/navigation";
-import * as statsService from "../../../../../services/stats.service";
+import { notFound, redirect } from "next/navigation";
+import { SummaryScreen } from "../../../../../components/homestead/summary/SummaryScreen";
 import { ownsFlock } from "../../../../../services/ownership.service";
-import FlockSummary from "./FlockSummary";
 
 export const metadata = {
   title: "FlockNerd - Flock Summary",
   description: "Flock Stats for Nerds",
 };
 
-// Simplest possible approach for Next.js 15 compatibility
-export default async function Summary(props: any) {
+/** One search value as the URL gave it: a repeated or missing parameter is `undefined`. */
+function single(v: string | string[] | undefined): string | undefined {
+  return typeof v === "string" ? v : undefined;
+}
+
+export default async function Summary(props: {
+  params: Promise<{ flockId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { flockId } = await props.params;
   const searchParams = await props.searchParams;
-  const params = await props.params;
-  const flockId = params.flockId;
-  const month = searchParams?.month as string;
-  const year = searchParams?.year as string;
-
   const user = await currentUsr();
-  if (typeof flockId !== "string" || !isDbBackedUser(user) || !(await ownsFlock(flockId, user.id))) {
-    notFound();
-  }
-
-  const summary = await statsService.getFlockSummary({
-    userId: user.id,
-    flockId,
-    month: typeof month == "string" ? month : "",
-    year: typeof year == "string" ? year : "",
-  });
-
-  if (!summary) throw new Error("No summary data found");
-
+  if (typeof flockId !== "string" || !isDbBackedUser(user)) notFound();
+  // As on the Flock page: a flock this user can't see (missing, deleted or someone else's) goes to Today.
+  if (!(await ownsFlock(flockId, user.id))) redirect("/app");
+  // The month is read on the client against the browser's day (the cron's ?month=MM&year=YYYY), never the server's.
   return (
-    <>
-      <main className="flex flex-col items-center justify-center">
-        <FlockSummary summary={summary} twoDigitMonth={month} />
-      </main>
-    </>
+    <SummaryScreen
+      key={flockId}
+      flockId={flockId}
+      month={single(searchParams?.month)}
+      year={single(searchParams?.year)}
+    />
   );
 }

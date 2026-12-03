@@ -65,8 +65,9 @@ export const HOMESTEAD_ROUTES: readonly RegExp[] = [
   /^\/app\/trends\/?$/,
   /^\/app\/history\/?$/,
   /^\/app\/notifications\/?$/,
-  // The Flock screen only: the list, /edit, /breeding and /summary stay legacy until their own screens.
+  // The Flock screen and its monthly summary: the list, /edit and /breeding stay legacy.
   /^\/app\/flocks\/[^/]+\/?$/,
+  /^\/app\/flocks\/[^/]+\/summary\/?$/,
 ];
 
 export function isHomesteadPath(pathname: string): boolean {

@@ -42,7 +42,7 @@ export function breedInfoFrom(
 }
 
 export type Tile = {
-  key: "perDozen" | "spent" | "layRate" | "bestDay";
+  key: "perDozen" | "spent" | "layRate" | "bestDay" | "daysLogged";
   label: string;
   value: string;
   sub: string;

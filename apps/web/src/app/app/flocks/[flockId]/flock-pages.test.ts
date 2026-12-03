@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-// Flock, Summary and Edit pages: only the flock's owner gets past notFound().
+// Flock, Summary and Edit pages: only the flock's owner gets the page.
 let sessionUser: { id?: string; clerkId?: string | null } | null = { id: "u1", clerkId: "clerk_u1" };
 const owners: Record<string, string> = { f1: "u1", f2: "u2" };
 
@@ -16,9 +16,16 @@ mock.module("next/navigation", () => ({
 mock.module("../../../../services/ownership.service", () => ({
   ownsFlock: async (flockId: string, userId: string) => owners[flockId] === userId,
 }));
-const getFlockSummary = mock(async (input: Record<string, unknown>) => ({ ...input }));
-mock.module("../../../../services/stats.service", () => ({ getFlockSummary }));
-mock.module("./summary/FlockSummary", () => ({ default: () => null }));
+// Any stats read from a page is a failure: the Summary screen reads on the client.
+const statsRead = mock(() => {
+  throw new Error("no stats read on the server");
+});
+mock.module("../../../../services/stats.service", () => ({
+  getFlockSummary: statsRead,
+  getMonthSummary: statsRead,
+}));
+const SummaryScreen = () => null;
+mock.module("../../../../components/homestead/summary/SummaryScreen", () => ({ SummaryScreen }));
 const findFirst = mock(async () => ({ id: "f1", breeds: [] }));
 mock.module("@lib/db", () => ({ db: { query: { flock: { findFirst } } } }));
 mock.module("../../../../components/shared/Card", () => ({ default: () => null }));
@@ -37,19 +44,38 @@ const props = (flockId: string) => ({
 
 beforeEach(() => {
   sessionUser = { id: "u1", clerkId: "clerk_u1" };
-  getFlockSummary.mockClear();
+  statsRead.mockClear();
   findFirst.mockClear();
 });
 
 describe("flock summary page", () => {
-  test("another user's flock is notFound and nothing is read", async () => {
-    await expect(Summary(props("f2"))).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(getFlockSummary).not.toHaveBeenCalled();
+  test("another user's flock goes to Today, like the Flock page", async () => {
+    await expect(Summary(props("f2"))).rejects.toThrow("NEXT_REDIRECT:/app");
   });
 
-  test("the owner's summary is read for the session user", async () => {
-    await Summary(props("f1"));
-    expect(getFlockSummary.mock.calls[0]?.[0]).toMatchObject({ userId: "u1", flockId: "f1" });
+  test("a missing (or just deleted) flock goes to Today, the same as another user's", async () => {
+    await expect(Summary(props("nope"))).rejects.toThrow("NEXT_REDIRECT:/app");
+  });
+
+  test("the owner gets the Summary screen keyed by flock, with the raw month and year, and no stats read", async () => {
+    const el = (await Summary(props("f1"))) as { type: unknown; key: unknown; props: unknown };
+    expect(el.type).toBe(SummaryScreen);
+    expect(el.key).toBe("f1");
+    expect(el.props).toEqual({ flockId: "f1", month: "11", year: "2026" });
+    expect(statsRead).not.toHaveBeenCalled();
+  });
+
+  test("missing or repeated month and year are passed as undefined", async () => {
+    const el = (await Summary({
+      params: Promise.resolve({ flockId: "f1" }),
+      searchParams: Promise.resolve({ month: ["11", "12"] }),
+    })) as { props: unknown };
+    expect(el.props).toEqual({ flockId: "f1", month: undefined, year: undefined });
+  });
+
+  test("signed out is notFound", async () => {
+    sessionUser = null;
+    await expect(Summary(props("f1"))).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });
 
