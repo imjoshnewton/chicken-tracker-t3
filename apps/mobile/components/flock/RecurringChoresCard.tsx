@@ -10,12 +10,13 @@ import { useFlockTableLayout } from "./useFlockTableLayout";
 type RecurringChoresCardProps = {
   rows: ChoreScheduleRow[];
   onOpen(id: string): void;
+  onAdd(): void;
   /** True while the chore has a pending completion (saving, or a tick in its undo window). */
   pending: (id: string) => boolean;
 };
 
 /** The wide Flock page's Recurring chores card: each chore's title, how often it repeats and when it's next due. */
-export function RecurringChoresCard({ rows, onOpen, pending }: RecurringChoresCardProps) {
+export function RecurringChoresCard({ rows, onOpen, onAdd, pending }: RecurringChoresCardProps) {
   const { colors, type } = useTheme();
   const { layout, onLayout } = useFlockTableLayout();
   const stacked = layout === "stacked";
@@ -23,13 +24,26 @@ export function RecurringChoresCard({ rows, onOpen, pending }: RecurringChoresCa
   return (
     <Card padded={false} style={styles.card}>
       <View onLayout={onLayout} style={styles.inner}>
-        <Text
-          accessibilityRole="header"
-          style={[type.section, styles.title, { color: colors.primary }]}
-          maxFontSizeMultiplier={1.4}
-        >
-          Recurring chores
-        </Text>
+        <View style={styles.header}>
+          <Text
+            accessibilityRole="header"
+            style={[type.section, styles.title, { color: colors.primary }]}
+            maxFontSizeMultiplier={1.4}
+          >
+            Recurring chores
+          </Text>
+          <Pressable
+            onPress={onAdd}
+            accessibilityRole="button"
+            accessibilityLabel="Add chore"
+            hitSlop={{ left: 8, right: 8 }}
+            style={({ pressed }) => [styles.add, pressed && pressedStyle.pressed]}
+          >
+            <Text style={[styles.addText, { color: colors.textAccent }]} maxFontSizeMultiplier={1.4}>
+              Add chore
+            </Text>
+          </Pressable>
+        </View>
         {rows.length === 0 ? (
           <Text style={[type.body, styles.empty, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
             No recurring chores
@@ -116,7 +130,10 @@ export function RecurringChoresCard({ rows, onOpen, pending }: RecurringChoresCa
 const styles = StyleSheet.create({
   card: { borderRadius: 24 },
   inner: { padding: 20, gap: 8 },
-  title: { paddingVertical: 4 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  title: { flexShrink: 1, paddingVertical: 4 },
+  add: { minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "flex-end" },
+  addText: { fontFamily: fontFamily.bodySemi, fontSize: 13 },
   empty: { paddingVertical: 12 },
   row: {
     minHeight: 52,

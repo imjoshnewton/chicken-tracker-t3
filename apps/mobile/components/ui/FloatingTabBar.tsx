@@ -132,7 +132,7 @@ export function TabBarView({
           <IconButton
             icon="plus"
             onPress={onAdd}
-            accessibilityLabel="Add expense"
+            accessibilityLabel="Add expense or chore"
             variant="warm"
             size={48}
           />

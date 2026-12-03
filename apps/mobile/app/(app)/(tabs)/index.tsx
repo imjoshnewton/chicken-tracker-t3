@@ -369,7 +369,12 @@ export default function TodayScreen() {
           <WideHeader
             subtitle={todaySubtitle(today, wideBirds ?? 0)}
             title={flock.name}
-            actions={<PillButton tone="surface" label="Add expense" onPress={() => addSheet.open({ segment: "expense" })} />}
+            actions={
+              <>
+                <PillButton tone="surface" label="Add chore" onPress={() => addSheet.open({ segment: "chore" })} />
+                <PillButton tone="surface" label="Add expense" onPress={() => addSheet.open({ segment: "expense" })} />
+              </>
+            }
           />
           <Columns>
             <Column basis={340}>
