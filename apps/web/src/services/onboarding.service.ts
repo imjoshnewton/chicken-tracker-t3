@@ -45,6 +45,17 @@ async function ownedFlockId(
   return null;
 }
 
+/**
+ * For pages: the saved onboarding/default flock to show, only if it is the
+ * user's own (not deleted) flock; null otherwise.
+ */
+export async function findOwnedFlockId(
+  userId: string,
+  ...candidates: Array<string | null | undefined>
+): Promise<string | null> {
+  return ownedFlockId(db, userId, ...candidates);
+}
+
 /** True when the breed is stored in the given flock. */
 async function breedInFlock(dbOrTx: DBOrTx, breedId: string, flockId: string) {
   return (await breedsRepo.getBreedFlockId(dbOrTx, breedId)) === flockId;

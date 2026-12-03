@@ -146,3 +146,14 @@ describe("completeOnboarding", () => {
     expect((named("updateState")[0]?.[1] as Record<string, unknown>).defaultFlock).toBe("mine");
   });
 });
+
+describe("findOwnedFlockId", () => {
+  test("skips foreign and deleted flocks, returns the first owned one", async () => {
+    flocks.gone = { id: "gone", userId: "u1", deleted: true };
+    expect(await service.findOwnedFlockId("u1", "theirs", "gone", "mine")).toBe("mine");
+  });
+
+  test("null when none is owned", async () => {
+    expect(await service.findOwnedFlockId("u1", "theirs", null, undefined, "missing")).toBeNull();
+  });
+});
