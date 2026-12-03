@@ -24,6 +24,7 @@ export async function createFlock(input: {
     throw new Error("Could not create flock.");
   }
   revalidatePath(`/app/flocks/`);
+  revalidatePath("/app", "layout");
   return result;
 }
 
@@ -46,6 +47,7 @@ export async function updateFlock(input: {
   }
   revalidatePath(`/app/flocks/`);
   revalidatePath(`/app/flocks/[flockId]`);
+  revalidatePath("/app", "layout");
   return result;
 }
 
@@ -55,5 +57,6 @@ export async function deleteFlock(input: { flockId: string }) {
   const result = await flocksService.deleteFlock(input.flockId);
   revalidatePath(`/app/flocks/`);
   revalidatePath(`/app/flocks/[flockId]`);
+  revalidatePath("/app", "layout");
   return result;
 }

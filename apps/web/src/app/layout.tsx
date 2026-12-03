@@ -1,7 +1,8 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import { Analytics } from "@vercel/analytics/react";
 
-import { Noto_Sans } from "next/font/google";
+import { palette } from "@flocknerd/shared";
+import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import "../styles/globals.scss";
 import "animate.css";
 
@@ -33,10 +34,18 @@ export const metadata = {
   },
 };
 
-const noto = Noto_Sans({
-  weight: ["400", "700"],
+const display = Bricolage_Grotesque({
+  weight: ["600", "800"],
   subsets: ["latin"],
   display: "swap",
+  variable: "--font-display",
+});
+
+const body = Instrument_Sans({
+  weight: ["400", "500", "600"],
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-body",
 });
 
 export default function RootLayout({
@@ -47,13 +56,13 @@ export default function RootLayout({
   return (
     <ClerkProvider>
       <html
-        className={`lg:flex lg:h-full lg:flex-col ${noto.className}`}
+        className={`lg:flex lg:h-full lg:flex-col ${display.variable} ${body.variable}`}
         lang="en"
       >
         <head>
           <title>FlockNerd - Egg-ceptional Insights</title>
           <link rel="manifest" href="/manifest.json" />
-          <meta name="theme-color" content="#385968" />
+          <meta name="theme-color" content={palette.hero.bg} />
           <link rel="apple-touch-icon" href="/apple-icon-180.png" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
 
@@ -195,7 +204,7 @@ export default function RootLayout({
           />
         </head>
         <body className="lg:flex lg:h-full lg:flex-1 lg:flex-col">
-          <div className="pt-15 lg:pt-16">{children}</div>
+          {children}
           <Analytics />
         </body>
       </html>

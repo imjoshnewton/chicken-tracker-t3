@@ -4,9 +4,12 @@ import {
   isFlockOnboardingComplete,
 } from "@lib/onboarding";
 import { auth } from "@clerk/nextjs/server";
-import { headers } from "next/headers";
+import { parseAppearance } from "@flocknerd/shared";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { APPEARANCE_COOKIE, FLOCK_COOKIE } from "../../lib/shell/cookies";
+import { toShellFlocks } from "../../lib/shell/current-flock";
 import * as flocksService from "../../services/flocks.service";
 import { getServerClient } from "../_trpc/serverClient";
 import AppLayout from "./AppLayout";
@@ -40,12 +43,20 @@ export default async function RootLayout({
   const notifications = isOnboardingRoute
     ? []
     : await serverClient.auth.getUserNotifications();
+  const flocks = isOnboardingRoute
+    ? []
+    : toShellFlocks(await flocksService.getUserFlocks(user.id));
+  const jar = await cookies();
 
   return (
     <TrpcProvider>
       <AppLayout
         initialNotifications={notifications}
         onboardingActive={isOnboardingRoute && !onboardingComplete}
+        flocks={flocks}
+        defaultFlockId={user.defaultFlock ?? null}
+        initialCookieFlockId={jar.get(FLOCK_COOKIE)?.value ?? null}
+        initialAppearance={parseAppearance(jar.get(APPEARANCE_COOKIE)?.value)}
       >
         {children}
       </AppLayout>

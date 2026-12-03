@@ -5,7 +5,8 @@ let sessionUser: { id?: string; clerkId?: string | null } | null = { id: "u1", c
 const owners: Record<string, string> = { f1: "u1", f2: "u2" };
 
 mock.module("@lib/auth", () => ({ currentUsr: async () => sessionUser }));
-mock.module("next/cache", () => ({ revalidatePath: () => undefined }));
+const revalidatePath = mock((_path: string, _type?: string) => undefined);
+mock.module("next/cache", () => ({ revalidatePath }));
 
 const assertFlockOwner = mock(async (flockId: string, userId: string) => {
   if (owners[flockId] !== userId) throw new TRPCError({ code: "NOT_FOUND" });
@@ -31,6 +32,7 @@ const flockInput = { name: "Hens", description: "", type: "chickens", imageUrl: 
 beforeEach(() => {
   sessionUser = { id: "u1", clerkId: "clerk_u1" };
   for (const m of [assertFlockOwner, createFlock, updateFlock, deleteFlock]) m.mockClear();
+  revalidatePath.mockClear();
 });
 
 describe("createFlock", () => {
@@ -87,5 +89,22 @@ describe("deleteFlock", () => {
     const result = await actions.deleteFlock({ flockId: "f1" });
     expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u1"]);
     expect(result).toMatchObject({ id: "f1", name: "Flock" });
+  });
+});
+
+describe("shell revalidation", () => {
+  test("createFlock revalidates the /app layout", async () => {
+    await actions.createFlock(flockInput);
+    expect(revalidatePath).toHaveBeenCalledWith("/app", "layout");
+  });
+
+  test("updateFlock revalidates the /app layout", async () => {
+    await actions.updateFlock({ id: "f1", ...flockInput });
+    expect(revalidatePath).toHaveBeenCalledWith("/app", "layout");
+  });
+
+  test("deleteFlock revalidates the /app layout", async () => {
+    await actions.deleteFlock({ flockId: "f1" });
+    expect(revalidatePath).toHaveBeenCalledWith("/app", "layout");
   });
 });
