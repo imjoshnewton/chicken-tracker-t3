@@ -8,12 +8,13 @@ type ProfileCardProps = { name: string; initial: string; method: string };
 
 /** The signed-in account: initial circle, name and sign-in method, read as one element. */
 export function ProfileCard({ name, initial, method }: ProfileCardProps) {
-  const { colors } = useTheme();
+  const { colors, hero } = useTheme();
   return (
     <Card padded={false} style={styles.card}>
       <View style={styles.row} accessible accessibilityLabel={`${name}, ${method}`}>
-        <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
-          <Text style={[styles.initial, { color: colors.onPrimary }]} maxFontSizeMultiplier={1.2}>
+        {/* The hero fill in both themes, as in the dark mockup (primary turns light sage on dark). */}
+        <View style={[styles.avatar, { backgroundColor: hero.bg }]}>
+          <Text style={[styles.initial, { color: hero.text }]} maxFontSizeMultiplier={1.2}>
             {initial}
           </Text>
         </View>
