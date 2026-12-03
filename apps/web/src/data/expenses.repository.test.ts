@@ -43,5 +43,17 @@ describe("expenses repository", () => {
     expect(setClause).toContain('"category" =');
     expect(setClause).toContain('"memo" =');
   });
-});
 
+  test("updateExpense never matches an expense in a deleted flock", () => {
+    const { sql, params } = updateExpense(builder, "e1", "u1", {
+      date: "2026-12-01",
+      amount: 12.5,
+      category: "feed",
+      memo: null,
+    }).toSQL();
+    const subquery = sql.slice(sql.indexOf('"flockId" in (select'));
+    expect(subquery).toMatch(/"flocknerd_Flock"\."deleted" = \$\d+/);
+    const index = Number(/"flocknerd_Flock"\."deleted" = \$(\d+)/.exec(subquery)![1]) - 1;
+    expect(params[index]).toBe(false);
+  });
+});

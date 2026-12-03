@@ -49,7 +49,18 @@ describe("logs repository", () => {
     expect(sql).toContain('"flockId"');
     expect(sql).toContain("join");
     expect(sql).toContain('"userId"');
-    expect(params).toEqual(["l1", "u1", 1]);
+    expect(params).toEqual(["l1", "u1", false, 1]);
+  });
+
+  test("updateLog and its flock lookup never match a log in a deleted flock", () => {
+    for (const query of [
+      updateLog(builder, "l1", "u1", { date: "2026-12-01", count: 4, breedId: null, notes: null }),
+      ownedLogFlockIdQuery(builder, "l1", "u1"),
+    ]) {
+      const { sql, params } = query.toSQL();
+      const match = /"flocknerd_Flock"\."deleted" = \$(\d+)/.exec(sql);
+      expect(match).not.toBeNull();
+      expect(params[Number(match![1]) - 1]).toBe(false);
+    }
   });
 });
-

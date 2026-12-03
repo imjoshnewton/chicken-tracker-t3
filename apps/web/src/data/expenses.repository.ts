@@ -121,9 +121,9 @@ export const deleteExpense = (dbOrTx: DBOrTx, expenseId: string, userId: string)
 export type ExpenseRow = typeof expense.$inferSelect;
 
 /**
- * Updates an expense only when it belongs to one of the user's flocks; returns
- * the updated row, or nothing when the id is missing or belongs to another
- * user. The expense's flock is never changed.
+ * Updates an expense only when it belongs to one of the user's flocks that
+ * isn't deleted; returns the updated row, or nothing when the id is missing,
+ * belongs to another user or is in a deleted flock. The expense's flock is never changed.
  */
 export const updateExpense = (
   dbOrTx: DBOrTx,
@@ -137,7 +137,13 @@ export const updateExpense = (
     .where(
       and(
         eq(expense.id, expenseId),
-        inArray(expense.flockId, dbOrTx.select({ id: flock.id }).from(flock).where(eq(flock.userId, userId))),
+        inArray(
+          expense.flockId,
+          dbOrTx
+            .select({ id: flock.id })
+            .from(flock)
+            .where(and(eq(flock.userId, userId), eq(flock.deleted, false))),
+        ),
       ),
     )
     .returning();
