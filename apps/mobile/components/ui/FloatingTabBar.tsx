@@ -156,8 +156,6 @@ const warnedRoutes = new Set<string>();
 
 const TAB_ICONS: Record<string, IconName> = {
   index: "today",
-  logs: "history",
-  expenses: "receipt",
   settings: "settings",
   today: "today",
   trends: "trends",
