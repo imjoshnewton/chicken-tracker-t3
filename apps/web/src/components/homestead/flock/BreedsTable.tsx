@@ -56,23 +56,23 @@ export const BreedsTable = forwardRef<
       ) : (
         <>
           <div className="-mx-1 min-w-0 overflow-x-auto px-1 pb-1">
-            <table className="w-full min-w-[480px] border-collapse">
+            <table className="w-full min-w-[480px] table-fixed border-collapse">
               <caption className="sr-only">Breeds in this flock</caption>
               <thead>
                 <tr className="h-9 text-[0.8125rem] font-semibold text-hs-text-accent">
-                  <th scope="col" className="pr-3 text-left font-semibold">
+                  <th scope="col" className="text-left font-semibold">
                     Breed
                   </th>
-                  <th scope="col" className="w-[70px] px-3 text-right font-semibold">
+                  <th scope="col" className="w-[70px] pl-3 text-right font-semibold">
                     Hens
                   </th>
-                  <th scope="col" className="w-[90px] px-3 text-right font-semibold">
+                  <th scope="col" className="w-[102px] pl-3 text-right font-semibold">
                     Eggs a day
                   </th>
-                  <th scope="col" className="w-[90px] px-3 text-right font-semibold">
+                  <th scope="col" className="w-[90px] pl-3 text-right font-semibold">
                     Lay rate
                   </th>
-                  <th scope="col" className="w-11 pl-1">
+                  <th scope="col" className="w-14 pl-3">
                     <span className="sr-only">Edit</span>
                   </th>
                 </tr>
@@ -80,7 +80,7 @@ export const BreedsTable = forwardRef<
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id} className="border-t border-hs-divider">
-                    <th scope="row" className="min-w-0 py-3 pr-3 text-left font-normal">
+                    <th scope="row" className="py-3 text-left font-normal">
                       <div className="flex min-w-0 items-center gap-3">
                         {row.imageUrl ? (
                           <Image
@@ -103,14 +103,14 @@ export const BreedsTable = forwardRef<
                         </span>
                       </div>
                     </th>
-                    <td className="px-3 text-right text-[0.9375rem] tabular-nums">{row.hens}</td>
-                    <td className="px-3 text-right font-display text-lg font-extrabold tabular-nums text-hs-primary">
+                    <td className="pl-3 text-right text-[0.9375rem] tabular-nums">{row.hens}</td>
+                    <td className="pl-3 text-right font-display text-lg font-extrabold tabular-nums text-hs-primary">
                       <Value text={row.perDay} />
                     </td>
-                    <td className="px-3 text-right text-[0.9375rem] tabular-nums text-hs-text-accent">
+                    <td className="pl-3 text-right text-[0.9375rem] tabular-nums text-hs-text-accent">
                       <Value text={row.layRate} />
                     </td>
-                    <td className="pl-1 text-right">
+                    <td className="pl-3 text-right">
                       <IconButton
                         label={row.editLabel}
                         onClick={(e) => onEdit(row, e.currentTarget)}

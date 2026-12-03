@@ -127,7 +127,8 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
     );
   };
 
-  const flockWait = waitFor([flockQuery], "this flock");
+  // One page-level loading or error card until the flock is there; every card below needs it.
+  const flockWait = flock ? null : waitFor([flockQuery], "this flock");
   const about = flock ? flockAbout({ description: flock.description, type: flock.type }) : null;
 
   return (
@@ -146,13 +147,12 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
         }
       />
 
-      <div className="flex min-w-0 flex-wrap items-start gap-5">
-        <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-5">
-          {flockWait ??
-            (flock ? <FlockPhoto url={flock.imageUrl} name={flock.name} onAdd={openEdit} /> : null)}
-          {waitFor([flockQuery], "birds and breeds") ?? (stripItems ? <FlockStrip items={stripItems} /> : null)}
-          {waitFor([flockQuery], "the description") ??
-            (about ? (
+      {flockWait ??
+        (flock && about && stripItems && breedRows && choreRows ? (
+          <div className="flex min-w-0 flex-wrap items-start gap-5">
+            <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-5">
+              <FlockPhoto url={flock.imageUrl} name={flock.name} onAdd={openEdit} />
+              <FlockStrip items={stripItems} />
               <Card title="About">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   {about.description ? (
@@ -165,12 +165,9 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
                   ) : null}
                 </div>
               </Card>
-            ) : null)}
-        </div>
+            </div>
 
-        <div className="flex min-w-0 flex-[1.6_1_460px] flex-col gap-5">
-          {waitFor([flockQuery], "breeds") ??
-            (breedRows ? (
+            <div className="flex min-w-0 flex-[1.6_1_460px] flex-col gap-5">
               <BreedsTable
                 ref={addBreedRef}
                 rows={breedRows}
@@ -179,9 +176,6 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
                 onEdit={(row, opener) => openBreed(row.breed, opener)}
                 onRetryRates={() => void ratesQuery.refetch()}
               />
-            ) : null)}
-          {waitFor([flockQuery], "chores") ??
-            (choreRows ? (
               <RecurringChoresCard
                 rows={choreRows}
                 onAdd={(opener) => openAdd("chore", opener)}
@@ -191,9 +185,9 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
                   return !!task && taskRowView(task, choreStates[id]).editable;
                 }}
               />
-            ) : null)}
-        </div>
-      </div>
+            </div>
+          </div>
+        ) : null)}
 
       {flock ? (
         <EditFlockDialog

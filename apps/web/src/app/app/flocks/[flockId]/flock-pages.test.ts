@@ -9,8 +9,8 @@ mock.module("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
-  redirect: () => {
-    throw new Error("NEXT_REDIRECT");
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
   },
 }));
 mock.module("../../../../services/ownership.service", () => ({
@@ -25,12 +25,6 @@ mock.module("../../../../components/shared/Card", () => ({ default: () => null }
 mock.module("../FlockEditForm", () => ({ default: () => null }));
 const FlockScreen = () => null;
 mock.module("../../../../components/homestead/flock/FlockScreen", () => ({ FlockScreen }));
-// Flocks the user deleted (ownsFlock is false for them).
-const deleted: Record<string, string> = { gone: "u1" };
-mock.module("../../../../services/flocks.service", () => ({
-  getFlockBasic: async (flockId: string) =>
-    deleted[flockId] ? { id: flockId, userId: deleted[flockId], deleted: true } : undefined,
-}));
 
 const Summary = (await import("./summary/page")).default;
 const Edit = (await import("./edit/page")).default;
@@ -72,12 +66,12 @@ describe("flock edit page", () => {
 });
 
 describe("flock page", () => {
-  test("another user's flock is notFound", async () => {
-    await expect(FlockPage(props("f2"))).rejects.toThrow("NEXT_NOT_FOUND");
+  test("another user's flock goes to Today", async () => {
+    await expect(FlockPage(props("f2"))).rejects.toThrow("NEXT_REDIRECT:/app");
   });
 
-  test("a missing flock is notFound", async () => {
-    await expect(FlockPage(props("nope"))).rejects.toThrow("NEXT_NOT_FOUND");
+  test("a missing (or just deleted) flock goes to Today, the same as another user's", async () => {
+    await expect(FlockPage(props("nope"))).rejects.toThrow("NEXT_REDIRECT:/app");
   });
 
   test("the owner gets the Flock screen for that flock and user", async () => {
@@ -86,13 +80,9 @@ describe("flock page", () => {
     expect(el.props).toEqual({ flockId: "f1", userId: "u1" });
   });
 
-  test("the owner's just-deleted flock goes to Today, not a 404", async () => {
-    await expect(FlockPage(props("gone"))).rejects.toThrow("NEXT_REDIRECT");
-  });
-
-  test("someone else's deleted flock is notFound", async () => {
-    sessionUser = { id: "u2", clerkId: "clerk_u2" };
-    await expect(FlockPage(props("gone"))).rejects.toThrow("NEXT_NOT_FOUND");
+  test("signed out is notFound", async () => {
+    sessionUser = null;
+    await expect(FlockPage(props("f1"))).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });
 
