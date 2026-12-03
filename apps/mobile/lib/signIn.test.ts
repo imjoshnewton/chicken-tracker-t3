@@ -1,12 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import {
   AUTH_MESSAGES,
+  CODE_STEP_COPY,
+  RESEND_COOLDOWN_MS,
   clerkErrorField,
   clerkErrorMessage,
   completeSession,
   flowResult,
   createAuthFlowGuard,
   isEmail,
+  resendButton,
+  resendSecondsLeft,
   ssoOutcome,
   type AuthFlow,
 } from "./signIn";
@@ -266,5 +270,38 @@ describe("clerkErrorField", () => {
     );
     expect(clerkErrorField({ errors: [{ code: "x" }] })).toBeNull();
     expect(clerkErrorField(new Error("x"))).toBeNull();
+  });
+});
+
+describe("the sign-up code step: resend and change email", () => {
+  it("the copy", () => {
+    expect(CODE_STEP_COPY).toEqual({
+      resend: "Resend code",
+      resent: "We sent a new code.",
+      resendFailed: "Couldn't send a new code. Try again.",
+      changeEmail: "Use a different email",
+      changeEmailLabel: "Use a different email address",
+    });
+  });
+
+  it("a 30 s cooldown from the last send, rounded up to whole seconds, never negative", () => {
+    expect(RESEND_COOLDOWN_MS).toBe(30_000);
+    expect(resendSecondsLeft(null, 1_000)).toBe(0);
+    expect(resendSecondsLeft(1_000, 1_000)).toBe(30);
+    expect(resendSecondsLeft(1_000, 1_001)).toBe(30);
+    expect(resendSecondsLeft(1_000, 29_500)).toBe(2);
+    expect(resendSecondsLeft(1_000, 30_999)).toBe(1);
+    expect(resendSecondsLeft(1_000, 31_000)).toBe(0);
+    expect(resendSecondsLeft(1_000, 99_000)).toBe(0);
+  });
+
+  it("the button says how long is left, and VoiceOver hears it in words", () => {
+    expect(resendButton(0)).toEqual({ label: "Resend code", accessibilityLabel: "Resend code", disabled: false });
+    expect(resendButton(12)).toEqual({
+      label: "Resend code in 12 s",
+      accessibilityLabel: "Resend code, available in 12 seconds",
+      disabled: true,
+    });
+    expect(resendButton(1).accessibilityLabel).toBe("Resend code, available in 1 second");
   });
 });

@@ -114,6 +114,36 @@ export async function completeSession(r: SsoResult, deps: SessionDeps, failure: 
   }
 }
 
+/** The sign-up code step's own copy: a way to get a new code, and a way back to change the email. */
+export const CODE_STEP_COPY = {
+  resend: "Resend code",
+  resent: "We sent a new code.",
+  resendFailed: "Couldn't send a new code. Try again.",
+  changeEmail: "Use a different email",
+  changeEmailLabel: "Use a different email address",
+} as const;
+
+/** How long after a code is sent before another can be asked for. */
+export const RESEND_COOLDOWN_MS = 30_000;
+
+/** Whole seconds until a new code may be sent (`sentAt` is when the last one was), never negative. */
+export function resendSecondsLeft(sentAt: number | null, now: number, cooldownMs = RESEND_COOLDOWN_MS): number {
+  if (sentAt === null) return 0;
+  return Math.max(0, Math.ceil((sentAt + cooldownMs - now) / 1000));
+}
+
+/** The resend button's text, spoken label and state for the seconds left. */
+export function resendButton(secondsLeft: number): { label: string; accessibilityLabel: string; disabled: boolean } {
+  if (secondsLeft <= 0) {
+    return { label: CODE_STEP_COPY.resend, accessibilityLabel: CODE_STEP_COPY.resend, disabled: false };
+  }
+  return {
+    label: `${CODE_STEP_COPY.resend} in ${secondsLeft} s`,
+    accessibilityLabel: `${CODE_STEP_COPY.resend}, available in ${secondsLeft} ${secondsLeft === 1 ? "second" : "seconds"}`,
+    disabled: true,
+  };
+}
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function isEmail(text: string): boolean {

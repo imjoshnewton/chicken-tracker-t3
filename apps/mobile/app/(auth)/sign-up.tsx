@@ -1,7 +1,7 @@
 import { useSignUp } from "@clerk/clerk-expo";
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { AuthField, AuthFrame, AuthLink } from "../../components/auth/AuthFrame";
 import {
@@ -12,7 +12,16 @@ import {
 } from "../../components/auth/ProviderButtons";
 import { PrimaryButton } from "../../components/ui/PrimaryButton";
 import { useIsWide } from "../../hooks/useIsWide";
-import { AUTH_MESSAGES, clerkErrorField, clerkErrorMessage, isEmail } from "../../lib/signIn";
+import {
+  AUTH_MESSAGES,
+  CODE_STEP_COPY,
+  clerkErrorField,
+  clerkErrorMessage,
+  isEmail,
+  resendButton,
+  resendSecondsLeft,
+} from "../../lib/signIn";
+import { showSuccessToast } from "../../lib/toast";
 import { useTheme } from "../../providers/ThemeProvider";
 
 const SIGN_UP_FAILED = "Couldn't create your account. Try again.";
@@ -37,8 +46,21 @@ export default function SignUpScreen() {
   const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
   const codeRef = useRef<TextInput>(null);
+  // When the last code was sent, and a clock that ticks only while the resend cooldown runs.
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [resending, setResending] = useState(false);
 
   const disabled = busy !== null;
+  const secondsLeft = stage === "code" ? resendSecondsLeft(sentAt, now) : 0;
+  const resend = resendButton(secondsLeft);
+
+  const ticking = secondsLeft > 0;
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [ticking]);
 
   const onCreate = () => {
     if (!isEmail(email)) {
@@ -61,6 +83,9 @@ export default function SignUpScreen() {
           await signUp.create({ emailAddress: email.trim(), password });
           await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
           setCodeError(null);
+          const sent = Date.now();
+          setSentAt(sent);
+          setNow(sent);
           setStage("code");
         } catch (e) {
           if (clerkErrorField(e) === "email_address") {
@@ -98,6 +123,39 @@ export default function SignUpScreen() {
       .catch(() => setCodeError(AUTH_MESSAGES.code));
   };
 
+  const onResend = () => {
+    if (resend.disabled) return;
+    void guard
+      .run("email", async () => {
+        setResending(true);
+        setCodeError(null);
+        try {
+          if (!isLoaded) throw new Error("Clerk isn't ready");
+          await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+          const sent = Date.now();
+          setSentAt(sent);
+          setNow(sent);
+          showSuccessToast(CODE_STEP_COPY.resent);
+          AccessibilityInfo.announceForAccessibility(CODE_STEP_COPY.resent);
+        } catch (e) {
+          setCodeError(clerkErrorMessage(e, CODE_STEP_COPY.resendFailed));
+          codeRef.current?.focus();
+        } finally {
+          setResending(false);
+        }
+      })
+      .catch(() => setCodeError(CODE_STEP_COPY.resendFailed));
+  };
+
+  // Back to the details with the email and password kept; Create account starts a new sign-up.
+  const onChangeEmail = () => {
+    setCode("");
+    setCodeError(null);
+    setSentAt(null);
+    setStage("details");
+    requestAnimationFrame(() => emailRef.current?.focus());
+  };
+
   const footer = (
     <View style={styles.footer}>
       <Text style={[type.body, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
@@ -130,7 +188,28 @@ export default function SignUpScreen() {
           returnKeyType="done"
           onSubmitEditing={onVerify}
         />
-        <PrimaryButton label="Verify" onPress={onVerify} disabled={disabled} loading={busy === "email"} />
+        <PrimaryButton
+          label="Verify"
+          onPress={onVerify}
+          disabled={disabled}
+          loading={busy === "email" && !resending}
+        />
+        <View style={styles.codeActions}>
+          <AuthLink
+            label={resend.label}
+            role="button"
+            accessibilityLabel={resend.accessibilityLabel}
+            disabled={disabled || resend.disabled}
+            onPress={onResend}
+          />
+          <AuthLink
+            label={CODE_STEP_COPY.changeEmail}
+            role="button"
+            accessibilityLabel={CODE_STEP_COPY.changeEmailLabel}
+            disabled={disabled}
+            onPress={onChangeEmail}
+          />
+        </View>
         {footer}
       </AuthFrame>
     );
@@ -181,5 +260,6 @@ export default function SignUpScreen() {
 }
 
 const styles = StyleSheet.create({
+  codeActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 16 },
   footer: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", columnGap: 6 },
 });
