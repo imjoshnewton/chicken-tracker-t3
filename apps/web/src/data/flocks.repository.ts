@@ -46,8 +46,8 @@ export async function getFlocksByUserId(dbOrTx: DBOrTx, userId: string) {
 
 /**
  * Every flock a user owns, deleted or not, as id, name and deleted flag (read-only). The app layout's one flock read:
- * the onboarding guard takes the active ids and the shell lists them all, as `getFlocksByUserId` does (it neither
- * filters nor selects `deleted`).
+ * the service keeps the active ones for both the onboarding guard and the shell. `getFlocksByUserId` (the legacy
+ * /app/flocks list) neither filters nor selects `deleted`.
  */
 export async function getFlockStatesByUserId(
   dbOrTx: DBOrTx,

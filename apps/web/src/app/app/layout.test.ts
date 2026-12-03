@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 type Row = { id: string; name: string; deleted: boolean | null };
 
+let cookieFlockId: string | undefined;
 let user: {
   id: string;
+  defaultFlock?: string | null;
   onboardingStartedAt: Date | null;
   onboardingCompletedAt: Date | null;
   onboardingContext: unknown;
@@ -14,7 +16,9 @@ let rows: Row[];
 mock.module("@lib/auth", () => ({ currentUsr: async () => user }));
 mock.module("next/headers", () => ({
   headers: async () => ({ get: (name: string) => (name === "x-pathname" ? pathname : null) }),
-  cookies: async () => ({ get: () => undefined }),
+  cookies: async () => ({
+    get: (name: string) => (name === "fn-flock" && cookieFlockId ? { value: cookieFlockId } : undefined),
+  }),
 }));
 mock.module("next/navigation", () => ({
   redirect: (to: string) => {
@@ -42,6 +46,7 @@ const getFlocksByUserId = mock(async (_db: unknown, _userId: string) => {
 mock.module("../../data/flocks.repository", () => ({ getFlockStatesByUserId, getFlocksByUserId }));
 
 const RootLayout = (await import("./layout")).default;
+const { resolveShellFlockId } = await import("../../lib/shell/current-flock");
 
 const row = (id: string, deleted: boolean | null = false): Row => ({ id, name: `Flock ${id}`, deleted });
 const ACTIVE: Row[] = [row("a")];
@@ -59,7 +64,16 @@ async function enter(path: string) {
   pathname = path;
   try {
     const element = (await RootLayout({ children: null })) as {
-      props: { children: { props: { onboardingActive: boolean; flocks: unknown[] } } };
+      props: {
+        children: {
+          props: {
+            onboardingActive: boolean;
+            flocks: { id: string; name: string }[];
+            defaultFlockId: string | null;
+            initialCookieFlockId: string | null;
+          };
+        };
+      };
     };
     return { redirect: null, appLayout: element.props.children.props };
   } catch (e) {
@@ -72,6 +86,7 @@ async function enter(path: string) {
 beforeEach(() => {
   user = { id: "u1", onboardingStartedAt: null, onboardingCompletedAt: null, onboardingContext: null };
   rows = [];
+  cookieFlockId = undefined;
   getFlockStatesByUserId.mockClear();
   getFlocksByUserId.mockClear();
   getUserNotifications.mockClear();
@@ -172,10 +187,45 @@ describe("app layout onboarding guard", () => {
     user.onboardingCompletedAt = new Date("2026-12-02T00:00:00Z");
     const result = await enter("/app");
     expect(result.redirect).toBeNull();
-    expect(result.appLayout?.flocks).toEqual([
-      { id: "d", name: "Flock d" },
-      { id: "a", name: "Flock a" },
-    ]);
+    expect(result.appLayout?.flocks).toEqual([{ id: "a", name: "Flock a" }]);
     expect(getFlockStatesByUserId).toHaveBeenCalledTimes(1);
+  });
+
+  test("the shell never offers an archived flock and keeps a legacy null-deleted one", async () => {
+    rows = [row("arch", true), row("legacy", null), row("live", false)];
+    const result = await enter("/app");
+    expect(result.redirect).toBeNull();
+    expect(result.appLayout?.flocks).toEqual([
+      { id: "legacy", name: "Flock legacy" },
+      { id: "live", name: "Flock live" },
+    ]);
+  });
+
+  test("archived-only onboarding, then a new flock: completion with a stale archived cookie lands on the new flock", async () => {
+    // Before setup: only an archived flock, and the switcher cookie still names it.
+    rows = [row("arch", true)];
+    cookieFlockId = "arch";
+    expect((await enter("/app")).redirect).toBe("/app/onboarding");
+
+    // Step 2 made "new"; finishing set it as the default and completed onboarding.
+    rows = [row("arch", true), row("new")];
+    user.onboardingStartedAt = STARTED;
+    user.onboardingContext = { flock: { flockId: "new" } };
+    user.onboardingCompletedAt = new Date("2026-12-03T00:00:00Z");
+    user.defaultFlock = "new";
+    const result = await enter("/app");
+    expect(result.redirect).toBeNull();
+    const props = result.appLayout!;
+    expect(props.flocks).toEqual([{ id: "new", name: "Flock new" }]);
+    expect(props.initialCookieFlockId).toBe("arch");
+    expect(
+      resolveShellFlockId({
+        flocks: props.flocks,
+        pendingId: null,
+        routeFlockId: null,
+        selectedId: props.initialCookieFlockId,
+        defaultFlockId: props.defaultFlockId,
+      }),
+    ).toBe("new");
   });
 });

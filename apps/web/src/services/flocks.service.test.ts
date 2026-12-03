@@ -179,8 +179,9 @@ describe("getUserFlockStates", () => {
     getFlockStatesByUserId.mockClear();
     const result = await getUserFlockStates("u1");
     expect(result.activeFlockIds).toEqual([...expectedActive]);
-    // The shell lists every owned flock, as getUserFlocks did, from the same single read.
-    expect(result.flocks).toEqual(stateRows.map(({ id, name }) => ({ id, name })));
+    // The shell offers exactly the active flocks, from the same single read and the same filter.
+    expect(result.flocks.map((f) => f.id)).toEqual([...expectedActive]);
+    expect(result.flocks.every((f) => f.name === `Flock ${f.id.slice(1)}`)).toBe(true);
     expect(getFlockStatesByUserId).toHaveBeenCalledTimes(1);
     expect(getFlockStatesByUserId.mock.calls[0]?.[1]).toBe("u1");
   });

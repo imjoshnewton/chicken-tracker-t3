@@ -9,16 +9,18 @@ export const getUserFlocks = async (userId: string) => {
 };
 
 /**
- * The app layout's flocks from one read: every owned flock for the shell (the same list `getUserFlocks` gives) and the
- * ids of the active (non-deleted; a legacy `null` counts as active) ones for the onboarding guard.
+ * The app layout's flocks from one read, through one filter: the active ones (not archived; a legacy `null` counts as
+ * active). The shell offers only these, so a stale cookie or default naming an archived flock falls through to an
+ * active one; the onboarding guard takes their ids. The legacy /app/flocks list keeps its own `getUserFlocks` query.
  */
 export const getUserFlockStates = async (
   userId: string,
 ): Promise<{ flocks: { id: string; name: string }[]; activeFlockIds: string[] }> => {
   const rows = await flocksRepo.getFlockStatesByUserId(db, userId);
+  const active = rows.filter((row) => row.deleted !== true);
   return {
-    flocks: rows.map(({ id, name }) => ({ id, name })),
-    activeFlockIds: rows.filter((row) => !row.deleted).map((row) => row.id),
+    flocks: active.map(({ id, name }) => ({ id, name })),
+    activeFlockIds: active.map((row) => row.id),
   };
 };
 
