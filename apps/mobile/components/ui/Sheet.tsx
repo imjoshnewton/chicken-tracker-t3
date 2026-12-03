@@ -122,6 +122,8 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
                 styles.title,
                 { color: colors.primary },
               ]}
+              // Capped like the Today screen title, so words don't break mid-word at the largest text sizes.
+              maxFontSizeMultiplier={1.4}
             >
               {title}
             </Text>

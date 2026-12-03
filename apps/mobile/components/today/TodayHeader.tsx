@@ -31,7 +31,11 @@ export function TodayHeader({
   return (
     <View style={styles.row}>
       <View style={styles.titles}>
-        <Text style={[type.label, styles.date, { color: colors.textAccent }]} numberOfLines={1}>
+        <Text
+          style={[type.label, styles.date, { color: colors.textAccent }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.4}
+        >
           {formatDateOnly(today, "EEEE, MMMM d")}
         </Text>
         <Pressable

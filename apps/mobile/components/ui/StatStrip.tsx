@@ -44,7 +44,7 @@ export function StatStrip(props: StatStripProps) {
             index > 0 && { borderLeftWidth: 1, borderLeftColor: separator },
           ]}
         >
-          <Text style={[type.meta, { color: labelColor }]} numberOfLines={1}>
+          <Text style={[type.meta, { color: labelColor }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
             {item.label}
           </Text>
           <Text

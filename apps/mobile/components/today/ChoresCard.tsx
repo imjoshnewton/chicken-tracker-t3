@@ -20,11 +20,13 @@ export function ChoresCard({ items, states, onToggle, onOpen }: ChoresCardProps)
   return (
     <View style={styles.section}>
       <View style={styles.header}>
-        <Text style={[type.section, { color: colors.primary }]} accessibilityRole="header">
+        <Text style={[type.section, { color: colors.primary }]} accessibilityRole="header" maxFontSizeMultiplier={1.4}>
           Chores
         </Text>
         {total > 0 ? (
-          <Text style={[type.body, styles.count, { color: colors.textAccent }]}>{`${left} of ${total} left`}</Text>
+          <Text style={[type.body, styles.count, { color: colors.textAccent }]} maxFontSizeMultiplier={1.4}>
+            {`${left} of ${total} left`}
+          </Text>
         ) : null}
       </View>
       <Card padded={false} style={{ paddingHorizontal: space.cardX }}>
@@ -67,6 +69,8 @@ const styles = StyleSheet.create({
   section: { gap: 8 },
   header: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 8,
     alignItems: "baseline",
     justifyContent: "space-between",
     paddingHorizontal: 4,
