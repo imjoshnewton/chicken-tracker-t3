@@ -21,8 +21,15 @@ export function SummaryHero({ headline, size = "default" }: SummaryHeroProps) {
         <Text style={[styles.caption, { color: colors.textAccent }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
           {headline.caption}
         </Text>
-        <View style={styles.totalRow}>
-          <Text style={[styles.total, large && styles.totalLarge, { color: colors.primary }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+        <View style={[styles.totalRow, large && styles.totalRowLarge]}>
+          <Text
+            style={[styles.total, large && styles.totalLarge, { color: colors.primary }]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.2}
+            // Wide: a long total shrinks to fit the 300 pt column (down to 48 pt) instead of clipping.
+            adjustsFontSizeToFit={large}
+            minimumFontScale={large ? 0.5 : undefined}
+          >
             {headline.total}
           </Text>
           <Text style={[styles.unit, { color: colors.textAccent }]} maxFontSizeMultiplier={1.4}>
@@ -44,7 +51,8 @@ const styles = StyleSheet.create({
   totalRow: { flexDirection: "row", alignItems: "baseline", gap: 8 },
   total: { fontFamily: fontFamily.display, fontSize: 64, lineHeight: 64, fontVariant: ["tabular-nums"] },
   cardLarge: { flex: 1, padding: 20, justifyContent: "center" },
-  totalLarge: { fontSize: 96, lineHeight: 96 },
+  totalLarge: { fontSize: 96, lineHeight: 96, flexShrink: 1 },
+  totalRowLarge: { flexWrap: "wrap" },
   unit: { fontFamily: fontFamily.body, fontSize: 16 },
   line: { fontFamily: fontFamily.body, fontSize: 14, fontVariant: ["tabular-nums"] },
 });
