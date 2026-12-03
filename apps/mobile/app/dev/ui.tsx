@@ -1,3 +1,4 @@
+import { Redirect } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +12,11 @@ type Kind = "expense" | "chore" | "note";
 const noop = () => {};
 
 export default function UiGallery() {
+  if (!__DEV__) return <Redirect href="/" />;
+  return <Gallery />;
+}
+
+function Gallery() {
   const { colors, hero, type, space } = useTheme();
   const { appearance, setAppearance } = useAppearance();
   const insets = useSafeAreaInsets();
@@ -119,6 +125,7 @@ export default function UiGallery() {
           metaTone="warm"
           onPress={() => setChecked((v) => !v)}
           done={checked}
+          toggle
           accessibilityLabel="Toggle sample task"
         />
         <Row title="Accent meta" meta="Evening" />

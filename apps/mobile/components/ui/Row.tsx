@@ -13,6 +13,8 @@ type RowProps = {
   onPress?: () => void;
   divider?: boolean;
   done?: boolean;
+  /** Row toggles `done` (a chore): exposed as a checkbox with checked state instead of a button. */
+  toggle?: boolean;
   accessibilityLabel?: string;
 };
 
@@ -25,6 +27,7 @@ export function Row({
   onPress,
   divider = true,
   done = false,
+  toggle = false,
   accessibilityLabel,
 }: RowProps) {
   const { colors, type } = useTheme();
@@ -66,7 +69,8 @@ export function Row({
     return (
       <Pressable
         onPress={onPress}
-        accessibilityRole="button"
+        accessibilityRole={toggle ? "checkbox" : "button"}
+        accessibilityState={toggle ? { checked: done } : undefined}
         accessibilityLabel={accessibilityLabel ?? (meta ? `${title}, ${meta}` : title)}
         style={rowStyle}
       >
