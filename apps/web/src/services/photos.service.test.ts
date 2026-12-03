@@ -28,16 +28,30 @@ const signPhotoUpload = mock(async (p: SignParams) => {
       };
 });
 
+// The bucket's objects: path -> stored size and type.
+let objects: Record<string, { size: number; contentType: string }> = {};
+let storeResult: "ok" | "null" | "throw" = "ok";
+let setTokenFails = false;
+const stat = mock(async (path: string) => objects[path] ?? null);
+const setDownloadToken = mock(async (_path: string, _token: string) => {
+  if (setTokenFails) throw new Error("svc@proj.iam.gserviceaccount.com lacks storage.objects.update");
+});
+const photoStore = mock(async () => {
+  if (storeResult === "throw") throw new Error("Failed to parse private key");
+  return storeResult === "null" ? null : { bucket: "b", stat, setDownloadToken };
+});
+
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
 mock.module("../data/breeds.repository", () => ({ getBreedFlockId }));
 mock.module("@lib/firebase-admin", () => ({
   signPhotoUpload,
+  photoStore,
   firebaseDownloadUrl: (bucket: string, path: string, token: string) =>
     `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media&token=${token}`,
 }));
 
-const { createBreedPhotoUpload } = await import("./photos.service");
+const { confirmBreedPhotoUpload, createBreedPhotoUpload } = await import("./photos.service");
 
 async function code(promise: Promise<unknown>) {
   const error = await promise.then(
@@ -118,9 +132,10 @@ describe("createBreedPhotoUpload", () => {
     expect(lastSign().token).not.toBe(first);
   });
 
-  test("the result holds exactly the upload URL, headers, download URL and expiry", async () => {
+  test("the result holds exactly the upload URL, headers, object path, download URL and expiry", async () => {
     const result = await createBreedPhotoUpload({ flockId: "f1", contentType: "image/jpeg", size: 10 }, "u1", now);
-    expect(Object.keys(result).sort()).toEqual(["downloadUrl", "expiresAt", "headers", "uploadUrl"]);
+    expect(Object.keys(result).sort()).toEqual(["downloadUrl", "expiresAt", "headers", "path", "uploadUrl"]);
+    expect(result.path).toBe(lastSign().path);
   });
 
   test("an unconfigured signer is INTERNAL_SERVER_ERROR without naming the configuration", async () => {
@@ -139,5 +154,120 @@ describe("createBreedPhotoUpload", () => {
     expect(error.message).not.toContain("FIREBASE");
     expect(error.message).not.toContain("private key");
     expect((error.cause as Error).message).toContain("Failed to parse private key");
+  });
+});
+
+describe("confirmBreedPhotoUpload", () => {
+  const breedPath = "uploads/u1/flocks/f1/breeds/b1-abc123.jpg";
+  const draftPath = "uploads/u1/flocks/f1/breeds/draft-abc-def456.png";
+
+  beforeEach(() => {
+    objects = {
+      [breedPath]: { size: 2048, contentType: "image/jpeg" },
+      [draftPath]: { size: 10, contentType: "image/png" },
+    };
+    storeResult = "ok";
+    setTokenFails = false;
+    stat.mockClear();
+    setDownloadToken.mockClear();
+    photoStore.mockClear();
+  });
+
+  const generic = async (promise: Promise<unknown>) => {
+    const error = await code(promise);
+    expect(error.code).toBe("INTERNAL_SERVER_ERROR");
+    expect(error.message).toBe("Photo uploads aren't available right now");
+    expect(setDownloadToken).not.toHaveBeenCalled();
+  };
+
+  test("sets a fresh token with setMetadata and returns the Firebase URL for bucket, path and that token", async () => {
+    const result = await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    expect(setDownloadToken).toHaveBeenCalledTimes(1);
+    const [path, token] = setDownloadToken.mock.calls[0]!;
+    expect(path).toBe(breedPath);
+    expect(token).toMatch(/^[0-9a-f-]{36}$/);
+    expect(result).toEqual({
+      downloadUrl: `https://firebasestorage.googleapis.com/v0/b/b/o/${encodeURIComponent(breedPath)}?alt=media&token=${token}`,
+    });
+  });
+
+  test("each confirm sets its own token", async () => {
+    await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    expect(setDownloadToken.mock.calls[0]![1]).not.toBe(setDownloadToken.mock.calls[1]![1]);
+  });
+
+  test("a draft upload for a breed not saved yet is confirmed", async () => {
+    const result = await confirmBreedPhotoUpload({ flockId: "f1", path: draftPath }, "u1");
+    expect(result.downloadUrl).toContain(encodeURIComponent(draftPath));
+  });
+
+  test("another user's flock, or a breed of another flock, is NOT_FOUND and touches no object", async () => {
+    const otherFlock = "uploads/u1/flocks/f2/breeds/b2-abc.jpg";
+    objects[otherFlock] = { size: 10, contentType: "image/jpeg" };
+    expect((await code(confirmBreedPhotoUpload({ flockId: "f2", path: otherFlock }, "u1"))).code).toBe("NOT_FOUND");
+    expect((await code(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b2", path: breedPath }, "u1"))).code).toBe(
+      "NOT_FOUND",
+    );
+    expect(stat).not.toHaveBeenCalled();
+    expect(setDownloadToken).not.toHaveBeenCalled();
+  });
+
+  test("a path outside the caller's flock and breed prefix is NOT_FOUND and touches no object", async () => {
+    const outside = [
+      "uploads/u2/flocks/f1/breeds/b1-abc.jpg",
+      "uploads/u1/flocks/f2/breeds/b1-abc.jpg",
+      "uploads/u1/flocks/f1/breeds/b2-abc.jpg",
+      "uploads/u1/flocks/f1/breeds/draft-abc-def.jpg",
+      "uploads/u1/flocks/f1/breeds/b1-../../../../u2/flocks/f9/breeds/b9-x.jpg",
+      "uploads/u1/flocks/f1/breeds/b1-abc/../../x.jpg",
+      "uploads/u1/flocks/f1/breeds/b1-abc.jpg/x",
+      "uploads/u1/flocks/f1/breeds/b1-abc.exe",
+      "uploads/u1/flocks/f1/breeds/b1-.jpg",
+      "other/uploads/u1/flocks/f1/breeds/b1-abc.jpg",
+    ];
+    for (const path of outside) {
+      objects[path] = { size: 10, contentType: "image/jpeg" };
+      const error = await code(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path }, "u1"));
+      expect(error.code).toBe("NOT_FOUND");
+    }
+    // A breed's path isn't a draft path either.
+    expect((await code(confirmBreedPhotoUpload({ flockId: "f1", path: breedPath }, "u1"))).code).toBe("NOT_FOUND");
+    expect(stat).not.toHaveBeenCalled();
+    expect(setDownloadToken).not.toHaveBeenCalled();
+  });
+
+  test("a missing object is the generic error", async () => {
+    await generic(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: "uploads/u1/flocks/f1/breeds/b1-gone.jpg" }, "u1"));
+  });
+
+  test("an object over the size limit, empty or of unknown size is the generic error", async () => {
+    for (const size of [5242881, 0, Number.NaN]) {
+      objects[breedPath] = { size, contentType: "image/jpeg" };
+      await generic(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
+    }
+    objects[breedPath] = { size: 5242880, contentType: "image/jpeg" };
+    await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    expect(setDownloadToken).toHaveBeenCalledTimes(1);
+  });
+
+  test("an object of a type that isn't uploadable, or that doesn't match its extension, is the generic error", async () => {
+    for (const contentType of ["image/heic", "text/html", "", "image/png"]) {
+      objects[breedPath] = { size: 10, contentType };
+      await generic(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
+    }
+  });
+
+  test("an unconfigured or failing store is the generic error, keeping the original only as its cause", async () => {
+    storeResult = "null";
+    await generic(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
+    storeResult = "throw";
+    await generic(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
+    storeResult = "ok";
+    setTokenFails = true;
+    const error = await code(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
+    expect(error.code).toBe("INTERNAL_SERVER_ERROR");
+    expect(error.message).toBe("Photo uploads aren't available right now");
+    expect((error.cause as Error).message).toContain("storage.objects.update");
   });
 });

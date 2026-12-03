@@ -35,7 +35,7 @@ export function firebaseDownloadUrl(bucket: string, path: string, token: string)
   return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media&token=${encodeURIComponent(token)}`;
 }
 
-/** The part of a Storage bucket the signer uses. */
+/** The part of a Storage bucket the signer and the photo store use. */
 export type PhotoBucket = {
   name: string;
   file(path: string): {
@@ -46,6 +46,9 @@ export type PhotoBucket = {
       contentType: string;
       extensionHeaders: Record<string, string>;
     }): Promise<[string]>;
+    exists(): Promise<[boolean]>;
+    getMetadata(): Promise<[{ size?: string | number; contentType?: string }, ...unknown[]]>;
+    setMetadata(metadata: { metadata: Record<string, string> }): Promise<unknown>;
   };
 };
 
@@ -86,6 +89,43 @@ export function createPhotoSigner(
   };
 }
 
+/** What the store reports about an uploaded object. A size or type it can't read is NaN or "". */
+export type StoredPhoto = { size: number; contentType: string };
+
+/** Read and finish an uploaded photo object. */
+export type PhotoStore = {
+  bucket: string;
+  /** The object's stored size and content type, or null when there is no such object. */
+  stat(path: string): Promise<StoredPhoto | null>;
+  /**
+   * Sets the Firebase download token through the JSON API, so the metadata key is stored exactly as
+   * `firebaseStorageDownloadTokens` whatever happened to the upload's headers.
+   */
+  setDownloadToken(path: string, token: string): Promise<void>;
+};
+
+/** A photo store over the configured bucket; null when no bucket is configured. */
+export function createPhotoStore(getBucket: () => Promise<PhotoBucket | null>): () => Promise<PhotoStore | null> {
+  return async () => {
+    const bucket = await getBucket();
+    if (!bucket) return null;
+    return {
+      bucket: bucket.name,
+      stat: async (path) => {
+        const file = bucket.file(path);
+        const [exists] = await file.exists();
+        if (!exists) return null;
+        const [metadata] = await file.getMetadata();
+        const size = metadata.size === undefined ? Number.NaN : Number(metadata.size);
+        return { size, contentType: typeof metadata.contentType === "string" ? metadata.contentType : "" };
+      },
+      setDownloadToken: async (path, token) => {
+        await bucket.file(path).setMetadata({ metadata: { firebaseStorageDownloadTokens: token } });
+      },
+    };
+  };
+}
+
 const PHOTO_APP_NAME = "flocknerd-photos";
 
 /** The configured photo bucket, or null when the admin credentials aren't set. */
@@ -111,3 +151,4 @@ async function adminBucket(): Promise<PhotoBucket | null> {
 }
 
 export const signPhotoUpload = createPhotoSigner(adminBucket);
+export const photoStore = createPhotoStore(adminBucket);

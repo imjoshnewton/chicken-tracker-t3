@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import {
   PHOTO_BUCKET_DEFAULT,
   createPhotoSigner,
+  createPhotoStore,
   firebaseCredentials,
   firebaseDownloadUrl,
   type PhotoBucket,
@@ -109,5 +110,56 @@ describe("createPhotoSigner", () => {
     );
     const sign = createPhotoSigner(async () => bucket);
     await expect(sign(params)).rejects.toThrow("denied");
+  });
+});
+
+describe("createPhotoStore", () => {
+  function fakeBucket(opts: { exists?: boolean; metadata?: Record<string, unknown> } = {}) {
+    const exists = mock(async (): Promise<[boolean]> => [opts.exists ?? true]);
+    const getMetadata = mock(async (): Promise<[Record<string, unknown>]> => [
+      opts.metadata ?? { size: "2048", contentType: "image/jpeg" },
+    ]);
+    const setMetadata = mock(async (_m: unknown): Promise<[unknown]> => [{}]);
+    const file = mock((_path: string) => ({ exists, getMetadata, setMetadata }));
+    const bucket = { name: "bucket-name", file } as unknown as PhotoBucket;
+    return { bucket, file, exists, getMetadata, setMetadata };
+  }
+
+  test("no bucket configured is null", async () => {
+    expect(await createPhotoStore(async () => null)()).toBeNull();
+  });
+
+  test("names the bucket", async () => {
+    const { bucket } = fakeBucket();
+    expect((await createPhotoStore(async () => bucket)())?.bucket).toBe("bucket-name");
+  });
+
+  test("stat reads the stored size and content type of the path", async () => {
+    const { bucket, file } = fakeBucket();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    expect(await store.stat("uploads/u1/x.jpg")).toEqual({ size: 2048, contentType: "image/jpeg" });
+    expect(file.mock.calls.every((c) => c[0] === "uploads/u1/x.jpg")).toBe(true);
+  });
+
+  test("stat of a missing object is null and reads no metadata", async () => {
+    const { bucket, getMetadata } = fakeBucket({ exists: false });
+    const store = (await createPhotoStore(async () => bucket)())!;
+    expect(await store.stat("uploads/u1/x.jpg")).toBeNull();
+    expect(getMetadata).not.toHaveBeenCalled();
+  });
+
+  test("stat with no readable size or type reports them as unusable", async () => {
+    const { bucket } = fakeBucket({ metadata: {} });
+    const store = (await createPhotoStore(async () => bucket)())!;
+    expect(await store.stat("p")).toEqual({ size: Number.NaN, contentType: "" });
+  });
+
+  test("setDownloadToken writes the Firebase token as custom metadata through the JSON API", async () => {
+    const { bucket, file, setMetadata } = fakeBucket();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    await store.setDownloadToken("uploads/u1/x.jpg", "tok");
+    expect(file.mock.calls.at(-1)?.[0]).toBe("uploads/u1/x.jpg");
+    expect(setMetadata).toHaveBeenCalledTimes(1);
+    expect(setMetadata.mock.calls[0]?.[0]).toEqual({ metadata: { firebaseStorageDownloadTokens: "tok" } });
   });
 });

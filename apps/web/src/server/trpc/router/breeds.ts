@@ -58,4 +58,19 @@ export const breedsRouter = router({
     .mutation(async ({ input, ctx }) => {
       return photosService.createBreedPhotoUpload(input, ctx.session.user.id);
     }),
+  /**
+   * Finishes a photo upload after its PUT: the server sets the object's download token itself and
+   * returns the URL to save with the breed.
+   */
+  confirmPhotoUpload: protectedProcedure
+    .input(
+      z.object({
+        flockId: z.string().min(1),
+        breedId: z.string().min(1).optional(),
+        path: z.string().min(1).max(1024),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      return photosService.confirmBreedPhotoUpload(input, ctx.session.user.id);
+    }),
 });

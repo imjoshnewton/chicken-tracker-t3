@@ -15,12 +15,14 @@ const createBreedPhotoUpload = mock(async (..._args: unknown[]) => ({
   expiresAt: "2026-12-03T12:10:00.000Z",
 }));
 
+const confirmBreedPhotoUpload = mock(async (..._args: unknown[]) => ({ downloadUrl: "https://download" }));
+
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("../../../services/logs.service", () => ({ updateLog }));
 mock.module("../../../services/expenses.service", () => ({ updateExpense }));
 mock.module("../../../services/tasks.service", () => ({ createTaskForUser }));
 mock.module("../../../services/breeds.service", () => ({}));
-mock.module("../../../services/photos.service", () => ({ createBreedPhotoUpload }));
+mock.module("../../../services/photos.service", () => ({ createBreedPhotoUpload, confirmBreedPhotoUpload }));
 
 const { logsRouter } = await import("./logs");
 const { expensesRouter } = await import("./expenses");
@@ -262,5 +264,38 @@ describe("breeds.createPhotoUpload", () => {
     const { breedId: _omit, ...draft } = valid;
     await breeds().createPhotoUpload(draft);
     expect(createBreedPhotoUpload.mock.calls[0]?.[0]).toEqual(draft);
+  });
+});
+
+describe("breeds.confirmPhotoUpload", () => {
+  const valid = { flockId: "f1", breedId: "b1", path: "uploads/u1/flocks/f1/breeds/b1-abc.jpg" };
+
+  beforeEach(() => confirmBreedPhotoUpload.mockClear());
+
+  test("no session is UNAUTHORIZED and the service is never called", async () => {
+    expect(await code(breeds(null).confirmPhotoUpload(valid))).toBe("UNAUTHORIZED");
+    expect(await code(breeds("clerk_unknown").confirmPhotoUpload(valid))).toBe("UNAUTHORIZED");
+    expect(confirmBreedPhotoUpload).not.toHaveBeenCalled();
+  });
+
+  test("the service gets the session user, never one from the input", async () => {
+    const result = await breeds().confirmPhotoUpload({ ...valid, userId: "u2" } as never);
+    expect(confirmBreedPhotoUpload.mock.calls[0]?.[1]).toBe("u1");
+    expect(confirmBreedPhotoUpload.mock.calls[0]?.[0]).toEqual(valid);
+    expect(result).toEqual({ downloadUrl: "https://download" });
+  });
+
+  test("a schema violation is BAD_REQUEST and the service is never called", async () => {
+    expect(await code(breeds().confirmPhotoUpload({ ...valid, flockId: "" }))).toBe("BAD_REQUEST");
+    expect(await code(breeds().confirmPhotoUpload({ ...valid, breedId: "" }))).toBe("BAD_REQUEST");
+    expect(await code(breeds().confirmPhotoUpload({ ...valid, path: "" }))).toBe("BAD_REQUEST");
+    expect(await code(breeds().confirmPhotoUpload({ ...valid, path: "a".repeat(1025) }))).toBe("BAD_REQUEST");
+    expect(confirmBreedPhotoUpload).not.toHaveBeenCalled();
+  });
+
+  test("breedId is optional for a breed that isn't saved yet", async () => {
+    const { breedId: _omit, ...draft } = valid;
+    await breeds().confirmPhotoUpload(draft);
+    expect(confirmBreedPhotoUpload.mock.calls[0]?.[0]).toEqual(draft);
   });
 });
