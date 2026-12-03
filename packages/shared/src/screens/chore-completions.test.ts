@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createChoreCompletions, type ChoreCompletion, type CompletionState } from "./choreCompletions";
+import { createChoreCompletions, type ChoreCompletion, type CompletionState } from "./chore-completions";
 
 function setup() {
   const timers = new Map<number, () => void>();

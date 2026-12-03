@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import type { DateOnly } from "@flocknerd/shared";
-import { draftForFlock, effectiveDate, emptyExpenseDraft } from "./addDraft";
+import type { DateOnly } from "../date-only";
+import { draftForFlock, effectiveDate, emptyExpenseDraft } from "./add-draft";
 
 describe("addDraft", () => {
   it("starts empty with feed and no picked date", () => {

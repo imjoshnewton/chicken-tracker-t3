@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { logStatus } from "./logStatus";
+import { logStatus } from "./log-status";
 
 const base = { flockId: "f1", today: "2026-12-02", todayTotal: 0, todayHasLogs: false, count: 8, justLogged: null };
 
