@@ -1,6 +1,7 @@
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { Stack } from "expo-router";
 
+import { AddSheetProvider } from "../../providers/AddSheetProvider";
 import { CurrentFlockProvider } from "../../providers/CurrentFlockProvider";
 
 export default function AppLayout() {
@@ -8,18 +9,26 @@ export default function AppLayout() {
     <CurrentFlockProvider>
       {/* Sheets portal to the nearest provider, so (app) sheets render where the current-flock context exists. */}
       <BottomSheetModalProvider>
-        <Stack>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
-          <Stack.Screen
-            name="flocks/[flockId]/index"
-            options={{ title: "Flock Details" }}
-          />
-          <Stack.Screen
-            name="flocks/[flockId]/edit"
-            options={{ title: "Edit Flock" }}
-          />
-          <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
-        </Stack>
+        <AddSheetProvider>
+          <Stack>
+            <Stack.Screen
+              name="(tabs)"
+              options={{ headerShown: false, title: "Home" }}
+            />
+            <Stack.Screen
+              name="flocks/[flockId]/index"
+              options={{ title: "Flock Details" }}
+            />
+            <Stack.Screen
+              name="flocks/[flockId]/edit"
+              options={{ title: "Edit Flock" }}
+            />
+            <Stack.Screen
+              name="notifications"
+              options={{ title: "Notifications" }}
+            />
+          </Stack>
+        </AddSheetProvider>
       </BottomSheetModalProvider>
     </CurrentFlockProvider>
   );

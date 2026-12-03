@@ -1,11 +1,13 @@
 import { Tabs } from "expo-router";
 
 import { FloatingTabBar } from "../../../components/ui";
+import { useAddSheet } from "../../../providers/AddSheetProvider";
 import { trpc } from "../../../lib/trpc";
 import { useTheme } from "../../../providers/ThemeProvider";
 
 export default function TabLayout() {
   const { colors, type } = useTheme();
+  const { open } = useAddSheet();
 
   const { data: unread } = trpc.auth.getUserUnreadNotifications.useQuery(undefined, {
     refetchInterval: 30000,
@@ -14,7 +16,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
-      tabBar={(props) => <FloatingTabBar {...props} />}
+      tabBar={(props) => <FloatingTabBar {...props} onAdd={open} />}
       screenOptions={{
         headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,

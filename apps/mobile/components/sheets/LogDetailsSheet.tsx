@@ -1,19 +1,13 @@
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import {
-  addDaysDateOnly,
-  dateOnlyToLocalDate,
-  formatDateOnly,
-  toDateOnly,
-  type DateOnly,
-} from "@flocknerd/shared";
+import { addDaysDateOnly, type DateOnly } from "@flocknerd/shared";
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 
 import { showErrorToast } from "../../lib/toast";
 import { trpc } from "../../lib/trpc";
 import { useCurrentFlock } from "../../providers/CurrentFlockProvider";
 import { useTheme } from "../../providers/ThemeProvider";
+import { DateRow } from "./DateRow";
 import { Chip, IconButton, PrimaryButton, Sheet, type SheetHandle } from "../ui";
 
 export type LoggedDetails = { flockId: string; date: DateOnly; count: number; totalBefore: number };
@@ -48,9 +42,6 @@ type FormProps = {
 
 const MAX_COUNT = 999;
 
-const dateLabel = (date: DateOnly, today: DateOnly) =>
-  date === today ? `Today, ${formatDateOnly(date, "MMM d")}` : formatDateOnly(date, "EEE, MMM d");
-
 // Rendered inside the Sheet portal: everything arrives as props from LogDetailsSheet's body.
 function DetailsForm({
   draft,
@@ -68,7 +59,6 @@ function DetailsForm({
   const { colors, type, radius } = useTheme();
   const { count } = draft;
   const noun = count === 1 ? "egg" : "eggs";
-  const pillLabel = dateLabel(draft.date, today);
 
   return (
     <View style={styles.form}>
@@ -104,38 +94,14 @@ function DetailsForm({
         />
       </View>
 
-      <View
-        style={[
-          styles.dateRow,
-          { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.input },
-        ]}
-      >
-        <Text style={[type.body, { color: colors.text }]}>Date</Text>
-        <Pressable
-          onPress={() => onTogglePicker()}
-          disabled={saving}
-          accessibilityRole="button"
-          accessibilityLabel={`Date, ${pillLabel}`}
-          accessibilityState={{ expanded: showPicker, disabled: saving }}
-          style={[styles.datePill, { backgroundColor: colors.surfaceMuted }]}
-        >
-          <Text style={[type.label, { fontSize: 14, color: colors.primary }]} maxFontSizeMultiplier={1.4}>
-            {pillLabel}
-          </Text>
-        </Pressable>
-      </View>
-      {showPicker ? (
-        <DateTimePicker
-          value={dateOnlyToLocalDate(draft.date)}
-          mode="date"
-          maximumDate={dateOnlyToLocalDate(today)}
-          display={Platform.OS === "ios" ? "inline" : "default"}
-          onChange={(event, selected) => {
-            if (Platform.OS !== "ios") onTogglePicker(false);
-            if (event.type === "set" && selected) onDate(toDateOnly(selected));
-          }}
-        />
-      ) : null}
+      <DateRow
+        date={draft.date}
+        today={today}
+        disabled={saving}
+        showPicker={showPicker}
+        onDate={onDate}
+        onTogglePicker={onTogglePicker}
+      />
 
       {breeds.length > 0 ? (
         <View style={styles.field}>
@@ -320,16 +286,6 @@ const styles = StyleSheet.create({
   form: { gap: 14 },
   stepper: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 },
   count: { fontVariant: ["tabular-nums"], textAlign: "center", minWidth: 96 },
-  dateRow: {
-    height: 48,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingLeft: 14,
-    paddingRight: 6,
-  },
-  datePill: { minHeight: 44, paddingHorizontal: 12, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   field: { gap: 6 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   notes: { minHeight: 48, borderWidth: 1, paddingHorizontal: 14, paddingTop: 13, paddingBottom: 13, textAlignVertical: "top" },
