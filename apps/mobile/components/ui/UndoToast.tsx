@@ -18,35 +18,33 @@ export function UndoToast({ message, onUndo, visible }: UndoToastProps) {
   const { barTop } = useTabBarInset();
 
   useEffect(() => {
-    if (visible) AccessibilityInfo.announceForAccessibility(`${message}. Undo available.`);
+    if (visible)
+      AccessibilityInfo.announceForAccessibility(`${message}. Undo available.`);
   }, [visible, message]);
 
   if (!visible) return null;
 
   return (
     <View
-      accessibilityLiveRegion="polite"
-      style={[
-        styles.toast,
-        {
-          bottom: barTop + 8,
-          backgroundColor: hero.bg,
-          borderRadius: radius.card - 4,
-        },
-      ]}
+      pointerEvents="box-none"
+      style={[styles.wrap, { bottom: barTop + 8 }]}
     >
-      <Text style={[type.body, styles.message, { color: hero.text }]}>
-        {message}
-      </Text>
-      <Pressable
-        onPress={onUndo}
-        accessibilityRole="button"
-        accessibilityLabel="Undo"
-        style={({ pressed }) => [styles.undo, pressed && pressedStyle.pressed]}
-      >
-        <Text style={[type.label, { color: colors.action }]}>Undo</Text>
-      </Pressable>
-    </View>
+      <View style={[styles.toast, { backgroundColor: hero.bg }]}>
+        <Text style={[type.body, styles.message, { color: hero.text }]}>
+          {message}
+        </Text>
+        <Pressable
+          onPress={onUndo}
+          accessibilityRole="button"
+          accessibilityLabel="Undo"
+          style={({ pressed }) => [
+            styles.undo,
+            pressed && pressedStyle.pressed,
+          ]}
+        >
+          <Text style={[type.label, { color: colors.action }]}>Undo</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
