@@ -9,6 +9,7 @@ import { FlockSwitcherSheet } from "../../../components/sheets/FlockSwitcherShee
 import { BreedRates } from "../../../components/trends/BreedRates";
 import { TrendChart } from "../../../components/trends/TrendChart";
 import { TrendStats } from "../../../components/trends/TrendStats";
+import { waitFor } from "../../../components/wide/waitFor";
 import {
   ScreenColumn,
   ScreenHeader,
@@ -80,29 +81,6 @@ export default function TrendsScreen() {
   const onFlockPress = () => {
     if (flocks.length > 1) switcher.current?.present();
     else if (flockId) router.push(`/(app)/flocks/${flockId}`);
-  };
-
-  /**
-   * A card's state from the queries it needs: null once all have data (a failed background refresh keeps the
-   * data shown, as on Today), else an error card when one has failed and isn't retrying, else a loading card.
-   */
-  const waitFor = (
-    queries: { isError: boolean; isFetching: boolean; data: unknown; refetch: () => Promise<unknown> }[],
-    what: string,
-  ): React.ReactNode | null => {
-    const missing = queries.filter((q) => q.data === undefined);
-    if (missing.length === 0) return null;
-    const failed = missing.filter((q) => q.isError && !q.isFetching);
-    if (failed.length > 0) {
-      return (
-        <StateCard
-          message={`Couldn't load ${what}.`}
-          actionLabel="Try again"
-          onAction={() => failed.forEach((q) => void q.refetch())}
-        />
-      );
-    }
-    return <StateCard message={`Loading ${what}`} loading />;
   };
 
   let body: React.ReactNode;

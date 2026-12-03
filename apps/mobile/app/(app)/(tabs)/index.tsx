@@ -25,6 +25,7 @@ import { TodayHeader } from "../../../components/today/TodayHeader";
 import { BreedRates } from "../../../components/trends/BreedRates";
 import { Column, Columns } from "../../../components/wide/Columns";
 import { StatTiles } from "../../../components/wide/StatTiles";
+import { waitFor } from "../../../components/wide/waitFor";
 import { WideHeader } from "../../../components/wide/WideHeader";
 import { WeekCard } from "../../../components/today/WeekCard";
 import {
@@ -341,26 +342,6 @@ export default function TodayScreen() {
         </>
       );
     } else {
-      /** Null once every query has data, else Trends' error card (a failed, idle query) or loading card. */
-      const waitFor = (
-        queries: { isError: boolean; isFetching: boolean; data: unknown; refetch: () => Promise<unknown> }[],
-        what: string,
-      ): React.ReactNode | null => {
-        const missing = queries.filter((q) => q.data === undefined);
-        if (missing.length === 0) return null;
-        const failed = missing.filter((q) => q.isError && !q.isFetching);
-        if (failed.length > 0) {
-          return (
-            <StateCard
-              message={`Couldn't load ${what}.`}
-              actionLabel="Try again"
-              onAction={() => failed.forEach((q) => void q.refetch())}
-            />
-          );
-        }
-        return <StateCard message={`Loading ${what}`} loading />;
-      };
-
       const choresCard = waitFor([flockQuery], "chores") ?? (
         <ChoresCard items={choreItems} states={choreStates} onToggle={onToggleChore} onOpen={onOpenChore} />
       );
