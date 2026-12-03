@@ -1,6 +1,13 @@
+const {
+  DARK_VARIANT,
+  homesteadBase,
+  homesteadColors,
+  homesteadRadius,
+} = require("./src/lib/theme/tokens.ts");
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  darkMode: ["class"],
+  darkMode: ["variant", DARK_VARIANT],
   content: [
     // "./pages/**/*.{js,ts,jsx,tsx}",
     // "./components/**/*.{js,ts,jsx,tsx}",
@@ -16,12 +23,14 @@ module.exports = {
       },
     },
     extend: {
-      colors: {
-        primary: "#385968",
-        secondary: "#84A8A3",
-        tirtiary: "#CD7660",
-        accent1: "#e76f51",
-        accent2: "#e9c46a",
+      colors: homesteadColors,
+      borderRadius: homesteadRadius,
+      fontFamily: {
+        display: ["var(--font-display)", "system-ui", "sans-serif"],
+        body: ["var(--font-body)", "system-ui", "sans-serif"],
+      },
+      boxShadow: {
+        bar: "0 10px 28px var(--hs-bar-shadow)",
       },
       margin: {
         3.5: "-3.5vw",
@@ -34,6 +43,7 @@ module.exports = {
       },
       screens: {
         pwa: { raw: "(display-mode: standalone)" },
+        wide: "780px",
       },
       keyframes: {
         "accordion-down": {
@@ -61,5 +71,9 @@ module.exports = {
       },
     },
   },
-  plugins: [require("@tailwindcss/typography"), require("tailwindcss-animate")],
+  plugins: [
+    require("@tailwindcss/typography"),
+    require("tailwindcss-animate"),
+    ({ addBase }) => addBase(homesteadBase()),
+  ],
 };
