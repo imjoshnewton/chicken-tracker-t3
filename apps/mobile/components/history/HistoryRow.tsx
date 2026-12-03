@@ -14,6 +14,8 @@ type HistoryRowProps = {
   divider: boolean;
   /** Called once the user has confirmed the delete in the alert. */
   onDelete(): void;
+  /** Opens the entry for editing. */
+  onEdit(): void;
 };
 
 /** Asks before deleting a History entry; `onDelete` runs only on "Delete". */
@@ -24,8 +26,11 @@ export function confirmDelete(view: { deleteTitle: string; deleteMessage: string
   ]);
 }
 
-/** An egg log or expense in History. Swipe left (or the VoiceOver "Delete" action) asks, then deletes. */
-export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProps) {
+/**
+ * An egg log or expense in History. Swipe left (or the VoiceOver actions) for Edit, which opens it, and Delete, which
+ * asks, then deletes.
+ */
+export function HistoryRow({ view, deleting, divider, onDelete, onEdit }: HistoryRowProps) {
   const { colors, type } = useTheme();
   const swipe = useRef<Swipeable>(null);
   // The action sits under the row until it is swiped open; VoiceOver reaches delete through the row's action instead.
@@ -38,20 +43,48 @@ export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProp
     confirmDelete(view, onDelete);
   };
 
+  const startEdit = () => {
+    swipe.current?.close();
+    if (deleting) return;
+    onEdit();
+  };
+
   const renderRightActions = () => (
-    <Pressable
-      onPress={confirm}
-      accessibilityRole="button"
-      accessibilityLabel={`Delete ${view.title}`}
-      accessibilityElementsHidden={!open}
-      importantForAccessibility={open ? "auto" : "no-hide-descendants"}
-      style={({ pressed }) => [styles.action, { backgroundColor: colors.warmText }, pressed && pressedStyle.pressed]}
-    >
-      <Icon name="trash" size={20} color={colors.onPrimary} />
-      <Text style={[type.label, styles.actionLabel, { color: colors.onPrimary }]} maxFontSizeMultiplier={1.2}>
-        Delete
-      </Text>
-    </Pressable>
+    <View style={styles.actions}>
+      <Pressable
+        onPress={startEdit}
+        disabled={deleting}
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${view.title}`}
+        accessibilityState={{ disabled: deleting }}
+        accessibilityElementsHidden={!open}
+        importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+        style={({ pressed }) => [
+          styles.action,
+          { backgroundColor: colors.primary },
+          deleting && styles.deleting,
+          pressed && !deleting && pressedStyle.pressed,
+        ]}
+      >
+        <Icon name="edit" size={20} color={colors.onPrimary} />
+        <Text style={[type.label, styles.actionLabel, { color: colors.onPrimary }]} maxFontSizeMultiplier={1.2}>
+          Edit
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={confirm}
+        accessibilityRole="button"
+        accessibilityLabel={`Delete ${view.title}`}
+        accessibilityElementsHidden={!open}
+        importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+        style={({ pressed }) => [styles.action, { backgroundColor: colors.warmText }, pressed && pressedStyle.pressed]}
+      >
+        <Icon name="trash" size={20} color={colors.onPrimary} />
+        <Text style={[type.label, styles.actionLabel, { color: colors.onPrimary }]} maxFontSizeMultiplier={1.2}>
+          Delete
+        </Text>
+      </Pressable>
+    </View>
   );
 
   return (
@@ -67,11 +100,15 @@ export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProp
         accessible
         accessibilityRole="button"
         accessibilityLabel={view.accessibilityLabel}
-        accessibilityHint="Actions available: delete"
+        accessibilityHint="Actions available: edit, delete"
         accessibilityState={{ busy: deleting }}
-        accessibilityActions={[{ name: "delete", label: "Delete" }]}
+        accessibilityActions={[
+          { name: "edit", label: "Edit" },
+          { name: "delete", label: "Delete" },
+        ]}
         onAccessibilityAction={(e) => {
-          if (e.nativeEvent.actionName === "delete") confirm();
+          if (e.nativeEvent.actionName === "edit") startEdit();
+          else if (e.nativeEvent.actionName === "delete") confirm();
         }}
         style={[
           styles.row,
@@ -111,6 +148,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: fontFamily.bodySemi, fontSize: 15 },
   meta: { fontFamily: fontFamily.body, fontSize: 12 },
   value: { fontFamily: fontFamily.display, fontSize: 20, fontVariant: ["tabular-nums"], flexShrink: 0 },
+  actions: { flexDirection: "row" },
   action: { width: 80, alignItems: "center", justifyContent: "center", gap: 2 },
   actionLabel: { fontSize: 12 },
 });

@@ -1,7 +1,7 @@
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { type DateOnly } from "@flocknerd/shared";
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState, type RefObject } from "react";
+import { AccessibilityInfo, StyleSheet, Text, View, type TextInput } from "react-native";
 
 import { showErrorToast } from "../../lib/toast";
 import { refreshAfterLog } from "../../lib/refresh";
@@ -39,9 +39,20 @@ type FormProps = {
   onBreed(id: string | null): void;
   onNotes(text: string): void;
   onSave(): void;
+  /** The button's label; defaults to "Log N eggs". */
+  submitLabel?: string;
+  /** Disables the button without showing it as busy (e.g. while the breeds load). */
+  saveDisabled?: boolean;
+  /** Shown under the notes and set as their hint. */
+  notesError?: string | null;
+  /** So a notes error can move focus to the field. */
+  notesRef?: RefObject<TextInput | null>;
 };
 
-const MAX_COUNT = 999;
+export const MAX_COUNT = 999;
+
+// Takes React Native's TextInput props and forwards its ref; typed as one so `notesRef` lines up.
+const NotesInput = BottomSheetTextInput as unknown as typeof TextInput;
 
 // Rendered inside the Sheet portal: everything arrives as props from LogDetailsSheet's body.
 export function DetailsForm({
@@ -56,6 +67,10 @@ export function DetailsForm({
   onBreed,
   onNotes,
   onSave,
+  submitLabel,
+  saveDisabled = false,
+  notesError = null,
+  notesRef,
 }: FormProps) {
   const { colors, type, radius } = useTheme();
   const { count } = draft;
@@ -126,7 +141,8 @@ export function DetailsForm({
 
       <View style={styles.field}>
         <Text style={[type.label, { color: colors.textAccent }]}>Notes</Text>
-        <BottomSheetTextInput
+        <NotesInput
+          ref={notesRef}
           value={draft.notes}
           onChangeText={onNotes}
           editable={!saving}
@@ -134,6 +150,7 @@ export function DetailsForm({
           placeholder="Optional"
           placeholderTextColor={colors.textMuted}
           accessibilityLabel="Notes"
+          accessibilityHint={notesError ?? undefined}
           maxFontSizeMultiplier={1.4}
           style={[
             type.body,
@@ -147,9 +164,19 @@ export function DetailsForm({
             },
           ]}
         />
+        {notesError ? (
+          <Text style={[type.body, styles.error, { color: colors.warmText }]} maxFontSizeMultiplier={1.4}>
+            {notesError}
+          </Text>
+        ) : null}
       </View>
 
-      <PrimaryButton label={`Log ${count} ${noun}`} onPress={onSave} loading={saving} disabled={saving} />
+      <PrimaryButton
+        label={submitLabel ?? `Log ${count} ${noun}`}
+        onPress={onSave}
+        loading={saving}
+        disabled={saving || saveDisabled}
+      />
     </View>
   );
 }
@@ -289,5 +316,6 @@ const styles = StyleSheet.create({
   count: { fontVariant: ["tabular-nums"], textAlign: "center", minWidth: 96 },
   field: { gap: 6 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  error: { fontSize: 14 },
   notes: { minHeight: 48, borderWidth: 1, paddingHorizontal: 14, paddingTop: 13, paddingBottom: 13, textAlignVertical: "top" },
 });

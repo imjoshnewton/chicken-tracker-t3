@@ -8,7 +8,8 @@ import { confirmDelete } from "./HistoryRow";
 
 type Layout = "columns" | "stacked";
 
-const COL = { date: 120, detail: 160, amount: 90, action: 44 } as const;
+// The action column holds two 44 pt buttons and the 8 pt gap between them.
+const COL = { date: 120, detail: 160, amount: 90, action: 96, button: 44 } as const;
 
 type HistoryTableRowProps = {
   row: HistoryTableRowView;
@@ -18,10 +19,12 @@ type HistoryTableRowProps = {
   last: boolean;
   /** Called once the user has confirmed the delete in the alert. */
   onDelete(): void;
+  /** Opens the entry for editing. */
+  onEdit(): void;
 };
 
-/** One History table row on wide screens: one accessible element for the entry, plus a trash button. */
-export function HistoryTableRow({ row, layout, deleting, last, onDelete }: HistoryTableRowProps) {
+/** One History table row on wide screens: one accessible element for the entry, plus edit and trash buttons. */
+export function HistoryTableRow({ row, layout, deleting, last, onDelete, onEdit }: HistoryTableRowProps) {
   const { colors } = useTheme();
   const egg = row.tone === "egg";
   const stacked = layout === "stacked";
@@ -79,13 +82,22 @@ export function HistoryTableRow({ row, layout, deleting, last, onDelete }: Histo
           {row.amount}
         </Text>
       </View>
-      <IconButton
-        icon="trash"
-        size={COL.action}
-        loading={deleting}
-        accessibilityLabel={`Delete ${row.title}, ${row.spokenDate}`}
-        onPress={() => confirmDelete(row, onDelete)}
-      />
+      <View style={styles.actions}>
+        <IconButton
+          icon="edit"
+          size={COL.button}
+          disabled={deleting}
+          accessibilityLabel={`Edit ${row.title}, ${row.spokenDate}`}
+          onPress={onEdit}
+        />
+        <IconButton
+          icon="trash"
+          size={COL.button}
+          loading={deleting}
+          accessibilityLabel={`Delete ${row.title}, ${row.spokenDate}`}
+          onPress={() => confirmDelete(row, onDelete)}
+        />
+      </View>
     </View>
   );
 }
@@ -166,5 +178,6 @@ const styles = StyleSheet.create({
   capStacked: { height: 12 },
   header: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1 },
   headerText: { fontFamily: fontFamily.bodySemi, fontSize: 13 },
+  actions: { width: COL.action, flexDirection: "row", justifyContent: "space-between", flexShrink: 0 },
   actionSpace: { width: COL.action },
 });

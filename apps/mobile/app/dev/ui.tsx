@@ -1114,6 +1114,7 @@ function TrendsHistoryKit({ section }: { section(title: string): React.ReactNode
       divider={!last}
       deleting={e.id === "e2"}
       onDelete={noop}
+      onEdit={noop}
     />
   );
   const month = monthStrip(today);
