@@ -11,10 +11,13 @@ type SectionHeaderProps = {
   action?: { label: string; onPress: () => void; accessibilityLabel?: string };
 };
 
-// A 13 pt line is about 18 pt high. The action gets a real 44 pt frame from 13 pt of padding above and below, and an
-// equal negative margin keeps the header's height. The row sits above the next sibling (zIndex) so the card below
-// can't take the overlap.
-const ACTION_PAD_Y = 13;
+// The action's text sits in the row as an invisible copy, so the row keeps the plain header's height and baseline.
+// The button is laid over it: a 44 pt frame starting 14 pt above the text (centred on a 13 pt line, 8 pt wider each
+// side) with the visible text exactly where the copy is, drawn above the next sibling (zIndex) so the card below
+// can't take the overlap. Padding with negative margins instead made the row 12 pt taller
+// under baseline alignment and gave a 42 pt frame.
+const ACTION_HEIGHT = 44;
+const ACTION_PAD_TOP = 14;
 const ACTION_PAD_X = 8;
 
 export function SectionHeader({ title, note, action }: SectionHeaderProps) {
@@ -29,20 +32,32 @@ export function SectionHeader({ title, note, action }: SectionHeaderProps) {
         {title}
       </Text>
       {action ? (
-        <Pressable
-          onPress={action.onPress}
-          accessibilityRole="button"
-          accessibilityLabel={action.accessibilityLabel ?? action.label}
-          style={({ pressed }) => [styles.action, pressed && pressedStyle.pressed]}
-        >
+        <View style={styles.actionSlot}>
           <Text
-            style={[type.label, styles.underline, { color: colors.primary }]}
+            style={[type.label, styles.underline, styles.placeholder]}
             numberOfLines={1}
             maxFontSizeMultiplier={1.4}
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           >
             {action.label}
           </Text>
-        </Pressable>
+          <Pressable
+            onPress={action.onPress}
+            accessibilityRole="button"
+            accessibilityLabel={action.accessibilityLabel ?? action.label}
+            style={({ pressed }) => [styles.action, pressed && pressedStyle.pressed]}
+          >
+            <Text
+              style={[type.label, styles.underline, { color: colors.primary }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.4}
+            >
+              {action.label}
+            </Text>
+          </Pressable>
+        </View>
       ) : note ? (
         <Text
           style={[type.label, styles.note, { color: colors.textAccent }]}
@@ -66,14 +81,17 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   title: { flexShrink: 1 },
+  actionSlot: { flexShrink: 0 },
+  placeholder: { opacity: 0 },
   action: {
-    flexShrink: 0,
+    position: "absolute",
+    top: -ACTION_PAD_TOP,
+    height: ACTION_HEIGHT,
+    paddingTop: ACTION_PAD_TOP,
+    left: -ACTION_PAD_X,
+    right: -ACTION_PAD_X,
     minWidth: 44,
     alignItems: "center",
-    paddingVertical: ACTION_PAD_Y,
-    marginVertical: -ACTION_PAD_Y,
-    paddingHorizontal: ACTION_PAD_X,
-    marginHorizontal: -ACTION_PAD_X,
   },
   note: { flexShrink: 0, fontFamily: fontFamily.body },
   underline: { textDecorationLine: "underline" },
