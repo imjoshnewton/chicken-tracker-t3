@@ -52,8 +52,12 @@ export default function SummaryScreen() {
   const params = useLocalSearchParams<{ flockId: string; month?: string }>();
   const flockId = typeof params.flockId === "string" ? params.flockId : "";
   const enabled = flockId !== "";
-  const { flocks } = useCurrentFlock();
-  const flockName = flocks.find((f) => f.id === flockId)?.name ?? "Your flock";
+  const currentFlock = useCurrentFlock();
+  // The name only falls back once the flock list has loaded without this flock; before that it is unknown.
+  const flocksReady = !currentFlock.isLoading && !currentFlock.error;
+  const flockName = flocksReady
+    ? (currentFlock.flocks.find((f) => f.id === flockId)?.name ?? "Your flock")
+    : null;
 
   // A missing, malformed or future month (from a link) falls back to the month in progress.
   const [selected, setSelected] = useState<MonthString>(() => summaryMonthParam(params.month, today));
@@ -78,7 +82,7 @@ export default function SummaryScreen() {
   const summary = summaryQuery.data as MonthSummary | undefined;
   const breeds = (breedsQuery.data ?? null) as BreedInfo[] | null;
   const target = useMemo(() => (breeds ? dailyTarget(breeds.filter((b) => !b.deleted)) : null), [breeds]);
-  const loaded = summary !== undefined && target !== null;
+  const loaded = summary !== undefined && target !== null && flockName !== null;
 
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = async () => {
@@ -94,7 +98,7 @@ export default function SummaryScreen() {
   const sharing = useRef(false);
   const onShare = async () => {
     // Captured at tap: the text is the month on screen now.
-    if (sharing.current || !summary || target === null) return;
+    if (sharing.current || !summary || target === null || flockName === null) return;
     const message = summaryShareText(summary, flockName, target);
     sharing.current = true;
     try {
@@ -109,6 +113,14 @@ export default function SummaryScreen() {
   const goBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace("/(app)/(tabs)");
+  };
+
+  // The flock list (for the name in the headline) waits like a query; its retry goes through the provider.
+  const flocksWaitable: Waitable = {
+    isError: !!currentFlock.error,
+    isFetching: currentFlock.isLoading,
+    data: flocksReady ? currentFlock.flocks : undefined,
+    refetch: async () => currentFlock.retry(),
   };
 
   /** null once every query has data; else an error card when one failed and isn't retrying; else loading. */
@@ -135,10 +147,10 @@ export default function SummaryScreen() {
   if (!enabled || isNotFound(summaryQuery.error) || isNotFound(breedsQuery.error)) {
     body = <StateCard message="This flock isn't available" actionLabel="Go back" onAction={goBack} />;
   } else {
-    const headWait = waitFor([summaryQuery, breedsQuery], "this month");
+    const headWait = waitFor([summaryQuery, breedsQuery, flocksWaitable], "this month");
     let head: React.ReactNode = headWait;
     let byBreed: React.ReactNode = null;
-    if (!headWait && summary && breeds && target !== null) {
+    if (!headWait && summary && breeds && target !== null && flockName !== null) {
       const rows = summaryBreedRows(summary, breeds);
       let position = 0;
       head = (
