@@ -9,7 +9,11 @@ import { FlockSwitcherSheet } from "../../../components/sheets/FlockSwitcherShee
 import { BreedRates } from "../../../components/trends/BreedRates";
 import { TrendChart } from "../../../components/trends/TrendChart";
 import { TrendStats } from "../../../components/trends/TrendStats";
+import { Column, Columns } from "../../../components/wide/Columns";
+import { SpendingCard } from "../../../components/wide/SpendingCard";
+import { StatTiles } from "../../../components/wide/StatTiles";
 import { waitFor } from "../../../components/wide/waitFor";
+import { WideHeader } from "../../../components/wide/WideHeader";
 import {
   ScreenColumn,
   ScreenHeader,
@@ -18,7 +22,9 @@ import {
   useTabBarInset,
   type SheetHandle,
 } from "../../../components/ui";
+import { useIsWide } from "../../../hooks/useIsWide";
 import { useTodayOnFocus } from "../../../hooks/useToday";
+import { formatMoney } from "../../../lib/money";
 import {
   TRENDS_RANGE_OPTIONS,
   breedRateRows,
@@ -31,6 +37,7 @@ import {
   type TrendsRange,
 } from "../../../lib/trends";
 import { trpc } from "../../../lib/trpc";
+import { spendingRows, trendTiles } from "../../../lib/wide";
 import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../providers/ThemeProvider";
 
@@ -39,6 +46,7 @@ export default function TrendsScreen() {
   const router = useRouter();
   const { top } = useSafeAreaInsets();
   const inset = useTabBarInset();
+  const wide = useIsWide();
   const today = useTodayOnFocus();
   const { flockId, flock, flocks, isLoading, error, retry } = useCurrentFlock();
 
@@ -123,7 +131,8 @@ export default function TrendsScreen() {
     const statsWait = waitFor([totalsQuery, expensesQuery, breedsQuery], "stats");
     let stats: React.ReactNode = statsWait;
     if (!statsWait && summary && expensesQuery.data && birds !== null) {
-      stats = <TrendStats {...trendStats(summary, expensesQuery.data, birds)} />;
+      const values = trendStats(summary, expensesQuery.data, birds);
+      stats = wide ? <StatTiles tiles={trendTiles(summary, values)} /> : <TrendStats {...values} />;
     }
 
     const ratesWait = waitFor([ratesQuery, breedsQuery], "eggs by breed");
@@ -132,13 +141,38 @@ export default function TrendsScreen() {
       rates = <BreedRates rows={breedRateRows(ratesQuery.data, breeds, w.days)} />;
     }
 
-    body = (
-      <>
-        {chart}
-        {stats}
-        {rates}
-      </>
-    );
+    if (!wide) {
+      body = (
+        <>
+          {chart}
+          {stats}
+          {rates}
+        </>
+      );
+    } else {
+      const expenses = expensesQuery.data;
+      const spending =
+        waitFor([expensesQuery], "spending") ??
+        (expenses ? (
+          <SpendingCard
+            rows={spendingRows(expenses)}
+            total={`${formatMoney(
+              expenses.reduce((sum, e) => sum + (Number.isFinite(e.total) ? e.total : 0), 0),
+              { whole: true },
+            )} total`}
+          />
+        ) : null);
+      body = (
+        <>
+          {chart}
+          {stats}
+          <Columns>
+            <Column basis={320}>{rates}</Column>
+            <Column basis={320}>{spending}</Column>
+          </Columns>
+        </>
+      );
+    }
   }
 
   const hasFlock = !isLoading && !error && !!flockId && !!flock;
@@ -148,30 +182,40 @@ export default function TrendsScreen() {
       : flock.name
     : null;
 
+  const rangeControl = hasFlock ? (
+    <SegmentedControl
+      size="compact"
+      accessibilityLabel="Range"
+      options={TRENDS_RANGE_OPTIONS}
+      value={range}
+      onChange={setRange}
+    />
+  ) : undefined;
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: inset.contentPaddingBottom }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
-        <ScreenColumn style={[styles.column, { paddingTop: 28 + top }]}>
-          <ScreenHeader
-            title="Trends"
-            subtitle={subtitle}
-            onSubtitlePress={hasFlock ? onFlockPress : undefined}
-            subtitleLabel={hasFlock && flock ? flock.name : undefined}
-            right={
-              hasFlock ? (
-                <SegmentedControl
-                  size="compact"
-                  accessibilityLabel="Range"
-                  options={TRENDS_RANGE_OPTIONS}
-                  value={range}
-                  onChange={setRange}
-                />
-              ) : undefined
-            }
-          />
+        <ScreenColumn style={[styles.column, wide && styles.columnWide, { paddingTop: 28 + top }]}>
+          {wide ? (
+            <WideHeader
+              title="Trends"
+              subtitle={subtitle}
+              onSubtitlePress={hasFlock ? onFlockPress : undefined}
+              subtitleLabel={hasFlock && flock ? flock.name : undefined}
+              actions={rangeControl}
+            />
+          ) : (
+            <ScreenHeader
+              title="Trends"
+              subtitle={subtitle}
+              onSubtitlePress={hasFlock ? onFlockPress : undefined}
+              subtitleLabel={hasFlock && flock ? flock.name : undefined}
+              right={rangeControl}
+            />
+          )}
           {body}
         </ScreenColumn>
       </ScrollView>
@@ -188,5 +232,6 @@ export default function TrendsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { paddingHorizontal: 20, gap: 14 },
+  columnWide: { gap: 20 },
   center: { paddingVertical: 48, alignItems: "center", justifyContent: "center" },
 });

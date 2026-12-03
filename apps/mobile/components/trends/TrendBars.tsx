@@ -15,8 +15,8 @@ type TrendBarsProps = {
 };
 
 const BAR_AREA = 110;
-/** Enough dashes for the widest column (640 pt); the row clips the rest. */
-const DASHES = Array.from({ length: 80 }, (_, i) => i);
+/** Enough dashes for the widest chart (the 1080 pt wide column, full width); the row clips the rest. */
+const DASHES = Array.from({ length: 110 }, (_, i) => i);
 
 /** The bars, dashed target line and axis row drawn under a trend header. One image for assistive tech. */
 export function TrendBars({ bars, targetRatio, fromLabel, toLabel, middleLabel, a11y }: TrendBarsProps) {

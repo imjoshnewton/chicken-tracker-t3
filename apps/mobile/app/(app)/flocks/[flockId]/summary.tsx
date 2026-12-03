@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fontFamily } from "../../../../constants/theme";
 import { MonthStepper } from "../../../../components/summary/MonthStepper";
 import { SummaryHero } from "../../../../components/summary/SummaryHero";
+import { TrendBars } from "../../../../components/trends/TrendBars";
 import {
   BarRow,
   Card,
@@ -18,8 +19,12 @@ import {
   StateCard,
   StatStrip,
 } from "../../../../components/ui";
+import { Column, Columns } from "../../../../components/wide/Columns";
+import { StatTiles } from "../../../../components/wide/StatTiles";
+import { waitFor } from "../../../../components/wide/waitFor";
+import { useIsWide } from "../../../../hooks/useIsWide";
 import { useTodayOnFocus } from "../../../../hooks/useToday";
-import { formatPerDay } from "../../../../lib/money";
+import { formatPerDay, formatTarget } from "../../../../lib/money";
 import {
   monthStepper,
   monthTitle,
@@ -35,6 +40,7 @@ import {
 import { showErrorToast } from "../../../../lib/toast";
 import { breedRateA11yLabel, type BreedInfo } from "../../../../lib/trends";
 import { trpc } from "../../../../lib/trpc";
+import { summaryChart, summaryTiles } from "../../../../lib/wide";
 import { useCurrentFlock } from "../../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../../providers/ThemeProvider";
 
@@ -42,10 +48,9 @@ function isNotFound(error: { data?: { code?: string } | null } | null | undefine
   return error?.data?.code === "NOT_FOUND";
 }
 
-type Waitable = { isError: boolean; isFetching: boolean; data: unknown; refetch: () => Promise<unknown> };
-
 export default function SummaryScreen() {
-  const { colors, hero } = useTheme();
+  const { colors, hero, type } = useTheme();
+  const wide = useIsWide();
   const router = useRouter();
   const { top, bottom } = useSafeAreaInsets();
   const today = useTodayOnFocus();
@@ -118,30 +123,14 @@ export default function SummaryScreen() {
   };
 
   // The flock list (for the name in the headline) waits like a query; its retry goes through the provider.
-  const flocksWaitable: Waitable = {
+  const flocksWaitable: Parameters<typeof waitFor>[0][number] = {
     isError: !!currentFlock.error,
     isFetching: currentFlock.isLoading,
     data: flocksReady ? currentFlock.flocks : undefined,
     refetch: async () => currentFlock.retry(),
   };
 
-  /** null once every query has data; else an error card when one failed and isn't retrying; else loading. */
-  const waitFor = (queries: Waitable[], what: string): React.ReactNode | null => {
-    const missing = queries.filter((q) => q.data === undefined);
-    if (missing.length === 0) return null;
-    const failed = missing.filter((q) => q.isError && !q.isFetching);
-    if (failed.length > 0) {
-      return (
-        <StateCard
-          message={`Couldn't load ${what}.`}
-          actionLabel="Try again"
-          onAction={() => failed.forEach((q) => void q.refetch())}
-        />
-      );
-    }
-    return <StateCard message={`Loading ${what}`} loading />;
-  };
-
+  const stepper = monthStepper(month, today);
   const breedColors = [colors.primary, colors.chartMid, colors.chartSoft];
   const spendingColors = { warm: hero.warm, warmSoft: colors.warmSoft };
 
@@ -155,7 +144,46 @@ export default function SummaryScreen() {
     if (!headWait && summary && breeds && target !== null && flockName !== null) {
       const rows = summaryBreedRows(summary, breeds);
       let position = 0;
-      head = (
+      const chart = wide ? summaryChart(summary, target, flockName) : null;
+      head = chart ? (
+        <>
+          <Columns>
+            <Column basis={300}>
+              <SummaryHero headline={summaryHeadline(summary, flockName, target)} />
+            </Column>
+            <Column basis={460} grow={2}>
+              <Card padded={false} style={styles.chartCard}>
+                <View style={styles.chartHead}>
+                  <Text
+                    accessibilityRole="header"
+                    style={[type.section, styles.chartTitle, { color: colors.primary }]}
+                    maxFontSizeMultiplier={1.4}
+                  >
+                    Day by day
+                  </Text>
+                  {target > 0 ? (
+                    <Text
+                      style={[styles.chartNote, { color: colors.textAccent }]}
+                      numberOfLines={1}
+                      maxFontSizeMultiplier={1.4}
+                    >
+                      {`Target ${formatTarget(target)}`}
+                    </Text>
+                  ) : null}
+                </View>
+                <TrendBars
+                  bars={chart.bars}
+                  targetRatio={chart.targetRatio}
+                  fromLabel={chart.fromLabel}
+                  toLabel={chart.toLabel}
+                  a11y={{ label: chart.label, value: chart.description }}
+                />
+              </Card>
+            </Column>
+          </Columns>
+          <StatTiles tiles={summaryTiles(summary)} />
+        </>
+      ) : (
         <>
           <SummaryHero headline={summaryHeadline(summary, flockName, target)} />
           <StatStrip variant="card" items={summaryStripItems(summary)} />
@@ -217,22 +245,35 @@ export default function SummaryScreen() {
       );
     }
 
-    body = (
+    const spendingSection = spending ? (
+      <View style={styles.section}>
+        <SectionHeader title="Spending" note={summary ? spendingTotal(summary) : null} />
+        {spending}
+      </View>
+    ) : null;
+    const byBreedSection = byBreed ? (
+      <View style={styles.section}>
+        <SectionHeader title="By breed" note="eggs a day" />
+        {byBreed}
+      </View>
+    ) : null;
+
+    body = wide ? (
       <>
-        <MonthStepper stepper={monthStepper(month, today)} onChange={changeMonth} />
         {head}
-        {spending ? (
-          <View style={styles.section}>
-            <SectionHeader title="Spending" note={summary ? spendingTotal(summary) : null} />
-            {spending}
-          </View>
+        {byBreedSection || spendingSection ? (
+          <Columns>
+            {byBreedSection ? <Column basis={320}>{byBreedSection}</Column> : null}
+            {spendingSection ? <Column basis={320}>{spendingSection}</Column> : null}
+          </Columns>
         ) : null}
-        {byBreed ? (
-          <View style={styles.section}>
-            <SectionHeader title="By breed" note="eggs a day" />
-            {byBreed}
-          </View>
-        ) : null}
+      </>
+    ) : (
+      <>
+        <MonthStepper stepper={stepper} onChange={changeMonth} />
+        {head}
+        {spendingSection}
+        {byBreedSection}
         <PrimaryButton label="Share summary" onPress={() => void onShare()} disabled={!loaded} />
       </>
     );
@@ -244,11 +285,38 @@ export default function SummaryScreen() {
         contentContainerStyle={{ paddingBottom: bottom + 24 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
-        <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
+        <ScreenColumn style={[styles.column, wide && styles.columnWide, { paddingTop: 24 + top }]}>
           <PushedHeader
             title={monthTitle(month)}
             right={
-              <IconButton
+              wide ? (
+                <View style={styles.headerActions}>
+                  <IconButton
+                    icon="back"
+                    onPress={() => changeMonth(stepper.prev.month)}
+                    accessibilityLabel={stepper.prev.accessibilityLabel}
+                    iconSize={18}
+                    iconStrokeWidth={2.5}
+                  />
+                  <IconButton
+                    icon="chevronRight"
+                    onPress={() => {
+                      if (stepper.next) changeMonth(stepper.next.month);
+                    }}
+                    accessibilityLabel={stepper.next?.accessibilityLabel ?? "Next month"}
+                    iconSize={18}
+                    iconStrokeWidth={2.5}
+                    disabled={!stepper.next}
+                  />
+                  <PrimaryButton
+                    size="compact"
+                    label="Share summary"
+                    onPress={() => void onShare()}
+                    disabled={!loaded}
+                  />
+                </View>
+              ) : (
+                <IconButton
                 icon="share"
                 onPress={() => void onShare()}
                 accessibilityLabel="Share summary"
@@ -256,6 +324,7 @@ export default function SummaryScreen() {
                 iconStrokeWidth={2.2}
                 disabled={!loaded}
               />
+              )
             }
           />
           {body}
@@ -268,6 +337,12 @@ export default function SummaryScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { paddingHorizontal: 20, gap: 12 },
+  columnWide: { gap: 20 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  chartCard: { borderRadius: 24, padding: 20, gap: 14 },
+  chartHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
+  chartTitle: { flexShrink: 1 },
+  chartNote: { fontFamily: fontFamily.body, fontSize: 13, fontVariant: ["tabular-nums"] },
   section: { gap: 6 },
   listCard: { paddingHorizontal: 14 },
   empty: { fontFamily: fontFamily.body, fontSize: 15, paddingVertical: 14 },
