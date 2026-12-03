@@ -147,7 +147,8 @@ export const AddSheet = forwardRef<{ present(): void }>(function AddSheet(_props
   );
 
   const patch = (p: Partial<ExpenseDraft>) => {
-    if (!flockId) return;
+    // Changes made while the save is in flight would be dropped when the draft clears, so none are taken.
+    if (!flockId || inFlight.current) return;
     setStored((d) => ({ ...draftForFlock(d, flockId), ...p }));
   };
 
@@ -165,6 +166,7 @@ export const AddSheet = forwardRef<{ present(): void }>(function AddSheet(_props
     };
     inFlight.current = true;
     setSaving(true);
+    setShowPicker(false);
     const release = beginSave();
     try {
       try {

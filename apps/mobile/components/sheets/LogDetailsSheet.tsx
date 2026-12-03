@@ -195,12 +195,19 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
   );
 
   const setCount = useCallback((n: number) => {
+    // Changes made while the save is in flight would be dropped when the sheet closes, so none are taken.
+    if (inFlight.current) return;
     const next = Math.max(0, Math.min(MAX_COUNT, Math.round(n)));
     if (next === countRef.current) return;
     countRef.current = next;
     setDraft((d) => ({ ...d, count: next }));
     AccessibilityInfo.announceForAccessibility(`${next} ${next === 1 ? "egg" : "eggs"}`);
   }, []);
+
+  const edit = (patch: Partial<Omit<Draft, "count">>) => {
+    if (inFlight.current) return;
+    setDraft((d) => ({ ...d, ...patch }));
+  };
 
   const save = async () => {
     if (inFlight.current) return;
@@ -216,6 +223,7 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
     };
     inFlight.current = true;
     setSaving(true);
+    setShowPicker(false);
     const release = beginSave();
     try {
       try {
@@ -253,10 +261,10 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
         saving={saving}
         showPicker={showPicker}
         onCount={setCount}
-        onDate={(date) => setDraft((d) => ({ ...d, date }))}
+        onDate={(date) => edit({ date })}
         onTogglePicker={(open) => setShowPicker((p) => open ?? !p)}
-        onBreed={(breedId) => setDraft((d) => ({ ...d, breedId }))}
-        onNotes={(notes) => setDraft((d) => ({ ...d, notes }))}
+        onBreed={(breedId) => edit({ breedId })}
+        onNotes={(notes) => edit({ notes })}
         onSave={save}
       />
     </Sheet>

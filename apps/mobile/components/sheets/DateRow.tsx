@@ -44,7 +44,8 @@ export function DateRow({ date, today, disabled, showPicker, onDate, onTogglePic
           </Text>
         </Pressable>
       </View>
-      {showPicker ? (
+      {/* While saving, an open inline picker closes and its changes are ignored. */}
+      {showPicker && !disabled ? (
         <DateTimePicker
           value={dateOnlyToLocalDate(date)}
           mode="date"
@@ -54,6 +55,7 @@ export function DateRow({ date, today, disabled, showPicker, onDate, onTogglePic
           themeVariant={scheme}
           onChange={(event, selected) => {
             if (Platform.OS !== "ios") onTogglePicker(false);
+            if (disabled) return;
             if (event.type === "set" && selected) onDate(toDateOnly(selected));
           }}
         />
