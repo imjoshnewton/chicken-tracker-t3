@@ -134,17 +134,13 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
         showErrorToast("Couldn't save the egg log. Try again.");
         return;
       }
-      const days = logEditRefreshDays(t.date, input.date);
-      const rests: Promise<void>[] = [];
-      for (const day of days) {
-        const { rest } = await refreshAfterLog(utils, t.flockId, day);
-        rests.push(rest);
-      }
+      // Both days' totals are re-read together, then everything else refreshes once.
+      const { rest } = await refreshAfterLog(utils, t.flockId, logEditRefreshDays(t.date, input.date));
       done();
       sheet.current?.dismiss();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showSuccessToast("Egg log saved");
-      await Promise.all(rests);
+      await rest;
     } finally {
       done();
       release(ok ? "ok" : "failed");
