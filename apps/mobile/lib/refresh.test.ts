@@ -10,7 +10,10 @@ import {
   LOG_CHANGE_QUERIES,
   fetchAfterSave,
   refreshAfterBreedChange,
+  refreshAfterDefaultFlock,
   refreshAfterExpense,
+  refreshAfterFlockChange,
+  refreshAfterNotificationRead,
   refreshAfterLog,
   refreshQueries,
   refreshTargets,
@@ -224,6 +227,7 @@ describe("refresh query lists", () => {
       "logs.getLogsByFlock",
       "logs.getFlockLogPage",
       "expenses.getFlockExpensePage",
+      "stats.getMonthSummary",
     ]);
     expect([...EXPENSE_CHANGE_QUERIES]).toEqual([
       "expenses.getExpenses",
@@ -233,7 +237,13 @@ describe("refresh query lists", () => {
       "stats.getRangeExpenses",
       "stats.getDailyTotals",
       "stats.getBreedRates",
+      "stats.getMonthSummary",
     ]);
+  });
+
+  it("both lists include the month summary", () => {
+    expect(LOG_CHANGE_QUERIES).toContain("stats.getMonthSummary");
+    expect(EXPENSE_CHANGE_QUERIES).toContain("stats.getMonthSummary");
   });
 });
 
@@ -261,10 +271,12 @@ function recordingUtils() {
       "getExpenseStats",
       "getFlockSummary",
       "getBreedStats",
+      "getMonthSummary",
     ],
     logs: ["getLogs", "getLogsByFlock", "getFlockLogPage"],
     expenses: ["getExpenses", "getFlockExpensePage"],
     flocks: ["getFlock", "getFlockBreeds", "getFlocks"],
+    auth: ["getUser", "getUserNotifications", "getUserUnreadNotifications"],
   };
   const utils: Record<string, Record<string, ReturnType<typeof proc>>> = {};
   for (const [router, procs] of Object.entries(routers)) {
@@ -343,6 +355,43 @@ describe("refresh helpers (recording utils)", () => {
     ]);
   });
 
+  it("refreshAfterFlockChange cancels getFlocks and that flock's getFlock before invalidating them, nothing else", async () => {
+    const { utils, calls } = recordingUtils();
+    await refreshAfterFlockChange(utils, "f1");
+    expect(calls).toEqual([
+      { op: "cancel", path: "flocks.getFlocks", args: [] },
+      { op: "cancel", path: "flocks.getFlock", args: [{ flockId: "f1" }] },
+      { op: "invalidate", path: "flocks.getFlocks", args: [] },
+      { op: "invalidate", path: "flocks.getFlock", args: [{ flockId: "f1" }] },
+    ]);
+  });
+
+  it("refreshAfterNotificationRead cancels then invalidates exactly the two notification procedures", async () => {
+    const { utils, calls } = recordingUtils();
+    await refreshAfterNotificationRead(utils);
+    const paths = ["auth.getUserNotifications", "auth.getUserUnreadNotifications"];
+    expect(calls).toEqual([
+      ...paths.map((path) => ({ op: "cancel" as const, path, args: [] })),
+      ...paths.map((path) => ({ op: "invalidate" as const, path, args: [] })),
+    ]);
+  });
+
+  it("refreshAfterDefaultFlock cancels then fetches getUser, true on success", async () => {
+    const { utils, calls } = recordingUtils();
+    await expect(refreshAfterDefaultFlock(utils)).resolves.toBe(true);
+    expect(calls.length).toBe(2);
+    expect(calls[0]).toEqual({ op: "cancel", path: "auth.getUser", args: [{ clerkId: "" }] });
+    expect(calls[1]!.op).toBe("fetch");
+    expect(calls[1]!.path).toBe("auth.getUser");
+    expect(calls[1]!.args).toEqual([{ clerkId: "" }, { staleTime: 0 }]);
+  });
+
+  it("refreshAfterDefaultFlock resolves false, not rejects, when the re-read fails", async () => {
+    const { utils } = recordingUtils();
+    (utils.auth.getUser as { fetch: unknown }).fetch = () => Promise.reject(new Error("offline"));
+    await expect(refreshAfterDefaultFlock(utils)).resolves.toBe(false);
+  });
+
   it("the helpers never reject", async () => {
     const { utils } = recordingUtils();
     const failing = utils as unknown as Record<string, Record<string, Record<string, unknown>>>;
@@ -355,6 +404,9 @@ describe("refresh helpers (recording utils)", () => {
     }
     await expect(refreshAfterExpense(utils)).resolves.toBeUndefined();
     await expect(refreshAfterBreedChange(utils, "f1")).resolves.toBeUndefined();
+    await expect(refreshAfterFlockChange(utils, "f1")).resolves.toBeUndefined();
+    await expect(refreshAfterNotificationRead(utils)).resolves.toBeUndefined();
+    await expect(refreshAfterDefaultFlock(utils)).resolves.toBe(false);
     const result = await refreshAfterLog(utils, "f1", "2026-12-03");
     expect(result.refreshed).toBe(false);
     await expect(result.rest).resolves.toBeUndefined();
@@ -615,4 +667,52 @@ describe("refresh helpers (real tRPC utils)", () => {
       offs.forEach((off) => off());
     });
   }
+  it("refreshAfterExpense cancels an in-flight getMonthSummary read and refetches it with post-save data", async () => {
+    const { queryClient, utils, server, setHold, held } = realUtils();
+    let first = true;
+    setHold((c) => {
+      if (c.path === "stats.getMonthSummary" && first) {
+        first = false;
+        return true;
+      }
+      return false;
+    });
+    const observer = new QueryObserver(
+      queryClient,
+      utils.stats.getMonthSummary.queryOptions({ flockId: "f1", month: "2026-12", today: day } as never),
+    );
+    const unsubscribe = observer.subscribe(() => {});
+    await settle();
+    expect(held("stats.getMonthSummary").length).toBe(1);
+    server.version = "v2";
+
+    await refreshAfterExpense(utils);
+    await settle();
+    expect(held("stats.getMonthSummary").length).toBe(2);
+    held("stats.getMonthSummary")[0]!.d.resolve({ version: "stale" });
+    await settle();
+    const result = observer.getCurrentResult();
+    expect(result.status).toBe("success");
+    expect(result.fetchStatus).toBe("idle");
+    expect(versionOf(result.data)).toBe("v2");
+    unsubscribe();
+  });
+
+  it("refreshAfterFlockChange leaves another flock's first getFlock read in flight to finish with data", async () => {
+    const { queryClient, utils, setHold, held } = realUtils();
+    setHold((c) => c.path === "flocks.getFlock" && (c.input as { flockId?: string } | undefined)?.flockId === "f2");
+    const flock = new QueryObserver(queryClient, utils.flocks.getFlock.queryOptions({ flockId: "f2" }));
+    const off = flock.subscribe(() => {});
+    await settle();
+    expect(held("flocks.getFlock").length).toBe(1);
+
+    await refreshAfterFlockChange(utils, "f1");
+    await settle();
+    expect(held("flocks.getFlock").filter((c) => (c.input as { flockId: string }).flockId === "f2").length).toBe(1);
+    held("flocks.getFlock")[0]!.d.resolve({ id: "f2" });
+    await settle();
+    expect(flock.getCurrentResult().status).toBe("success");
+    expect(flock.getCurrentResult().data).toEqual({ id: "f2" } as never);
+    off();
+  });
 });
