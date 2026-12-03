@@ -1,0 +1,117 @@
+import {
+  dailyTarget,
+  flockBirds,
+  formatDateOnly,
+  monthStartDateOnly,
+  recurrenceOptions,
+  type MonthString,
+} from "@flocknerd/shared";
+import { formatMoney, formatPerDay, formatTarget, NO_VALUE } from "./money";
+
+/** The URL when it can be shown (a stored local file URI can't be), else null. */
+export function displayableImage(url: string | null | undefined): string | null {
+  return typeof url === "string" && /^https?:\/\//.test(url) ? url : null;
+}
+
+export function breedInitials(label: string): string {
+  const words = label.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return (words[0]![0]! + words[words.length - 1]![0]!).toUpperCase();
+}
+
+/** A `getFlock` breed; structurally the `breed` prop `BreedFormModal` takes for an edit. */
+export type FlockBreed = {
+  id: string;
+  name: string | null;
+  breed: string;
+  description: string | null;
+  count: number;
+  averageProduction: number;
+  imageUrl: string | null;
+  deleted: boolean;
+};
+
+export type FlockBreedRow = {
+  id: string;
+  label: string;
+  initials: string;
+  imageUrl: string | null;
+  tone: "warm" | "primary" | "action";
+  meta: string;
+  accessibilityLabel: string;
+  breed: FlockBreed;
+};
+
+const ROW_TONES = ["warm", "primary", "action"] as const;
+
+export function flockBreedRows(
+  breeds: FlockBreed[],
+  rates: { breedId: string | null; total: number }[] | null,
+  days: number,
+): FlockBreedRow[] {
+  const safeDays = days > 0 ? days : 1;
+  return breeds
+    .filter(b => !b.deleted)
+    .map((b, i) => {
+      const label = b.name && b.name.trim() !== "" ? b.name : b.breed;
+      let meta = `${b.count} ${b.count === 1 ? "hen" : "hens"}`;
+      if (rates !== null) {
+        const eggs = rates.filter(r => r.breedId === b.id).reduce((sum, r) => sum + r.total, 0);
+        meta += ` · ${formatPerDay(eggs / safeDays)} eggs a day`;
+      }
+      return {
+        id: b.id,
+        label,
+        initials: breedInitials(label),
+        imageUrl: displayableImage(b.imageUrl),
+        tone: ROW_TONES[i % ROW_TONES.length]!,
+        meta,
+        accessibilityLabel: `${label}, ${meta}. Edit breed`,
+        breed: b,
+      };
+    });
+}
+
+export function flockStripItems(breeds: FlockBreed[]): { label: string; value: string; tone?: "action" }[] {
+  const live = breeds.filter(b => !b.deleted);
+  return [
+    { label: "Birds", value: String(flockBirds(live)) },
+    { label: "Breeds", value: String(live.length) },
+    { label: "Daily target", value: live.length === 0 ? NO_VALUE : formatTarget(dailyTarget(live)), tone: "action" },
+  ];
+}
+
+export type RecurringChore = { id: string; title: string; recurrenceLabel: string };
+
+export function recurringChores(
+  tasks: { id: string; title: string; recurrence: string | null; completed: boolean; dueDate: string | null }[],
+): RecurringChore[] {
+  return tasks
+    .filter(t => t.recurrence && t.recurrence !== "never" && !t.completed)
+    .sort((a, b) => {
+      if (a.dueDate !== b.dueDate) {
+        if (a.dueDate === null) return 1;
+        if (b.dueDate === null) return -1;
+        return a.dueDate < b.dueDate ? -1 : 1;
+      }
+      return a.title.localeCompare(b.title);
+    })
+    .map(t => {
+      const raw = t.recurrence!;
+      const known = recurrenceOptions.find(o => o.value === raw)?.label;
+      return { id: t.id, title: t.title, recurrenceLabel: known ?? raw.charAt(0).toUpperCase() + raw.slice(1) };
+    });
+}
+
+export function summaryLinkView(
+  month: MonthString,
+  totals: { totalEggs: number; totalSpent: number } | null,
+): { title: string; meta: string | null; accessibilityLabel: string } {
+  const title = `${formatDateOnly(monthStartDateOnly(month), "MMMM")} summary`;
+  const meta =
+    totals === null
+      ? null
+      : `${totals.totalEggs} ${totals.totalEggs === 1 ? "egg" : "eggs"} · ${formatMoney(totals.totalSpent, { whole: true })} spent`;
+  return { title, meta, accessibilityLabel: meta === null ? title : `${title}, ${meta}` };
+}
