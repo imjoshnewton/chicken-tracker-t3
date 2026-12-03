@@ -143,7 +143,7 @@ describe("runAccountFinisher: stale tombstones", () => {
       now: () => new Date(clock),
       findStaleTombstones: mock(async () => ["u1", "u2", "u3"]),
       finishDeletion: mock(async () => {
-        clock += 30_000;
+        clock += 20_000;
         return "done" as const;
       }),
     });

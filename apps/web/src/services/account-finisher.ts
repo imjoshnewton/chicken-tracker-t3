@@ -7,7 +7,8 @@
  *     minutes after the deletion when the immediate sweep didn't finish, then one a day. After a clean sweep
  *     at least 8 days after the deletion the marker is deleted; nothing else ever deletes a marker. Storage
  *     failures are logged and retried by the next run.
- * Each run stops starting new work once its time budget is spent, well inside the route's 60 s limit.
+ * Each run stops starting new work once its 30 s budget is spent, leaving the last unit started 30 s before the
+ * route's 60 s limit.
  */
 import type { DeletionCompletion } from "@flocknerd/shared";
 import { db as defaultDb } from "@lib/db";
@@ -25,7 +26,7 @@ export const FIRST_SWEEP_AFTER_MS = 15 * 60_000;
 export const SWEEP_EVERY_MS = 24 * 60 * 60_000;
 export const MARKER_KEPT_MS = 8 * 24 * 60 * 60_000;
 export const SWEEPS_PER_RUN = 20;
-export const RUN_BUDGET_MS = 45_000;
+export const RUN_BUDGET_MS = 30_000;
 
 type Marker = { userId: string; prefixes: string[]; deletedAt: string | null; lastSweptAt: string | null };
 
