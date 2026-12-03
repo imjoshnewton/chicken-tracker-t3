@@ -71,7 +71,9 @@ export default function HistoryScreen() {
   const inset = useTabBarInset();
   const wide = useIsWide();
   const { width, fontScale } = useWindowDimensions();
-  const tableLayout = historyTableLayout(width - SIDEBAR_WIDTH - 64, fontScale);
+  // The table's own measured width; until it is measured, a guess from the window (the frame beside the sidebar).
+  const [tableWidth, setTableWidth] = useState<number | null>(null);
+  const tableLayout = historyTableLayout(tableWidth ?? width - SIDEBAR_WIDTH - 64, fontScale);
   const today = useTodayOnFocus();
   const { flockId, flock, flocks, isLoading, error, retry, beginSave } = useCurrentFlock();
   const utils = trpc.useUtils();
@@ -278,7 +280,11 @@ export default function HistoryScreen() {
       <WideHeader title="History" subtitle={hasFlock ? flock.name : null} actions={filterControl} />
       {monthCard}
       {state}
-      {groups.length > 0 ? <HistoryTableHeader layout={tableLayout} /> : null}
+      {groups.length > 0 ? (
+        <View onLayout={(e) => setTableWidth(e.nativeEvent.layout.width)}>
+          <HistoryTableHeader layout={tableLayout} />
+        </View>
+      ) : null}
     </ScreenColumn>
   ) : (
     <ScreenColumn style={[styles.column, { paddingTop: 28 + top }]}>
