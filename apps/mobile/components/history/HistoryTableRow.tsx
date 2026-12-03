@@ -84,9 +84,7 @@ export function HistoryTableRow({ row, layout, deleting, last, onDelete }: Histo
         size={COL.action}
         loading={deleting}
         accessibilityLabel={`Delete ${row.title}, ${row.spokenDate}`}
-        onPress={() => {
-          if (!deleting) confirmDelete(row, onDelete);
-        }}
+        onPress={() => confirmDelete(row, onDelete)}
       />
     </View>
   );
@@ -146,9 +144,12 @@ const styles = StyleSheet.create({
   tagText: { fontFamily: fontFamily.bodySemi, fontSize: 12 },
   title: { flexShrink: 1, fontFamily: fontFamily.bodySemi, fontSize: 15 },
   muted: { fontFamily: fontFamily.body, fontSize: 14 },
-  detail: { width: COL.detail },
+  // The detail gives way first: it shrinks (and truncates) so the amount never has to.
+  detail: { width: COL.detail, flexShrink: 1, minWidth: 0 },
+  // Money never truncates: at least 90 pt, wider when the amount needs it.
   amount: {
-    width: COL.amount,
+    minWidth: COL.amount,
+    flexShrink: 0,
     textAlign: "right",
     fontFamily: fontFamily.display,
     fontSize: 18,
