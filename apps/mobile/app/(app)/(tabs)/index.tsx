@@ -160,10 +160,13 @@ export default function TodayScreen() {
         showErrorToast("Couldn't log eggs. Try again.");
         return;
       }
-      // A fresh read of the day's totals (any read started before the save is cancelled first), then every
-      // other query a log changes is cancelled and refreshed; never rejects.
-      const refreshed = await refreshAfterLog(utils, captured.flockId, captured.date);
+      // A fresh read of the day's totals (any read started before the save is cancelled first); success shows
+      // as soon as it is done. The rest of the refresh never rejects and is covered by the save lock only.
+      const { refreshed, rest } = await refreshAfterLog(utils, captured.flockId, captured.date);
       recordLogged(captured, refreshed);
+      inFlight.current = false;
+      setLogging(false);
+      await rest;
     } finally {
       inFlight.current = false;
       setLogging(false);

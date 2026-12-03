@@ -34,8 +34,8 @@ export type RefreshUtils = {
     getDailyTotals: Proc<TotalsInput> & {
       fetch(input: TotalsInput, opts?: { staleTime?: number }): Promise<unknown>;
     };
-    getStats: Proc<undefined>;
-    getBreedRates: Proc<undefined>;
+    getStats: Proc<{ flockId: string }>;
+    getBreedRates: Proc<{ flockId: string }>;
     getRangeExpenses: Proc<undefined>;
     getExpenseStats: Proc<undefined>;
   };
@@ -129,12 +129,29 @@ export function totalsRangeFor(flockId: string, date: DateOnly) {
   return { flockId, from: addDaysDateOnly(date, -7), to: addDaysDateOnly(date, 1) };
 }
 
+/** `refreshQueries` over `refreshTargets(...)`; an unknown path refreshes nothing rather than rejecting. */
+function refreshPaths(utils: RefreshUtils, paths: readonly string[], keep?: Record<string, Predicate>): Promise<void> {
+  let targets: Refreshable[];
+  try {
+    targets = refreshTargets(utils, paths, keep);
+  } catch {
+    return Promise.resolve();
+  }
+  return refreshQueries(targets);
+}
+
 /**
- * After an egg log the server confirmed: re-reads the logged day's totals range (true when that read succeeded),
- * then cancels and refreshes everything else a log changes. The range just read is not invalidated again; after a
- * failed read every range is, so it is retried. Never rejects.
+ * After an egg log the server confirmed: re-reads the logged day's totals range and resolves once that read is
+ * done, with `refreshed` (true when it succeeded) and `rest`, the cancel and refresh of everything else a log
+ * changes. Callers show success right away and hold the save lock until `rest` settles, so a slow refetch never
+ * keeps the user waiting. The range just read is not invalidated again; after a failed read every range is, so
+ * it is retried. Neither promise rejects.
  */
-export async function refreshAfterLog(utils: RefreshUtils, flockId: string, date: DateOnly): Promise<boolean> {
+export async function refreshAfterLog(
+  utils: RefreshUtils,
+  flockId: string,
+  date: DateOnly,
+): Promise<{ refreshed: boolean; rest: Promise<void> }> {
   const input = totalsRangeFor(flockId, date);
   let refreshed = true;
   try {
@@ -146,29 +163,27 @@ export async function refreshAfterLog(utils: RefreshUtils, flockId: string, date
     refreshed = false;
   }
   const keep = refreshed ? { "stats.getDailyTotals": notQueryFor(input) } : undefined;
-  await refreshQueries(refreshTargets(utils, LOG_CHANGE_QUERIES, keep));
-  return refreshed;
+  return { refreshed, rest: refreshPaths(utils, LOG_CHANGE_QUERIES, keep) };
 }
 
 /** After an expense create, edit or delete the server confirmed. Never rejects. */
 export async function refreshAfterExpense(utils: RefreshUtils): Promise<void> {
-  await refreshQueries(refreshTargets(utils, EXPENSE_CHANGE_QUERIES));
+  await refreshPaths(utils, EXPENSE_CHANGE_QUERIES);
 }
 
 /**
- * After a breed create, update or delete: cancels and invalidates only that flock's flock and breed reads (the
- * partial input matches both `includeDeleted` variants). Another flock's reads are never touched. Never rejects.
+ * After a breed create, update or delete: cancels and invalidates only that flock's flock and breed reads and the
+ * Trends reads that depend on breeds (`getBreedRates`, `getStats`). The partial input `{ flockId }` matches every
+ * other input of that flock (both `includeDeleted` variants, every range). Each cancel has exactly the scope of
+ * its invalidate; another flock's reads are never touched. Never rejects.
  */
 export async function refreshAfterBreedChange(utils: RefreshUtils, flockId: string): Promise<void> {
   const scope = { flockId };
-  await refreshQueries([
-    {
-      cancel: () => utils.flocks.getFlock.cancel(scope),
-      invalidate: () => utils.flocks.getFlock.invalidate(scope),
-    },
-    {
-      cancel: () => utils.flocks.getFlockBreeds.cancel(scope),
-      invalidate: () => utils.flocks.getFlockBreeds.invalidate(scope),
-    },
-  ]);
+  const procs = [utils.flocks.getFlock, utils.flocks.getFlockBreeds, utils.stats.getBreedRates, utils.stats.getStats];
+  await refreshQueries(
+    procs.map((proc) => ({
+      cancel: () => proc.cancel(scope),
+      invalidate: () => proc.invalidate(scope),
+    })),
+  );
 }

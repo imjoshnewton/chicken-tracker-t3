@@ -91,10 +91,11 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
     try {
       await createExpense.mutateAsync(input);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      // Never rejects: the expense is saved even when a refresh fails.
-      await refreshAfterExpense(utils);
       setSaving(false);
       onClose();
+      inFlight.current = false;
+      // Never rejects; the form is already closed and the save lock covers the refresh.
+      await refreshAfterExpense(utils);
     } catch {
       setSaving(false);
       showErrorToast("Failed to log expense");

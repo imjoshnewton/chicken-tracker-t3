@@ -290,7 +290,9 @@ describe("refresh helpers (recording utils)", () => {
   it("refreshAfterLog re-reads the exact totals range, then touches exactly LOG_CHANGE_QUERIES", async () => {
     const { utils, calls } = recordingUtils();
     const range = totalsRangeFor("f1", "2026-12-03");
-    expect(await refreshAfterLog(utils, "f1", "2026-12-03")).toBe(true);
+    const result = await refreshAfterLog(utils, "f1", "2026-12-03");
+    expect(result.refreshed).toBe(true);
+    await result.rest;
     expect(calls[0]).toEqual({ op: "cancel", path: "stats.getDailyTotals", args: [range] });
     expect(calls[1]!.op).toBe("fetch");
     expect(calls[1]!.path).toBe("stats.getDailyTotals");
@@ -323,20 +325,21 @@ describe("refresh helpers (recording utils)", () => {
   it("refreshAfterLog invalidates every getDailyTotals range when the re-read failed", async () => {
     const { utils, calls } = recordingUtils();
     (utils.stats.getDailyTotals as { fetch: unknown }).fetch = () => Promise.reject(new Error("offline"));
-    expect(await refreshAfterLog(utils, "f1", "2026-12-03")).toBe(false);
+    const result = await refreshAfterLog(utils, "f1", "2026-12-03");
+    expect(result.refreshed).toBe(false);
+    await result.rest;
     const totals = calls.filter((c) => c.op === "invalidate" && c.path === "stats.getDailyTotals");
     expect(totals.length).toBe(1);
     expect(totals[0]!.args[1]).toBeUndefined();
   });
 
-  it("refreshAfterBreedChange cancels and invalidates only that flock's getFlock and getFlockBreeds", async () => {
+  it("refreshAfterBreedChange cancels and invalidates only that flock's flock, breed and breed-dependent Trends reads", async () => {
     const { utils, calls } = recordingUtils();
     await refreshAfterBreedChange(utils, "f1");
+    const scoped = ["flocks.getFlock", "flocks.getFlockBreeds", "stats.getBreedRates", "stats.getStats"];
     expect(calls).toEqual([
-      { op: "cancel", path: "flocks.getFlock", args: [{ flockId: "f1" }] },
-      { op: "cancel", path: "flocks.getFlockBreeds", args: [{ flockId: "f1" }] },
-      { op: "invalidate", path: "flocks.getFlock", args: [{ flockId: "f1" }] },
-      { op: "invalidate", path: "flocks.getFlockBreeds", args: [{ flockId: "f1" }] },
+      ...scoped.map((path) => ({ op: "cancel" as const, path, args: [{ flockId: "f1" }] })),
+      ...scoped.map((path) => ({ op: "invalidate" as const, path, args: [{ flockId: "f1" }] })),
     ]);
   });
 
@@ -352,12 +355,26 @@ describe("refresh helpers (recording utils)", () => {
     }
     await expect(refreshAfterExpense(utils)).resolves.toBeUndefined();
     await expect(refreshAfterBreedChange(utils, "f1")).resolves.toBeUndefined();
-    await expect(refreshAfterLog(utils, "f1", "2026-12-03")).resolves.toBe(false);
+    const result = await refreshAfterLog(utils, "f1", "2026-12-03");
+    expect(result.refreshed).toBe(false);
+    await expect(result.rest).resolves.toBeUndefined();
   });
 
   it("refreshTargets throws for a path utils doesn't have", () => {
     const { utils } = recordingUtils();
     expect(() => refreshTargets(utils, ["stats.nope"])).toThrow();
+  });
+
+  it("the helpers never reject even when utils lacks a listed procedure", async () => {
+    const { utils } = recordingUtils();
+    const partial = utils as unknown as Record<string, Record<string, unknown>>;
+    delete partial.logs!.getFlockLogPage;
+    delete partial.stats!.getBreedRates;
+    await expect(refreshAfterExpense(utils)).resolves.toBeUndefined();
+    await expect(refreshAfterBreedChange(utils, "f1")).resolves.toBeUndefined();
+    const result = await refreshAfterLog(utils, "f1", "2026-12-03");
+    expect(result.refreshed).toBe(true);
+    await expect(result.rest).resolves.toBeUndefined();
   });
 });
 
@@ -405,6 +422,19 @@ function realUtils() {
 }
 
 const day = "2026-12-03";
+
+/** Holds (in flight) only the first `logs.getFlockLogPage` read and f2's first `getDailyTotals` read. */
+function firstReadOfF2PageAndTotals() {
+  const seen = new Set<string>();
+  const isF2Totals = (c: { path: string; input: unknown }) =>
+    c.path === "stats.getDailyTotals" && (c.input as { flockId?: string } | undefined)?.flockId === "f2";
+  return (c: { path: string; input: unknown }) => {
+    if (c.path !== "logs.getFlockLogPage" && !isF2Totals(c)) return false;
+    if (seen.has(c.path)) return false;
+    seen.add(c.path);
+    return true;
+  };
+}
 const stateOf = (qc: QueryClient, queryKey: readonly unknown[]) => qc.getQueryState(queryKey as unknown[]);
 const versionOf = (data: unknown) => (data as { version?: string } | undefined)?.version;
 
@@ -419,7 +449,9 @@ describe("refresh helpers (real tRPC utils)", () => {
     utils.expenses.getFlockExpensePage.setData({ flockId: "f1", cursor: 0 }, { entries: [] } as never);
     server.version = "v2";
 
-    expect(await refreshAfterLog(utils, "f1", day)).toBe(true);
+    const result = await refreshAfterLog(utils, "f1", day);
+    expect(result.refreshed).toBe(true);
+    await result.rest;
     const key = (o: { queryKey: readonly unknown[] }) => o.queryKey;
     const fresh = stateOf(queryClient, key(utils.stats.getDailyTotals.queryOptions(range)))!;
     expect(fresh.isInvalidated).toBe(false);
@@ -432,6 +464,37 @@ describe("refresh helpers (real tRPC utils)", () => {
       stateOf(queryClient, key(utils.expenses.getFlockExpensePage.queryOptions({ flockId: "f1", cursor: 0 })))!
         .isInvalidated,
     ).toBe(true);
+  });
+
+  it("a refetch that never answers doesn't delay the success step; the save lock waits for the rest", async () => {
+    const { queryClient, utils, setHold, held } = realUtils();
+    // An observed History page: its first read answers; every refetch after that hangs.
+    let pageReads = 0;
+    setHold((c) => c.path === "logs.getFlockLogPage" && ++pageReads > 1);
+    const page = new QueryObserver(queryClient, utils.logs.getFlockLogPage.queryOptions({ flockId: "f1", cursor: 0 }));
+    const off = page.subscribe(() => {});
+    await settle();
+    expect(page.getCurrentResult().status).toBe("success");
+
+    // The call-site order: save confirmed -> re-read -> success UI -> await rest -> release the lock.
+    const events: string[] = [];
+    const save = (async () => {
+      try {
+        const { refreshed, rest } = await refreshAfterLog(utils, "f1", day);
+        events.push(`success ${refreshed}`);
+        await rest;
+      } finally {
+        events.push("release");
+      }
+    })();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(events).toEqual(["success true"]);
+    expect(held("logs.getFlockLogPage").length).toBe(2);
+
+    held("logs.getFlockLogPage")[1]!.d.resolve({ version: "v2" });
+    await save;
+    expect(events).toEqual(["success true", "release"]);
+    off();
   });
 
   it("refreshAfterLog cancels an in-flight getRangeExpenses read and refetches it", async () => {
@@ -451,7 +514,7 @@ describe("refresh helpers (real tRPC utils)", () => {
     expect(held("stats.getRangeExpenses").length).toBe(1);
     server.version = "v2";
 
-    await refreshAfterLog(utils, "f1", day);
+    await (await refreshAfterLog(utils, "f1", day)).rest;
     await settle();
     expect(held("stats.getRangeExpenses").length).toBe(2);
     // The read from before the save lands last.
@@ -463,8 +526,18 @@ describe("refresh helpers (real tRPC utils)", () => {
     unsubscribe();
   });
 
-  it("refreshAfterBreedChange refreshes both of f1's breed lists and its flock, and leaves f2 fresh", async () => {
+  it("refreshAfterBreedChange refreshes f1's breed lists, flock and breed-dependent Trends reads, and leaves f2 fresh", async () => {
     const { queryClient, utils } = realUtils();
+    const rates = (flockId: string) => ({ flockId, from: "2026-11-01", to: "2026-12-04" });
+    utils.stats.getBreedRates.setData(rates("f1"), [] as never);
+    utils.stats.getBreedRates.setData(rates("f2"), [] as never);
+    const statsInput = (flockId: string) => ({
+      flockId,
+      range: { from: new Date(0), to: new Date(1) },
+      today: "2026-12-03",
+    });
+    utils.stats.getStats.setData(statsInput("f1"), {} as never);
+    utils.stats.getStats.setData(statsInput("f2"), {} as never);
     utils.flocks.getFlockBreeds.setData({ flockId: "f1", includeDeleted: true }, [] as never);
     utils.flocks.getFlockBreeds.setData({ flockId: "f1" }, [] as never);
     utils.flocks.getFlockBreeds.setData({ flockId: "f2", includeDeleted: true }, [] as never);
@@ -478,6 +551,10 @@ describe("refresh helpers (real tRPC utils)", () => {
     expect(inv(utils.flocks.getFlock.queryOptions({ flockId: "f1" }).queryKey)).toBe(true);
     expect(inv(utils.flocks.getFlockBreeds.queryOptions({ flockId: "f2", includeDeleted: true }).queryKey)).toBe(false);
     expect(inv(utils.flocks.getFlock.queryOptions({ flockId: "f2" }).queryKey)).toBe(false);
+    expect(inv(utils.stats.getBreedRates.queryOptions(rates("f1")).queryKey)).toBe(true);
+    expect(inv(utils.stats.getStats.queryOptions(statsInput("f1")).queryKey)).toBe(true);
+    expect(inv(utils.stats.getBreedRates.queryOptions(rates("f2")).queryKey)).toBe(false);
+    expect(inv(utils.stats.getStats.queryOptions(statsInput("f2")).queryKey)).toBe(false);
   });
 
   it("regression: another flock's first breed and flock reads in flight are not cancelled by a breed change", async () => {
@@ -507,21 +584,12 @@ describe("refresh helpers (real tRPC utils)", () => {
   });
 
   for (const [name, run] of [
-    ["refreshAfterLog", (u: RefreshUtils) => refreshAfterLog(u, "f1", day)],
+    ["refreshAfterLog", async (u: RefreshUtils) => (await refreshAfterLog(u, "f1", day)).rest],
     ["refreshAfterExpense", (u: RefreshUtils) => refreshAfterExpense(u)],
   ] as const) {
     it(`regression: ${name} never leaves another flock's first History page or totals range stuck idle`, async () => {
       const { queryClient, utils, setHold, held } = realUtils();
-      // Only the first read of each is held (in flight); the refetch after the cancel answers.
-      const seen = new Set<string>();
-      setHold((c) => {
-        if (c.path !== "logs.getFlockLogPage" && !(c.path === "stats.getDailyTotals" && (c.input as { flockId: string }).flockId === "f2")) {
-          return false;
-        }
-        if (seen.has(c.path)) return false;
-        seen.add(c.path);
-        return true;
-      });
+      setHold(firstReadOfF2PageAndTotals());
       const page = new InfiniteQueryObserver(
         queryClient,
         utils.logs.getFlockLogPage.infiniteQueryOptions(

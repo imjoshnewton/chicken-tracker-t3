@@ -187,6 +187,8 @@ export const AddSheet = forwardRef<{ present(): void }>(function AddSheet(_props
       setShowPicker(false);
       sheet.current?.dismiss();
       showSuccessToast("Expense saved");
+      inFlight.current = false;
+      setSaving(false);
       // Held inside the save so the lock covers it; never rejects (stale lists refresh on their next fetch).
       await refreshAfterExpense(utils);
     } finally {

@@ -238,13 +238,17 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
         showErrorToast("Couldn't log eggs. Try again.");
         return;
       }
-      // A fresh read of the logged day's totals, then every other query a log changes is cancelled and refreshed.
-      const refreshed = await refreshAfterLog(utils, captured.flockId, captured.date);
+      // A fresh read of the logged day's totals; success shows as soon as it is done. The rest of the refresh
+      // never rejects and is covered by the save lock only.
+      const { refreshed, rest } = await refreshAfterLog(utils, captured.flockId, captured.date);
       latest.current.onLogged(
         { flockId: captured.flockId, date: captured.date, count: captured.count, totalBefore: captured.totalBefore },
         refreshed,
       );
       sheet.current?.dismiss();
+      inFlight.current = false;
+      setSaving(false);
+      await rest;
     } finally {
       inFlight.current = false;
       setSaving(false);

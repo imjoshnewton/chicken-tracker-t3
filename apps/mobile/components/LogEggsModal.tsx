@@ -97,10 +97,12 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
     try {
       await createLog.mutateAsync(input);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      // Never rejects: the log is saved even when a refresh fails.
-      await refreshAfterLog(utils, input.flockId, input.date);
+      // Never rejects. The form closes once the day's totals are re-read; the save lock covers the rest.
+      const { rest } = await refreshAfterLog(utils, input.flockId, input.date);
       setSaving(false);
       onClose();
+      inFlight.current = false;
+      await rest;
     } catch {
       // Keep every value and stay open.
       setSaving(false);
