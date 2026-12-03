@@ -8,7 +8,7 @@
     "ios": "expo run:ios",
     "build:ios": "./scripts/build-ios.sh",
     "web": "expo start --web",
-    "test": "bun test lib"
+    "test": "bun test lib scripts"
   },
   "dependencies": {
     "@clerk/clerk-expo": "^2.19.22",
