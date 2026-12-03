@@ -29,14 +29,17 @@ export type PhotoUploadDeps = {
     breedId?: string;
     contentType: string;
     size: number;
-  }): Promise<{ uploadUrl: string; headers: Record<string, string>; downloadUrl: string }>;
+  }): Promise<{ uploadUrl: string; headers: Record<string, string>; path: string }>;
+  /** After the PUT: the server sets the object's download token and returns the URL to save. */
+  confirm(input: { flockId: string; breedId?: string; path: string }): Promise<{ downloadUrl: string }>;
   read(uri: string): Promise<{ size: number; body: unknown }>;
   put(url: string, headers: Record<string, string>, body: unknown): Promise<{ ok: boolean; status: number }>;
 };
 
 /**
  * Checks the photo, reads its bytes (checking their real size), asks the server for a signed upload sized to
- * exactly those bytes, and PUTs them with the returned headers. Resolves the download URL to save with the breed.
+ * exactly those bytes, PUTs them with the returned headers, then has the server confirm the object. Resolves the
+ * download URL the confirm returns, to save with the breed. The caller's session guard covers every step.
  */
 export async function uploadBreedPhoto(p: PickedPhoto, target: PhotoTarget, deps: PhotoUploadDeps): Promise<string> {
   const checked = checkPhoto(p);
@@ -52,11 +55,12 @@ export async function uploadBreedPhoto(p: PickedPhoto, target: PhotoTarget, deps
   // An empty or unreadable file can't be uploaded (the server wants a positive size).
   if (!(file.size > 0)) throw new PhotoUploadError("upload");
 
-  let signed: { uploadUrl: string; headers: Record<string, string>; downloadUrl: string };
+  const breed = target.breedId !== undefined ? { breedId: target.breedId } : {};
+  let signed: { uploadUrl: string; headers: Record<string, string>; path: string };
   try {
     signed = await deps.request({
       flockId: target.flockId,
-      ...(target.breedId !== undefined ? { breedId: target.breedId } : {}),
+      ...breed,
       contentType: checked.contentType,
       size: file.size,
     });
@@ -71,7 +75,13 @@ export async function uploadBreedPhoto(p: PickedPhoto, target: PhotoTarget, deps
     throw new PhotoUploadError("upload");
   }
   if (!res.ok) throw new PhotoUploadError("upload");
-  return signed.downloadUrl;
+
+  try {
+    const confirmed = await deps.confirm({ flockId: target.flockId, ...breed, path: signed.path });
+    return confirmed.downloadUrl;
+  } catch {
+    throw new PhotoUploadError("request");
+  }
 }
 
 /** `preview` is the local photo being (or already) uploaded; `null` for both means the stored photo stays. */

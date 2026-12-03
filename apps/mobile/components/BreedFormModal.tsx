@@ -99,10 +99,13 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
   const updateBreed = trpc.breeds.updateBreed.useMutation();
   const deleteBreed = trpc.breeds.deleteBreed.useMutation();
   const createPhotoUpload = trpc.breeds.createPhotoUpload.useMutation();
+  const confirmPhotoUpload = trpc.breeds.confirmPhotoUpload.useMutation();
 
   // One photo session for the modal's life; its deps read the latest mutation through a ref.
   const requestUpload = React.useRef(createPhotoUpload.mutateAsync);
   requestUpload.current = createPhotoUpload.mutateAsync;
+  const confirmUpload = React.useRef(confirmPhotoUpload.mutateAsync);
+  confirmUpload.current = confirmPhotoUpload.mutateAsync;
   const [photo, setPhoto] = React.useState<PhotoState>({ busy: false, preview: null, uploaded: null });
   const [session] = React.useState(() =>
     createPhotoSession({
@@ -120,6 +123,7 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
       upload: (picked, target) =>
         uploadBreedPhoto(picked, target, {
           request: (input) => requestUpload.current(input),
+          confirm: (input) => confirmUpload.current(input),
           read: async (uri) => {
             const blob = await fetch(uri).then((r) => r.blob());
             return { size: blob.size, body: blob };

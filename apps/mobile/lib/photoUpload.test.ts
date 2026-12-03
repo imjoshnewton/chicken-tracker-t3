@@ -24,7 +24,16 @@ function fakeDeps(overrides: Partial<Parameters<typeof uploadBreedPhoto>[2]> = {
   const deps: Parameters<typeof uploadBreedPhoto>[2] = {
     request: async (input) => {
       calls.push({ name: "request", args: [input] });
-      return { uploadUrl: "https://upload.example/put", headers: { "Content-Type": "image/jpeg", "x-goog-meta": "m" }, downloadUrl: "https://dl.example/photo" };
+      return {
+        uploadUrl: "https://upload.example/put",
+        headers: { "Content-Type": "image/jpeg", "x-goog-meta": "m" },
+        path: "uploads/u1/flocks/f1/breeds/b1-x.jpg",
+        downloadUrl: "https://dl.example/unconfirmed",
+      };
+    },
+    confirm: async (input) => {
+      calls.push({ name: "confirm", args: [input] });
+      return { downloadUrl: "https://dl.example/photo" };
     },
     read: async (uri) => {
       calls.push({ name: "read", args: [uri] });
@@ -90,11 +99,11 @@ describe("uploadBreedPhoto", () => {
     expect(calls.map((c) => c.name)).toEqual(["read"]);
   });
 
-  it("requests with the read size, then puts the body with the returned URL and headers verbatim", async () => {
+  it("requests with the read size, puts the body with the returned URL and headers verbatim, then confirms", async () => {
     const { deps, calls, body } = fakeDeps();
     const url = await uploadBreedPhoto(jpeg, target, deps);
     expect(url).toBe("https://dl.example/photo");
-    expect(calls.map((c) => c.name)).toEqual(["read", "request", "put"]);
+    expect(calls.map((c) => c.name)).toEqual(["read", "request", "put", "confirm"]);
     expect(calls[0]!.args).toEqual(["file:///a.jpg"]);
     expect(calls[1]!.args[0]).toEqual({ flockId: "f1", breedId: "b1", contentType: "image/jpeg", size: 2048 });
     expect(calls[2]!.args).toEqual([
@@ -103,6 +112,29 @@ describe("uploadBreedPhoto", () => {
       body,
     ]);
     expect(calls[2]!.args[2]).toBe(body);
+    expect(calls[3]!.args[0]).toEqual({ flockId: "f1", breedId: "b1", path: "uploads/u1/flocks/f1/breeds/b1-x.jpg" });
+  });
+
+  it("resolves the confirmed URL, never the one handed out before the upload", async () => {
+    const { deps } = fakeDeps();
+    expect(await uploadBreedPhoto(jpeg, target, deps)).not.toBe("https://dl.example/unconfirmed");
+  });
+
+  it("throws request when the confirm rejects, after the PUT", async () => {
+    const { deps, calls } = fakeDeps({
+      confirm: async (input) => {
+        calls.push({ name: "confirm", args: [input] });
+        throw new Error("INTERNAL_SERVER_ERROR");
+      },
+    });
+    expect(await reasonOf(uploadBreedPhoto(jpeg, target, deps))).toBe("request");
+    expect(calls.map((c) => c.name)).toEqual(["read", "request", "put", "confirm"]);
+  });
+
+  it("does not confirm when the PUT fails", async () => {
+    const { deps, calls } = fakeDeps({ put: async () => ({ ok: false, status: 403 }) });
+    expect(await reasonOf(uploadBreedPhoto(jpeg, target, deps))).toBe("upload");
+    expect(calls.map((c) => c.name)).toEqual(["read", "request"]);
   });
 
   it("omits breedId for a new breed", async () => {
@@ -110,6 +142,8 @@ describe("uploadBreedPhoto", () => {
     await uploadBreedPhoto(jpeg, { flockId: "f1" }, deps);
     expect(calls[1]!.args[0]).toEqual({ flockId: "f1", contentType: "image/jpeg", size: 2048 });
     expect(Object.keys(calls[1]!.args[0] as object)).not.toContain("breedId");
+    expect(calls[3]!.args[0]).toEqual({ flockId: "f1", path: "uploads/u1/flocks/f1/breeds/b1-x.jpg" });
+    expect(Object.keys(calls[3]!.args[0] as object)).not.toContain("breedId");
   });
 
   it("throws upload when the PUT is not ok", async () => {
