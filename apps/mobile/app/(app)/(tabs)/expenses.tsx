@@ -8,6 +8,7 @@ import { trpc } from "../../../lib/trpc";
 import { colors } from "../../../constants/Colors";
 import { showErrorToast } from "../../../lib/toast";
 import LogExpenseModal from "../../../components/LogExpenseModal";
+import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 
 function formatCurrency(amount: string | number): string {
   const num = typeof amount === "string" ? parseFloat(amount) : amount;
@@ -63,7 +64,7 @@ function SwipeableExpenseRow({ item, onDelete }: { item: any; onDelete: (id: str
 export default function ExpensesScreen() {
   const inset = useTabBarInset();
   const [showLogExpense, setShowLogExpense] = React.useState(false);
-  const { data: flocks } = trpc.flocks.getFlocks.useQuery();
+  const { flock: currentFlock, beginSave } = useCurrentFlock();
   const utils = trpc.useContext();
 
   const {
@@ -85,20 +86,25 @@ export default function ExpensesScreen() {
 
   const allExpenses = data?.pages.flatMap((page) => page) ?? [];
 
-  const defaultFlock = flocks?.[0];
+  const defaultFlock = currentFlock;
 
-  const deleteExpense = trpc.expenses.deleteExpense.useMutation({
-    onSuccess: () => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      utils.expenses.getExpenses.invalidate();
-      utils.stats.getExpenseStats.invalidate();
-    },
-    onError: () => showErrorToast("Failed to delete expense"),
-  });
+  const deleteExpense = trpc.expenses.deleteExpense.useMutation();
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    deleteExpense.mutate({ id });
+    const release = beginSave();
+    try {
+      await deleteExpense.mutateAsync({ id });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await Promise.all([
+        utils.expenses.getExpenses.invalidate(),
+        utils.stats.getExpenseStats.invalidate(),
+      ]);
+    } catch {
+      showErrorToast("Failed to delete expense");
+    } finally {
+      release();
+    }
   };
 
   if (isLoading) {

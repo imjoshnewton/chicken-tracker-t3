@@ -13,10 +13,11 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { startOfDay } from "date-fns";
+import { toDateOnly } from "@flocknerd/shared";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
 import { showErrorToast } from "../lib/toast";
+import { useCurrentFlock } from "../providers/CurrentFlockProvider";
 
 const EXPENSE_CATEGORIES = [
   { value: "feed", label: "Feed" },
@@ -39,13 +40,15 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
   const [showDatePicker, setShowDatePicker] = React.useState(false);
 
   const utils = trpc.useContext();
-  const createExpense = trpc.expenses.createExpense.useMutation({
-    onSuccess: () => {
-      utils.expenses.getExpenses.invalidate();
-      utils.stats.getExpenseStats.invalidate();
-    },
-    onError: () => showErrorToast("Failed to log expense"),
-  });
+  const { beginSave } = useCurrentFlock();
+  const [saving, setSaving] = React.useState(false);
+  const createExpense = trpc.expenses.createExpense.useMutation();
+
+  // The form cannot be closed while the request is in flight.
+  const close = () => {
+    if (saving) return;
+    onClose();
+  };
 
   const resetForm = () => {
     setDate(new Date());
@@ -59,32 +62,48 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
     if (!visible) resetForm();
   }, [visible]);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (saving) return;
     const numAmount = parseFloat(amount);
     if (!numAmount || numAmount <= 0) { showErrorToast("Enter a valid amount"); return; }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    createExpense.mutate({
+    const input = {
       flockId,
-      date: startOfDay(date),
+      date: toDateOnly(date),
       amount: numAmount,
       category,
       memo: memo || undefined,
-    });
-    onClose();
+    };
+    const release = beginSave();
+    setSaving(true);
+    try {
+      await createExpense.mutateAsync(input);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await Promise.all([
+        utils.expenses.getExpenses.invalidate(),
+        utils.stats.getExpenseStats.invalidate(),
+      ]);
+      setSaving(false);
+      onClose();
+    } catch {
+      setSaving(false);
+      showErrorToast("Failed to log expense");
+    } finally {
+      release();
+    }
   };
 
   const isValid = amount && parseFloat(amount) > 0;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Cancel" accessibilityRole="button">
+          <TouchableOpacity onPress={close} disabled={saving} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Cancel" accessibilityRole="button">
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Log Expense</Text>
-          <TouchableOpacity onPress={handleSubmit} disabled={!isValid || createExpense.isPending} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Log expense" accessibilityRole="button" accessibilityState={{ disabled: !isValid || createExpense.isPending }}>
-            <Text style={[styles.headerAction, (!isValid || createExpense.isPending) && { opacity: 0.4 }]}>Log</Text>
+          <TouchableOpacity onPress={handleSubmit} disabled={!isValid || saving} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Log expense" accessibilityRole="button" accessibilityState={{ disabled: !isValid || saving, busy: saving }}>
+            {saving ? <ActivityIndicator color={colors.tertiary} /> : <Text style={[styles.headerAction, !isValid && { opacity: 0.4 }]}>Log</Text>}
           </TouchableOpacity>
         </View>
 

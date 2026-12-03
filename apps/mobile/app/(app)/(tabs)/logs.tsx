@@ -8,6 +8,7 @@ import { trpc } from "../../../lib/trpc";
 import { colors } from "../../../constants/Colors";
 import { showErrorToast } from "../../../lib/toast";
 import LogEggsModal from "../../../components/LogEggsModal";
+import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 
 function SwipeableLogRow({ item, onDelete }: { item: any; onDelete: (id: string) => void }) {
   const swipeableRef = React.useRef<Swipeable>(null);
@@ -47,7 +48,7 @@ function SwipeableLogRow({ item, onDelete }: { item: any; onDelete: (id: string)
 export default function LogsScreen() {
   const inset = useTabBarInset();
   const [showLogEggs, setShowLogEggs] = React.useState(false);
-  const { data: flocks } = trpc.flocks.getFlocks.useQuery();
+  const { flock: currentFlock, beginSave } = useCurrentFlock();
   const utils = trpc.useContext();
 
   const {
@@ -69,25 +70,32 @@ export default function LogsScreen() {
 
   const allLogs = data?.pages.flatMap((page) => page) ?? [];
 
-  const defaultFlock = flocks?.[0];
+  const defaultFlock = currentFlock;
   const { data: defaultFlockDetail } = trpc.flocks.getFlock.useQuery(
     { flockId: defaultFlock?.id ?? "" },
     { enabled: !!defaultFlock },
   );
   const breeds = defaultFlockDetail?.breeds?.filter((b) => !b.deleted) ?? [];
 
-  const deleteLog = trpc.logs.deleteLog.useMutation({
-    onSuccess: () => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      utils.logs.getLogs.invalidate();
-      utils.stats.getStats.invalidate();
-    },
-    onError: () => showErrorToast("Failed to delete log"),
-  });
+  const deleteLog = trpc.logs.deleteLog.useMutation();
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    deleteLog.mutate({ id });
+    // Flock switching is blocked until the delete and the refresh after it have settled.
+    const release = beginSave();
+    try {
+      await deleteLog.mutateAsync({ id });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await Promise.all([
+        utils.logs.getLogs.invalidate(),
+        utils.stats.getStats.invalidate(),
+        utils.stats.getDailyTotals.invalidate(),
+      ]);
+    } catch {
+      showErrorToast("Failed to delete log");
+    } finally {
+      release();
+    }
   };
 
   if (isLoading) {

@@ -13,10 +13,11 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { startOfDay } from "date-fns";
+import { toDateOnly } from "@flocknerd/shared";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
 import { showErrorToast } from "../lib/toast";
+import { useCurrentFlock } from "../providers/CurrentFlockProvider";
 
 interface Breed {
   id: string;
@@ -40,14 +41,15 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
   const [showDatePicker, setShowDatePicker] = React.useState(false);
 
   const utils = trpc.useContext();
-  const createLog = trpc.logs.createLog.useMutation({
-    onSuccess: () => {
-      utils.logs.getLogs.invalidate();
-      utils.stats.getStats.invalidate();
-      utils.flocks.getFlock.invalidate();
-    },
-    onError: () => showErrorToast("Failed to log eggs"),
-  });
+  const { beginSave } = useCurrentFlock();
+  const [saving, setSaving] = React.useState(false);
+  const createLog = trpc.logs.createLog.useMutation();
+
+  // The form cannot be closed while the request is in flight.
+  const close = () => {
+    if (saving) return;
+    onClose();
+  };
 
   const resetForm = () => {
     setDate(new Date());
@@ -61,17 +63,37 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
     if (!visible) resetForm();
   }, [visible]);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (saving) return;
     if (count <= 0) { showErrorToast("Add at least 1 egg"); return; }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    createLog.mutate({
+    // The target (flock, day, values) is captured now and the result applies only to it.
+    const input = {
       flockId,
-      date: startOfDay(date),
+      date: toDateOnly(date),
       count,
       breedId,
       notes: notes || undefined,
-    });
-    onClose();
+    };
+    const release = beginSave();
+    setSaving(true);
+    try {
+      await createLog.mutateAsync(input);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await Promise.all([
+        utils.logs.getLogs.invalidate(),
+        utils.stats.getStats.invalidate(),
+        utils.stats.getDailyTotals.invalidate(),
+        utils.flocks.getFlock.invalidate(),
+      ]);
+      setSaving(false);
+      onClose();
+    } catch {
+      // Keep every value and stay open.
+      setSaving(false);
+      showErrorToast("Failed to log eggs");
+    } finally {
+      release();
+    }
   };
 
   const increment = () => {
@@ -89,15 +111,15 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
   const productiveBreeds = breeds.filter((b) => b.averageProduction > 0);
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Cancel" accessibilityRole="button">
+          <TouchableOpacity onPress={close} disabled={saving} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Cancel" accessibilityRole="button">
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Log Eggs</Text>
-          <TouchableOpacity onPress={handleSubmit} disabled={count <= 0 || createLog.isPending} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel={`Log ${count} egg${count !== 1 ? "s" : ""}`} accessibilityRole="button" accessibilityState={{ disabled: count <= 0 || createLog.isPending }}>
-            <Text style={[styles.headerAction, (count <= 0 || createLog.isPending) && { opacity: 0.4 }]}>Log</Text>
+          <TouchableOpacity onPress={handleSubmit} disabled={count <= 0 || saving} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel={`Log ${count} egg${count !== 1 ? "s" : ""}`} accessibilityRole="button" accessibilityState={{ disabled: count <= 0 || saving, busy: saving }}>
+            {saving ? <ActivityIndicator color={colors.primary} /> : <Text style={[styles.headerAction, count <= 0 && { opacity: 0.4 }]}>Log</Text>}
           </TouchableOpacity>
         </View>
 
