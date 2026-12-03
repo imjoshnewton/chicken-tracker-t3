@@ -1,5 +1,4 @@
 import {
-  ONBOARDING_GROUP_MESSAGES,
   ONBOARDING_MAX_GROUPS,
   blankGroupForm,
   groupFormsFrom,
@@ -7,7 +6,7 @@ import {
   groupsSubmission,
 } from "@flocknerd/shared";
 import { useReducer, useRef, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { OnboardingState } from "../../lib/freshQuery";
 import { groupSheetError, groupsReducer, type OnboardingFlow } from "../../lib/onboardingFlow";
@@ -71,9 +70,9 @@ export function BreedsStep({
       const first = result.errors[0];
       if (!first) return;
       setFlagged(new Set(result.errors.map((e) => e.key)));
-      AccessibilityInfo.announceForAccessibility(ONBOARDING_GROUP_MESSAGES[first.field]);
+      // The sheet shows the error under its field, then focuses and announces it once it has opened.
       const form = forms.find((f) => f.key === first.key);
-      if (form) sheet.current?.present(form, false);
+      if (form) sheet.current?.present(form, false, first.field);
       return;
     }
     void flow.submit(() => save.mutateAsync({ groups: result.groups }));
@@ -83,17 +82,24 @@ export function BreedsStep({
 
   return renderFrame(
     <View style={styles.list} accessibilityLabel={flockName ? `Breeds in ${flockName}` : "Breeds"}>
-      {forms.map((form) => (
-        <GroupRow
-          key={form.key}
-          form={form}
-          error={flagged.has(form.key) ? groupSheetError(form) : null}
-          disabled={disabled}
-          onOpen={() => sheet.current?.present(form, false)}
-          onStep={(delta) => dispatch({ type: "step", key: form.key, delta })}
-        />
-      ))}
-      {forms.length < ONBOARDING_MAX_GROUPS ? (
+      {forms.map((form) => {
+        const error = flagged.has(form.key) ? groupSheetError(form) : null;
+        return (
+          <GroupRow
+            key={form.key}
+            form={form}
+            error={error}
+            disabled={disabled}
+            onOpen={() => sheet.current?.present(form, false, error)}
+            onStep={(delta) => dispatch({ type: "step", key: form.key, delta })}
+          />
+        );
+      })}
+      {forms.length >= ONBOARDING_MAX_GROUPS ? (
+        <Text style={[type.body, styles.cap, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+          {`You can add up to ${ONBOARDING_MAX_GROUPS} breeds here, and more later in the flock settings.`}
+        </Text>
+      ) : (
         <Pressable
           onPress={addAnother}
           disabled={disabled}
@@ -111,7 +117,7 @@ export function BreedsStep({
             Add another breed
           </Text>
         </Pressable>
-      ) : null}
+      )}
       <GroupSheet
         ref={sheet}
         canRemove={forms.length > 1}
@@ -142,5 +148,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   addLabel: { fontSize: 15 },
+  cap: { fontSize: 13, textAlign: "center", paddingVertical: 8 },
   disabled: { opacity: 0.4 },
 });

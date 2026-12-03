@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
+  ONBOARDING_GROUP_MESSAGES,
+  ONBOARDING_NAME_MAX,
   ONBOARDING_NO_FLOCK_MESSAGE,
   PRIMARY_GOAL_OPTIONS,
   SETUP_INTENT_OPTIONS,
@@ -16,6 +18,7 @@ import {
   createStepRunner,
   flockFormFromContext,
   groupSheetError,
+  groupSheetFieldError,
   groupsReducer,
   onboardingNav,
   welcomeFormFrom,
@@ -630,5 +633,32 @@ describe("createOnboardingFlow: step 3 with the flock gone", () => {
     expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
     expect(flow.state().error).toBeNull();
     expect(toasts).toEqual([ONBOARDING_NO_FLOCK_MESSAGE]);
+  });
+});
+
+describe("groupSheetFieldError (the sheet's starting error after a failed Continue)", () => {
+  const valid = (): GroupForm => ({ ...blankGroupForm("k"), breed: "Silkie", countText: "4", yearText: "250" });
+
+  it("puts each error under its own field with the shared message", () => {
+    expect(groupSheetFieldError(valid(), "breed")).toEqual({ field: "breed", message: ONBOARDING_GROUP_MESSAGES.breed });
+    expect(groupSheetFieldError(valid(), "count")).toEqual({ field: "count", message: ONBOARDING_GROUP_MESSAGES.count });
+    expect(groupSheetFieldError(valid(), "rate")).toEqual({ field: "rate", message: ONBOARDING_GROUP_MESSAGES.rate });
+  });
+
+  it("a length error goes under the name when the name is too long, else under the breed", () => {
+    const longName = { ...valid(), name: "x".repeat(ONBOARDING_NAME_MAX + 1) };
+    expect(groupSheetFieldError(longName, "long")).toEqual({ field: "name", message: ONBOARDING_GROUP_MESSAGES.long });
+    const longBreed = { ...valid(), breed: "x".repeat(ONBOARDING_NAME_MAX + 1) };
+    expect(groupSheetFieldError(longBreed, "long")).toEqual({ field: "breed", message: ONBOARDING_GROUP_MESSAGES.long });
+  });
+
+  it("Continue's first error opens the sheet on the same error Done would show", () => {
+    const forms = [valid(), { ...valid(), key: "bad", countText: "0" }];
+    const result = groupsSubmission(forms);
+    if (result.ok) throw new Error("expected errors");
+    const first = result.errors[0]!;
+    const form = forms.find((f) => f.key === first.key)!;
+    expect(groupSheetFieldError(form, first.field)).toEqual(groupSheetFieldError(form, groupSheetError(form)!));
+    expect(groupSheetFieldError(form, first.field).field).toBe("count");
   });
 });

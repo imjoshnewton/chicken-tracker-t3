@@ -34,6 +34,8 @@ type SheetProps = {
   busy?: boolean;
   /** Fires after any dismissal. */
   onDismiss?: () => void;
+  /** Fires once per present, when the sheet has finished opening (so focus moves and announcements land). */
+  onOpen?: () => void;
   children: ReactNode;
   accessibilityLabel?: string;
 };
@@ -44,7 +46,7 @@ type SheetProps = {
  * sheet children.
  */
 export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
-  { title, busy = false, onDismiss, children, accessibilityLabel },
+  { title, busy = false, onDismiss, onOpen, children, accessibilityLabel },
   ref,
 ) {
   const { colors, type, radius } = useTheme();
@@ -52,11 +54,13 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
   const { width } = useWindowDimensions();
   const modalRef = useRef<BottomSheetModal>(null);
   const [presented, setPresented] = useState(false);
+  const opened = useRef(false);
 
   useImperativeHandle(
     ref,
     () => ({
       present: () => {
+        opened.current = false;
         setPresented(true);
         modalRef.current?.present();
       },
@@ -89,7 +93,18 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
     [busy, colors.scrim],
   );
 
+  // Resizing the content can settle the sheet again: only the first settle after a present counts as opening.
+  const handleChange = useCallback(
+    (index: number) => {
+      if (index < 0 || opened.current) return;
+      opened.current = true;
+      onOpen?.();
+    },
+    [onOpen],
+  );
+
   const handleDismiss = useCallback(() => {
+    opened.current = false;
     setPresented(false);
     onDismiss?.();
   }, [onDismiss]);
@@ -106,6 +121,7 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
       style={{ marginHorizontal: sheetSideInset(width) }}
       backdropComponent={renderBackdrop}
       onDismiss={handleDismiss}
+      onChange={handleChange}
       accessibilityLabel={accessibilityLabel ?? title}
       backgroundStyle={{
         backgroundColor: colors.sheet,

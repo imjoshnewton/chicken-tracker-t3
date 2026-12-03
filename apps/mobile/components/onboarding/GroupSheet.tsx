@@ -1,7 +1,5 @@
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import {
-  ONBOARDING_GROUP_MESSAGES,
-  ONBOARDING_NAME_MAX,
   editGroupYear,
   groupRowView,
   stepGroupCount,
@@ -16,9 +14,12 @@ import { IconButton } from "../ui/IconButton";
 import { PrimaryButton } from "../ui/PrimaryButton";
 import { Sheet, type SheetHandle } from "../ui/Sheet";
 import { pressedStyle } from "../ui/pressed";
-import { groupSheetError } from "../../lib/onboardingFlow";
+import { groupSheetError, groupSheetFieldError, type GroupSheetField } from "../../lib/onboardingFlow";
 
-export type GroupSheetHandle = { present(form: GroupForm, isNew: boolean): void };
+export type GroupSheetHandle = {
+  /** `error`: the group's failure from Continue, shown under its field, focused and announced once the sheet is open. */
+  present(form: GroupForm, isNew: boolean, error?: GroupField | null): void;
+};
 
 type GroupSheetProps = {
   canRemove: boolean;
@@ -29,13 +30,7 @@ type GroupSheetProps = {
 // Takes React Native's TextInput props and forwards its ref; typed as one so the refs line up.
 const Input = BottomSheetTextInput as unknown as typeof TextInput;
 
-/** Where an error shows: a too-long name under the name, any other length error under the breed. */
-type ShownField = "breed" | "name" | "count" | "rate";
-
-function shownField(f: GroupForm, field: GroupField): ShownField {
-  if (field !== "long") return field;
-  return f.name.trim().length > ONBOARDING_NAME_MAX ? "name" : "breed";
-}
+type ShownField = GroupSheetField;
 
 /**
  * One breed group's details (Onboarding.html's breed sheet): breed, an optional name, the hen count and eggs per
@@ -50,6 +45,8 @@ export const GroupSheet = forwardRef<GroupSheetHandle, GroupSheetProps>(function
   const [form, setForm] = useState<GroupForm | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [error, setError] = useState<{ field: ShownField; message: string } | null>(null);
+  // A starting error waits here until the sheet has opened, then is focused and announced.
+  const pending = useRef<{ field: ShownField; message: string } | null>(null);
   const inputs: Record<ShownField, RefObject<TextInput | null>> = {
     breed: useRef<TextInput>(null),
     name: useRef<TextInput>(null),
@@ -60,27 +57,38 @@ export const GroupSheet = forwardRef<GroupSheetHandle, GroupSheetProps>(function
   useImperativeHandle(
     ref,
     () => ({
-      present(next, fresh) {
+      present(next, fresh, field) {
+        const initial = field ? groupSheetFieldError(next, field) : null;
         setForm(next);
         setIsNew(fresh);
-        setError(null);
+        setError(initial);
+        pending.current = initial;
         sheet.current?.present();
       },
     }),
     [],
   );
 
+  // Presenting moves VoiceOver into the sheet, which would cut off an earlier announcement: say it once open.
+  const onOpen = () => {
+    const initial = pending.current;
+    pending.current = null;
+    if (!initial) return;
+    inputs[initial.field].current?.focus();
+    AccessibilityInfo.announceForAccessibility(initial.message);
+  };
+
   const edit = (change: (f: GroupForm) => GroupForm) => {
     setForm((f) => (f ? change(f) : f));
     setError(null);
+    pending.current = null;
   };
 
   const done = () => {
     if (!form) return;
     const field = groupSheetError(form);
     if (field) {
-      const shown = shownField(form, field);
-      const message = ONBOARDING_GROUP_MESSAGES[field];
+      const { field: shown, message } = groupSheetFieldError(form, field);
       setError({ field: shown, message });
       AccessibilityInfo.announceForAccessibility(message);
       inputs[shown].current?.focus();
@@ -137,7 +145,14 @@ export const GroupSheet = forwardRef<GroupSheetHandle, GroupSheetProps>(function
   );
 
   return (
-    <Sheet ref={sheet} title={isNew ? "Add breed" : "Edit breed"}>
+    <Sheet
+      ref={sheet}
+      title={isNew ? "Add breed" : "Edit breed"}
+      onOpen={onOpen}
+      onDismiss={() => {
+        pending.current = null;
+      }}
+    >
       {form ? (
         <View style={styles.form}>
           <View style={styles.field}>

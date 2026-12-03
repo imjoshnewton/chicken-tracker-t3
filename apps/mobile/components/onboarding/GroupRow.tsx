@@ -30,7 +30,6 @@ export function GroupRow({
 }) {
   const { colors, type } = useTheme();
   const view = groupRowView(form);
-  const count = view.countLabel.split(" ")[0];
   const message = error ? ONBOARDING_GROUP_MESSAGES[error] : null;
 
   const step = (delta: 1 | -1) => {
@@ -79,7 +78,7 @@ export function GroupRow({
           accessible={false}
           importantForAccessibility="no"
         >
-          {count}
+          {view.count}
         </Text>
         <IconButton
           icon="plus"

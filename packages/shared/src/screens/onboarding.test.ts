@@ -434,6 +434,11 @@ describe("groupRowView", () => {
     expect(groupRowView(f({ countText: "12" })).countLabel).toBe("12 hens");
     expect(groupRowView(f({ countText: "abc" })).countLabel).toBe("0 hens");
   });
+
+  it("count is the number shown between the steppers, 0 when invalid", () => {
+    expect(groupRowView(f({ countText: "12" })).count).toBe(12);
+    expect(groupRowView(f({ countText: "abc" })).count).toBe(0);
+  });
 });
 
 describe("stepGroupCount", () => {

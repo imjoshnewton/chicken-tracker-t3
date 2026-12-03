@@ -1,4 +1,6 @@
 import {
+  ONBOARDING_GROUP_MESSAGES,
+  ONBOARDING_NAME_MAX,
   ONBOARDING_NO_FLOCK_MESSAGE,
   ONBOARDING_STEP_COUNT,
   PRIMARY_GOAL_OPTIONS,
@@ -411,4 +413,18 @@ export function groupsReducer(forms: GroupForm[], e: GroupEvent): GroupForm[] {
 export function groupSheetError(f: GroupForm): GroupField | null {
   const result = groupsSubmission([f]);
   return result.ok ? null : (result.errors[0]?.field ?? null);
+}
+
+/** The sheet's fields an error can sit under. */
+export type GroupSheetField = "breed" | "name" | "count" | "rate";
+
+/**
+ * Where the sheet shows a group error, and its text: a too-long name under the name, any other length error under
+ * the breed. (A too-long description also lands under the breed: the sheet has no description field, and a stored
+ * description was already checked against the same limit by the server, so this is practically unreachable.)
+ */
+export function groupSheetFieldError(f: GroupForm, field: GroupField): { field: GroupSheetField; message: string } {
+  const message = ONBOARDING_GROUP_MESSAGES[field];
+  if (field !== "long") return { field, message };
+  return { field: f.name.trim().length > ONBOARDING_NAME_MAX ? "name" : "breed", message };
 }

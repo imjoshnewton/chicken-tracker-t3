@@ -253,12 +253,13 @@ function groupRate(f: GroupForm): number | null {
 }
 
 /** A breed card's collapsed row: its title, the rate line and the bird count. */
-export function groupRowView(f: GroupForm): { title: string; subtitle: string; countLabel: string } {
+export function groupRowView(f: GroupForm): { title: string; subtitle: string; count: number; countLabel: string } {
   const rate = groupRate(f);
   const count = parseCount(f.countText) ?? 0;
   return {
     title: f.name.trim() || f.breed.trim() || "New breed",
     subtitle: rate === null ? "Add eggs per year" : `≈ ${formatEggsPerYear(rate)} eggs a year each`,
+    count,
     countLabel: plural(count, "hen", "hens"),
   };
 }
