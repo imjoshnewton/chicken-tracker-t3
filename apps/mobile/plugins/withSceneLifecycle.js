@@ -49,6 +49,21 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       ]
     }
 
+    // Expo Router reads the first link from ExpoLinkingRegistry, which the
+    // app delegate's open/continue subscribers fill. Hand them the cold-start
+    // link before React Native starts.
+    if let context = connectionOptions.urlContexts.first {
+      var options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+      if let source = context.options.sourceApplication {
+        options[.sourceApplication] = source
+      }
+      _ = appDelegate.application(UIApplication.shared, open: context.url, options: options)
+    }
+    if let activity = connectionOptions.userActivities.first {
+      _ = appDelegate.application(
+        UIApplication.shared, continue: activity, restorationHandler: { _ in })
+    }
+
     factory.startReactNative(
       withModuleName: "main",
       in: window,
