@@ -56,6 +56,12 @@ export function createChoreCompletions(opts: {
       entry.handle = opts.schedule(() => start(c.id), opts.delayMs);
       emit();
     },
+    /** Saves at once, with no undo window (screens with no undo toast). Does nothing for a pending id. */
+    commitNow(c: ChoreCompletion) {
+      if (entries.has(c.id)) return;
+      entries.set(c.id, { completion: { ...c }, state: "undoable", handle: null });
+      start(c.id);
+    },
     undo,
     flush() {
       for (const id of [...entries.keys()]) start(id);

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import { todayDateOnly, utcTimestamp } from "@flocknerd/shared";
 
-import { choreRowView, choresLeft, choreToggleAction, idsToSettle, withTaskCompleted } from "./choreRows";
+import {
+  choreRowView,
+  choresLeft,
+  choreToggleAction,
+  idsToSettle,
+  isChorePending,
+  taskRowView,
+  withTaskCompleted,
+} from "./choreRows";
 import { choresForToday, type ChoreItem, type ChoreTask } from "./today";
 
 function task(id: string, over: Partial<ChoreTask> = {}): ChoreTask {
@@ -124,5 +132,38 @@ describe("withTaskCompleted", () => {
     const items = choresForToday(next.tasks, todayDateOnly());
     expect(items.map((i) => i.state)).toEqual(["done"]);
     expect(idsToSettle(new Map([["a", "f1"]]), { a: "saving" }, "f1", next.tasks)).toEqual(["a"]);
+  });
+});
+
+describe("isChorePending", () => {
+  it("undoable and saving ids are pending; others are not", () => {
+    const states = { a: "undoable", b: "saving" } as const;
+    expect(isChorePending(states, "a")).toBe(true);
+    expect(isChorePending(states, "b")).toBe(true);
+    expect(isChorePending(states, "c")).toBe(false);
+    expect(isChorePending({}, "a")).toBe(false);
+  });
+});
+
+describe("taskRowView (flock detail)", () => {
+  it("an open task with nothing pending can be ticked and edited", () => {
+    expect(taskRowView({ completed: false }, null)).toEqual({ checked: false, tickable: true, editable: true, hint: undefined });
+  });
+  it("a completed task is checked, can't be ticked, can still be edited", () => {
+    expect(taskRowView({ completed: true }, null)).toEqual({ checked: true, tickable: false, editable: true, hint: undefined });
+  });
+  it("an undoable completion shows as done and blocks ticking and editing", () => {
+    expect(taskRowView({ completed: false }, "undoable")).toEqual({
+      checked: true,
+      tickable: false,
+      editable: false,
+      hint: "Undo on Today to edit",
+    });
+  });
+  it("a saving completion shows as done and blocks ticking and editing", () => {
+    expect(taskRowView({ completed: false }, "saving")).toEqual({ checked: true, tickable: false, editable: false, hint: "Saving" });
+  });
+  it("a null completed flag counts as open", () => {
+    expect(taskRowView({ completed: null }, undefined).tickable).toBe(true);
   });
 });

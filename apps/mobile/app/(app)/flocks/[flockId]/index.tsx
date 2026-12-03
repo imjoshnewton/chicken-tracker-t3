@@ -7,13 +7,14 @@ import { subDays, startOfDay } from "date-fns";
 import * as Haptics from "expo-haptics";
 import { trpc } from "../../../../lib/trpc";
 import { colors } from "../../../../constants/Colors";
-import { showErrorToast } from "../../../../lib/toast";
 import LogEggsModal from "../../../../components/LogEggsModal";
 import LogExpenseModal from "../../../../components/LogExpenseModal";
 import ProductionChart from "../../../../components/ProductionChart";
 import ExpenseChart from "../../../../components/ExpenseChart";
 import BreedFormModal from "../../../../components/BreedFormModal";
 import EditTaskModal from "../../../../components/EditTaskModal";
+import { taskRowView } from "../../../../lib/choreRows";
+import { useChoreCompletions } from "../../../../providers/ChoreCompletionsProvider";
 
 function StatCard({ label, value }: { label: string; value: string | number }) {
   return (
@@ -51,6 +52,7 @@ export default function FlockDetailScreen() {
   const today = startOfDay(new Date());
   const range = { from: subDays(today, 30), to: today };
 
+  // The same cache entry Today reads (and a confirmed chore completion writes into).
   const { data: flock, isLoading: flockLoading, refetch: refetchFlock } = trpc.flocks.getFlock.useQuery(
     { flockId: flockId! },
     { enabled: !!flockId }
@@ -70,13 +72,9 @@ export default function FlockDetailScreen() {
   const [refreshing, setRefreshing] = React.useState(false);
   const breeds = flock?.breeds?.filter((b: any) => !b.deleted) ?? [];
 
-  const markComplete = trpc.tasks.markComplete.useMutation({
-    onSuccess: () => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      refetchFlock();
-    },
-    onError: () => showErrorToast("Failed to update task"),
-  });
+  // Completions go through the app-wide controller, so a chore pending on Today (undo window or saving) can't be
+  // ticked or edited here, and a tick here can't be sent twice.
+  const { states: choreStates, controller: chores } = useChoreCompletions();
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -150,30 +148,36 @@ export default function FlockDetailScreen() {
         {flock.tasks && flock.tasks.length > 0 ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Tasks</Text>
-            {flock.tasks.slice(0, 5).map((task: any) => (
+            {flock.tasks.slice(0, 5).map((task: any) => {
+              const row = taskRowView(task, choreStates[task.id]);
+              return (
               <TouchableOpacity
                 key={task.id}
                 style={styles.taskRow}
                 onPress={() => {
-                  if (!task.completed) {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    markComplete.mutate({ id: task.id, recurrence: task.recurrence ?? "" });
-                  }
+                  // Checked synchronously against the controller, not the rendered row.
+                  if (!taskRowView(task, chores.state(task.id)).tickable) return;
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  chores.commitNow({ id: task.id, flockId: flockId!, recurrence: task.recurrence ?? "" });
                 }}
                 onLongPress={() => {
+                  if (!taskRowView(task, chores.state(task.id)).editable) return;
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
                   setEditingTask(task);
                 }}
-                activeOpacity={task.completed ? 1 : 0.7}
+                disabled={!row.editable}
+                activeOpacity={row.tickable ? 0.7 : 1}
                 accessibilityRole="checkbox"
-                accessibilityState={{ checked: !!task.completed }}
+                accessibilityState={{ checked: row.checked, disabled: !row.editable }}
                 accessibilityLabel={task.title}
+                accessibilityHint={row.hint}
               >
-                <View style={[styles.taskCheck, task.completed && styles.taskCheckCompleted]}>
-                  {task.completed ? <Text style={styles.taskCheckIcon}>✓</Text> : null}
+                <View style={[styles.taskCheck, row.checked && styles.taskCheckCompleted]}>
+                  {row.checked ? <Text style={styles.taskCheckIcon}>✓</Text> : null}
                 </View>
                 <View style={styles.taskInfo}>
-                  <Text style={[styles.taskTitle, task.completed && styles.taskTitleCompleted]}>{task.title}</Text>
+                  <Text style={[styles.taskTitle, row.checked && styles.taskTitleCompleted]}>{task.title}</Text>
+                  {row.hint ? <Text style={styles.taskDue}>{row.hint}</Text> : null}
                   {task.dueDate && utcTimestampToDateOnly(task.dueDate) ? (
                     <Text style={styles.taskDue}>
                       Due: {dateOnlyToLocalDate(utcTimestampToDateOnly(task.dueDate)!).toLocaleDateString()}
@@ -181,7 +185,8 @@ export default function FlockDetailScreen() {
                   ) : null}
                 </View>
               </TouchableOpacity>
-            ))}
+              );
+            })}
           </View>
         ) : null}
 

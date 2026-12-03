@@ -24,6 +24,7 @@ import {
 import { trpc } from "../lib/trpc";
 import { nextDueDate } from "../lib/taskDue";
 import { showErrorToast } from "../lib/toast";
+import { useChoreCompletions } from "../providers/ChoreCompletionsProvider";
 import { useCurrentFlock } from "../providers/CurrentFlockProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { Chip } from "./ui";
@@ -53,6 +54,17 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
   const inFlight = React.useRef(false);
   const utils = trpc.useUtils();
   const { beginSave } = useCurrentFlock();
+  const { controller: chores } = useChoreCompletions();
+  // A chore with a pending completion (undo window or saving) can't be edited: the form's `completed` value
+  // would overwrite it. The form doesn't open for one, and refuses to save or delete one.
+  const isPending = () => !!task?.id && chores.state(task.id) !== null;
+
+  React.useEffect(() => {
+    if (visible && task?.id && chores.state(task.id) !== null) {
+      showErrorToast("That chore is still saving. Try again in a moment.");
+      onClose();
+    }
+  }, [visible, task, chores, onClose]);
 
   React.useEffect(() => {
     if (task) {
@@ -69,6 +81,10 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
   // One request at a time; the form keeps its values and stays open until the server confirms.
   const run = async (request: () => Promise<unknown>, failure: string) => {
     if (inFlight.current) return;
+    if (isPending()) {
+      showErrorToast("That chore is still saving. Try again in a moment.");
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     const release = beginSave();

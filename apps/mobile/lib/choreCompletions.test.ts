@@ -115,4 +115,36 @@ describe("createChoreCompletions", () => {
     fireAll();
     expect(commits[0]!.c).toEqual({ id: "t9", flockId: "flock-A", recurrence: "weekly" });
   });
+  it("commitNow saves at once with no undo window and is saving", () => {
+    const { cc, commits, timers } = setup();
+    cc.commitNow(c1);
+    expect(cc.state("t1")).toBe("saving");
+    expect(commits.length).toBe(1);
+    expect(timers.size).toBe(0);
+  });
+  it("commitNow on a pending id does nothing (no second request, undo window untouched)", () => {
+    const { cc, commits } = setup();
+    cc.tick(c1);
+    cc.commitNow(c1);
+    expect(cc.state("t1")).toBe("undoable");
+    expect(commits.length).toBe(0);
+    cc.commitNow(c2);
+    cc.commitNow(c2);
+    expect(commits.length).toBe(1);
+  });
+  it("a tick on an id committed with commitNow does nothing", () => {
+    const { cc, commits, fireAll } = setup();
+    cc.commitNow(c1);
+    cc.tick(c1);
+    fireAll();
+    expect(commits.length).toBe(1);
+    expect(cc.state("t1")).toBe("saving");
+  });
+  it("a failed commitNow clears the id", async () => {
+    const { cc, commits } = setup();
+    cc.commitNow(c1);
+    commits[0]!.reject(new Error("x"));
+    await tick();
+    expect(cc.state("t1")).toBeNull();
+  });
 });

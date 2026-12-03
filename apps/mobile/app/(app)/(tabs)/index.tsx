@@ -1,12 +1,11 @@
 import { useUser } from "@clerk/clerk-expo";
-import { dailyTarget, formatDateOnly, utcTimestamp, type DateOnly } from "@flocknerd/shared";
+import { dailyTarget, formatDateOnly, type DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
-  AppState,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -33,8 +32,7 @@ import {
   type SheetHandle,
 } from "../../../components/ui";
 import { useTodayOnFocus } from "../../../hooks/useToday";
-import { createChoreCompletions, type ChoreCompletion, type CompletionState } from "../../../lib/choreCompletions";
-import { choreToggleAction, idsToSettle, withTaskCompleted } from "../../../lib/choreRows";
+import { choreToggleAction } from "../../../lib/choreRows";
 import { logStatus, type JustLogged } from "../../../lib/logStatus";
 import { refreshAfterLog, totalsRangeFor } from "../../../lib/refresh";
 import { showErrorToast } from "../../../lib/toast";
@@ -49,6 +47,7 @@ import {
   type ChoreTask,
 } from "../../../lib/today";
 import { trpc } from "../../../lib/trpc";
+import { useChoreCompletions } from "../../../providers/ChoreCompletionsProvider";
 import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../providers/ThemeProvider";
 
@@ -77,70 +76,14 @@ export default function TodayScreen() {
   const flockQuery = trpc.flocks.getFlock.useQuery({ flockId: flockId ?? "" }, { enabled: !!flockId });
   const unreadQuery = trpc.auth.getUserUnreadNotifications.useQuery(undefined, { refetchInterval: 30000 });
   const createLog = trpc.logs.createLog.useMutation();
-  const markComplete = trpc.tasks.markComplete.useMutation();
 
-  // Chores: a tick shows as done at once and commits after the 4-second undo window (or sooner, when the
-  // screen loses focus, unmounts or the app goes to the background).
-  const [choreStates, setChoreStates] = useState<Record<string, CompletionState>>({});
+  // Chores: a tick shows as done at once and commits after the 4-second undo window. The controller is app-wide
+  // (ChoreCompletionsProvider), so a pending tick survives navigation; this screen still commits its pending ticks
+  // as soon as it loses focus, because the undo toast lives here.
+  const { states: choreStates, controller: chores } = useChoreCompletions();
   const [undoFor, setUndoFor] = useState<{ id: string; title: string } | null>(null);
   const [editingTask, setEditingTask] = useState<ChoreTask | null>(null);
-  // Completions whose request resolved (id -> flock id), waiting for the refreshed list before they settle.
-  const committed = useRef(new Map<string, string>());
-  const [committedTick, setCommittedTick] = useState(0);
-  const commitChore = useRef<(c: ChoreCompletion) => Promise<void>>(async () => {});
-  commitChore.current = async (c) => {
-    const release = beginSave();
-    try {
-      let saved: { completedAt: string | null } | undefined;
-      try {
-        saved = await markComplete.mutateAsync({ id: c.id, recurrence: c.recurrence });
-      } catch (e) {
-        showErrorToast("Couldn't update the chore.");
-        throw e;
-      }
-      // The saved result goes straight into the cached list, so the chore settles without waiting for a refetch.
-      const completedAt = saved?.completedAt ?? utcTimestamp(new Date());
-      utils.flocks.getFlock.setData({ flockId: c.flockId }, (old) => withTaskCompleted(old, c.id, completedAt));
-      committed.current.set(c.id, c.flockId);
-      setCommittedTick((n) => n + 1);
-      // Not awaited: the save is done, so the lock isn't held through the refetch (and its retries).
-      void utils.flocks.getFlock.invalidate().catch(() => {});
-    } finally {
-      release();
-    }
-  };
-  const choresRef = useRef<ReturnType<typeof createChoreCompletions> | null>(null);
-  if (!choresRef.current) {
-    choresRef.current = createChoreCompletions({
-      schedule: (fn, ms) => setTimeout(fn, ms),
-      cancel: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-      delayMs: 4000,
-      commit: (c) => commitChore.current(c),
-      onChange: setChoreStates,
-    });
-  }
-  const chores = choresRef.current;
-
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "background") chores.flush();
-    });
-    return () => {
-      sub.remove();
-      chores.flush();
-    };
-  }, [chores]);
   useFocusEffect(useCallback(() => () => chores.flush(), [chores]));
-  // A switch to another flock commits the previous flock's pending ticks, so their toast doesn't linger.
-  useEffect(() => () => chores.flush(), [chores, flockId]);
-
-  // A saving chore settles only after its request resolved and the refreshed list shows it completed.
-  useEffect(() => {
-    for (const id of idsToSettle(committed.current, choreStates, flockId, flockQuery.data?.tasks)) {
-      if (chores.state(id) === "saving") chores.settle(id);
-      committed.current.delete(id);
-    }
-  }, [chores, choreStates, committedTick, flockId, flockQuery.data]);
 
   const series = useMemo(
     () => (totalsQuery.data ? buildDailySeries(totalsQuery.data as { date: DateOnly; total: number }[], today, 8) : null),
