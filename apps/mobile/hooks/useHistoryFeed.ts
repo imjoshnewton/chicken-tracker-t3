@@ -21,6 +21,7 @@ import {
   releaseHidden,
   withoutHidden,
   type DeleteMark,
+  type FeedEvent,
   type FeedSnapshot,
   type FeedState,
   type HiddenDeletes,
@@ -127,10 +128,10 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
   const awaitingRender = useRef(false);
   const [stalled, setStalled] = useState(false);
 
-  const dispatch = useCallback((type: "observe" | "endReached" | "retry") => {
+  const dispatch = useCallback((type: FeedEvent["type"], ok?: boolean) => {
     if (awaitingRender.current) return;
     const cur = latest.current;
-    const { state, fetch } = feedStep(feed.current, { type, key: cur.key, snapshot: cur.snapshot });
+    const { state, fetch } = feedStep(feed.current, { type, key: cur.key, snapshot: cur.snapshot, ok });
     feed.current = state;
     setStalled(state.stalled);
     if (fetch) {
@@ -164,8 +165,11 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
 
   const refresh = useCallback(async () => {
     const cur = latest.current;
-    await Promise.all([cur.logs.refetch(), cur.expenses.refetch()]);
-  }, []);
+    const [eggs, expenses] = await Promise.all([cur.logs.refetch(), cur.expenses.refetch()]);
+    // A successful refetch of the sources in use resumes paging after a stall; a failed one keeps it.
+    const ok = (filter === "expenses" || !eggs.isError) && (filter === "eggs" || !expenses.isError);
+    dispatch("refreshed", ok);
+  }, [dispatch, filter]);
 
   // ---------- deletes ----------
 

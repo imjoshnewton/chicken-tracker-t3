@@ -68,8 +68,8 @@ function snap(eggs: Partial<PageSnapshot>, expenses: Partial<PageSnapshot>, show
 
 const KEY = "f1|all";
 
-function step(state: FeedState, type: FeedEvent["type"], snapshot: FeedSnapshot, key = KEY) {
-  return feedStep(state, { type, key, snapshot });
+function step(state: FeedState, type: FeedEvent["type"], snapshot: FeedSnapshot, key = KEY, ok?: boolean) {
+  return feedStep(state, { type, key, snapshot, ok });
 }
 
 // ---------- snapshotOf + feedStep against a real InfiniteQueryObserver ----------
@@ -243,6 +243,58 @@ describe("feedStep", () => {
     q = step(q.state, "observe", snap({ isError: true }, {}, 5, "eggs"));
     expect(q.state.stalled).toBe(true);
     expect(q.fetch).toBeNull();
+  });
+
+  describe("refreshed", () => {
+    const failed = snap({ pages: 1, isError: true, isFetchNextPageError: true }, {}, 5, "eggs");
+    const stalledState = () => {
+      let r = step(initialFeedState(KEY), "endReached", snap({}, {}, 5, "eggs"));
+      expect(r.fetch).toBe("eggs");
+      r = step(r.state, "observe", failed);
+      expect(r.state.stalled).toBe(true);
+      return r.state;
+    };
+
+    it("a successful refresh clears the stall, and scrolling fetches the next page again", () => {
+      // The refetch has settled but another read is still running: nothing fetches yet.
+      let r = step(stalledState(), "refreshed", snap({}, { isFetching: true }, 5, "eggs"), KEY, true);
+      expect(r.state.stalled).toBe(false);
+      expect(r.fetch).toBeNull();
+      r = step(r.state, "endReached", snap({}, {}, 5, "eggs"));
+      expect(r.fetch).toBe("eggs");
+      expect(r.state.pending?.source).toBe("eggs");
+    });
+
+    it("the failed request carries over as an end request: an idle successful refresh fetches it", () => {
+      const r = step(stalledState(), "refreshed", snap({}, {}, 5, "eggs"), KEY, true);
+      expect(r.state.stalled).toBe(false);
+      expect(r.fetch).toBe("eggs");
+    });
+
+    it("a failed refresh stays stalled and fetches nothing", () => {
+      let r = step(stalledState(), "refreshed", snap({ isError: true }, {}, 5, "eggs"), KEY, false);
+      expect(r.state.stalled).toBe(true);
+      expect(r.fetch).toBeNull();
+      r = step(r.state, "endReached", snap({ isError: true }, {}, 5, "eggs"));
+      expect(r.fetch).toBeNull();
+    });
+
+    it("the page failing again after a successful refresh stalls again, without looping", () => {
+      let r = step(stalledState(), "refreshed", snap({}, {}, 5, "eggs"), KEY, true);
+      expect(r.fetch).toBe("eggs");
+      r = step(r.state, "observe", failed);
+      expect(r.state.stalled).toBe(true);
+      expect(r.fetch).toBeNull();
+      r = step(r.state, "endReached", failed);
+      expect(r.fetch).toBeNull();
+    });
+
+    it("a successful refresh with no stall changes nothing", () => {
+      const s0 = initialFeedState(KEY);
+      const r = step(s0, "refreshed", snap({}, {}, 5, "eggs"), KEY, true);
+      expect(r.state).toEqual(s0);
+      expect(r.fetch).toBeNull();
+    });
   });
 
   it("a key change while a page is pending resets, and the old page landing issues nothing", () => {
