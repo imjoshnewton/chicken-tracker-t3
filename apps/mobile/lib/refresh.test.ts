@@ -228,6 +228,8 @@ describe("refresh query lists", () => {
       "logs.getFlockLogPage",
       "expenses.getFlockExpensePage",
       "stats.getMonthSummary",
+      "stats.getExpenseStats",
+      "stats.getBreedStats",
     ]);
     expect([...EXPENSE_CHANGE_QUERIES]).toEqual([
       "expenses.getExpenses",
@@ -239,6 +241,11 @@ describe("refresh query lists", () => {
       "stats.getBreedRates",
       "stats.getMonthSummary",
     ]);
+  });
+
+  it("the log list includes the legacy Flock page's production overlay and top-breed reads", () => {
+    expect(LOG_CHANGE_QUERIES).toContain("stats.getExpenseStats");
+    expect(LOG_CHANGE_QUERIES).toContain("stats.getBreedStats");
   });
 
   it("both lists include the month summary", () => {

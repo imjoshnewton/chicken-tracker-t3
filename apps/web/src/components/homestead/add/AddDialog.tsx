@@ -1,7 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { EditableTask } from "../../../lib/screens/add-forms";
+import {
+  acquireSave,
+  canSwitchSegment,
+  releaseSave,
+  type SaveHolder,
+  type SaveLock,
+} from "../../../lib/screens/save-lock";
 import { useCurrentFlock } from "../../shell/CurrentFlockProvider";
 import { HsDialog } from "../ui/HsDialog";
 import { Segmented } from "../ui/Segmented";
@@ -20,7 +27,8 @@ const SEGMENTS: { value: AddSegment; label: string }[] = [
 /**
  * "Add to {flock}" with Expense | Chore, or "Edit chore". Both add forms stay mounted while the
  * dialog is open (the inactive one hidden), so switching segment keeps each draft; closing the
- * dialog unmounts them, so the next opening starts fresh.
+ * dialog unmounts them, so the next opening starts fresh. One save runs at a time across them: while it is in
+ * flight the segment can't switch, the other form can't submit, and the dialog can't close.
  */
 export function AddDialog({
   open,
@@ -37,8 +45,21 @@ export function AddDialog({
 }) {
   const { current } = useCurrentFlock();
   const [segment, setSegment] = useState<AddSegment>(mode.kind === "add" ? mode.segment : "chore");
+  const holder = useRef<SaveHolder<AddSegment>>(null);
   const [saving, setSaving] = useState(false);
   const close = () => onOpenChange(false);
+  const lockFor = (who: AddSegment): SaveLock => ({
+    acquire() {
+      const r = acquireSave(holder.current, who);
+      holder.current = r.holder;
+      if (r.ok) setSaving(true);
+      return r.ok;
+    },
+    release() {
+      holder.current = releaseSave(holder.current, who);
+      setSaving(holder.current !== null);
+    },
+  });
 
   const editing = mode.kind === "edit";
   const title = editing ? "Edit chore" : current ? `Add to ${current.name}` : "Add";
@@ -59,7 +80,7 @@ export function AddDialog({
           task={mode.task}
           onSaved={close}
           onDeleted={onDeleted}
-          onSavingChange={setSaving}
+          saveLock={lockFor("chore")}
         />
       ) : (
         <>
@@ -68,13 +89,16 @@ export function AddDialog({
             fill
             options={SEGMENTS}
             value={segment}
-            onChange={setSegment}
+            locked={saving}
+            onChange={(next) => {
+              if (canSwitchSegment(holder.current)) setSegment(next);
+            }}
           />
           <div hidden={segment !== "expense"}>
-            <ExpenseForm flockId={current.id} onSaved={close} onSavingChange={setSaving} />
+            <ExpenseForm flockId={current.id} onSaved={close} saveLock={lockFor("expense")} />
           </div>
           <div hidden={segment !== "chore"}>
-            <ChoreForm flockId={current.id} onSaved={close} onSavingChange={setSaving} />
+            <ChoreForm flockId={current.id} onSaved={close} saveLock={lockFor("chore")} />
           </div>
         </>
       )}

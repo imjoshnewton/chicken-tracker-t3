@@ -38,6 +38,7 @@ export type RefreshUtils = {
     getBreedRates: Proc<{ flockId: string }>;
     getRangeExpenses: Proc<undefined>;
     getExpenseStats: Proc<undefined>;
+    getBreedStats: Proc<undefined>;
     getMonthSummary: Proc<{ flockId: string }>;
   };
   logs: {
@@ -84,7 +85,10 @@ export async function refreshQueries(targets: Refreshable[]): Promise<void> {
   await Promise.all(targets.map((t) => attempt(() => t.invalidate())));
 }
 
-/** Every query an egg-log create, edit or delete changes: both History pages, every Trends read, the month strip. */
+/**
+ * Every query an egg-log create, edit or delete changes: both History pages, every Trends read, the month strip,
+ * and the legacy Flock page's production overlay (`getExpenseStats`) and top-breed indicator (`getBreedStats`).
+ */
 export const LOG_CHANGE_QUERIES = [
   "stats.getDailyTotals",
   "stats.getStats",
@@ -96,6 +100,8 @@ export const LOG_CHANGE_QUERIES = [
   "logs.getFlockLogPage",
   "expenses.getFlockExpensePage",
   "stats.getMonthSummary",
+  "stats.getExpenseStats",
+  "stats.getBreedStats",
 ] as const;
 
 /** Every query an expense create, edit or delete changes: both History pages, every Trends read, the month strip. */

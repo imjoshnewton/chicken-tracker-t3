@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import { emptyExpenseForm, expenseSubmission, type ExpenseFormState } from "../../../lib/screens/add-forms";
+import type { SaveLock } from "../../../lib/screens/save-lock";
 import { FOCUS_RING } from "../../shell/NavPill";
 import { PrimaryButton } from "../ui/Buttons";
 import { Chip } from "../ui/Chip";
@@ -21,11 +22,12 @@ type FieldKey = keyof typeof MESSAGES;
 export function ExpenseForm({
   flockId,
   onSaved,
-  onSavingChange,
+  saveLock,
 }: {
   flockId: string;
   onSaved(): void;
-  onSavingChange(saving: boolean): void;
+  /** The dialog-wide lock: one save in flight across its forms. */
+  saveLock: SaveLock;
 }) {
   const id = useId();
   const router = useRouter();
@@ -51,7 +53,7 @@ export function ExpenseForm({
   const setBusy = (busy: boolean) => {
     inFlight.current = busy;
     setSaving(busy);
-    onSavingChange(busy);
+    if (!busy) saveLock.release();
   };
 
   async function submit(e: FormEvent) {
@@ -63,6 +65,7 @@ export function ExpenseForm({
       (result.error === "amount" ? amountRef : dateRef).current?.focus();
       return;
     }
+    if (!saveLock.acquire()) return;
     setFieldError(null);
     setSaveFailed(false);
     setBusy(true);
