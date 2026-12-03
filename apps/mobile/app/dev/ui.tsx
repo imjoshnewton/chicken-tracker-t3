@@ -1113,6 +1113,7 @@ function TrendsHistoryKit({ section }: { section(title: string): React.ReactNode
       view={historyRowView(e, KIT_BREEDS)}
       divider={!last}
       deleting={e.id === "e2"}
+      editBusy={false}
       onDelete={noop}
       onEdit={noop}
     />

@@ -1,0 +1,49 @@
+import type { SaveRelease } from "./currentFlock";
+import type { ExpenseEditTarget, ExpenseUpdateInput } from "./expenseEdit";
+import type { HistoryExpense } from "./history";
+import { savedExpenseItem } from "./historyCache";
+import { createSaveController, type SaveResult } from "./saveController";
+
+export type ExpenseEditorDeps = {
+  update(input: ExpenseUpdateInput): Promise<unknown>;
+  beginSave(): SaveRelease;
+  refresh(): Promise<void>;
+  /** Puts the saved expense into the cached History pages of its flock. */
+  applySaved(flockId: string, item: HistoryExpense): void;
+  onSaved(): void;
+  onError(e: unknown): void;
+  setSaving(b: boolean): void;
+  setLocked(b: boolean): void;
+};
+
+/**
+ * The expense edit's save: the shared save controller, with the saved row written into History's cache before the
+ * presenter closes, and a lock held until History's refresh settles so no edit opens over rows not yet re-read.
+ */
+export function createExpenseEditor(deps: ExpenseEditorDeps): {
+  save(target: ExpenseEditTarget, input: ExpenseUpdateInput): Promise<SaveResult>;
+  inFlight(): boolean;
+  locked(): boolean;
+} {
+  // The flock of the save in flight, read when it is confirmed.
+  let flockId = "";
+  const controller = createSaveController<ExpenseUpdateInput>({
+    send: (input) => deps.update(input),
+    beginSave: () => deps.beginSave(),
+    refresh: () => deps.refresh(),
+    applySaved: (result, input) => deps.applySaved(flockId, savedExpenseItem(result, input)),
+    onSaved: () => deps.onSaved(),
+    onError: (e) => deps.onError(e),
+    setSaving: (b) => deps.setSaving(b),
+    setLocked: (b) => deps.setLocked(b),
+  });
+  return {
+    inFlight: controller.inFlight,
+    locked: controller.locked,
+    async save(target, input) {
+      if (controller.locked()) return "ignored";
+      flockId = target.flockId;
+      return controller.save(input);
+    },
+  };
+}

@@ -11,6 +11,8 @@ import { pressedStyle } from "../ui/pressed";
 type HistoryRowProps = {
   view: HistoryRowView;
   deleting: boolean;
+  /** An edit of this kind is still saving or refreshing: Edit reads as busy and does nothing. */
+  editBusy: boolean;
   divider: boolean;
   /** Called once the user has confirmed the delete in the alert. */
   onDelete(): void;
@@ -30,7 +32,7 @@ export function confirmDelete(view: { deleteTitle: string; deleteMessage: string
  * An egg log or expense in History. Swipe left (or the VoiceOver actions) for Edit, which opens it, and Delete, which
  * asks, then deletes.
  */
-export function HistoryRow({ view, deleting, divider, onDelete, onEdit }: HistoryRowProps) {
+export function HistoryRow({ view, deleting, editBusy, divider, onDelete, onEdit }: HistoryRowProps) {
   const { colors, type } = useTheme();
   const swipe = useRef<Swipeable>(null);
   // The action sits under the row until it is swiped open; VoiceOver reaches delete through the row's action instead.
@@ -43,9 +45,11 @@ export function HistoryRow({ view, deleting, divider, onDelete, onEdit }: Histor
     confirmDelete(view, onDelete);
   };
 
+  const editOff = deleting || editBusy;
+
   const startEdit = () => {
     swipe.current?.close();
-    if (deleting) return;
+    if (editOff) return;
     onEdit();
   };
 
@@ -53,17 +57,17 @@ export function HistoryRow({ view, deleting, divider, onDelete, onEdit }: Histor
     <View style={styles.actions}>
       <Pressable
         onPress={startEdit}
-        disabled={deleting}
+        disabled={editOff}
         accessibilityRole="button"
         accessibilityLabel={`Edit ${view.title}`}
-        accessibilityState={{ disabled: deleting }}
+        accessibilityState={{ disabled: editOff, busy: editBusy }}
         accessibilityElementsHidden={!open}
         importantForAccessibility={open ? "auto" : "no-hide-descendants"}
         style={({ pressed }) => [
           styles.action,
           { backgroundColor: colors.primary },
-          deleting && styles.deleting,
-          pressed && !deleting && pressedStyle.pressed,
+          editOff && styles.deleting,
+          pressed && !editOff && pressedStyle.pressed,
         ]}
       >
         <Icon name="edit" size={20} color={colors.onPrimary} />

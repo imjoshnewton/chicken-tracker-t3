@@ -15,6 +15,8 @@ type HistoryTableRowProps = {
   row: HistoryTableRowView;
   layout: Layout;
   deleting: boolean;
+  /** An edit of this kind is still saving or refreshing: Edit reads as dimmed and does nothing. */
+  editBusy: boolean;
   /** The table's last row: rounds the card's bottom corners. */
   last: boolean;
   /** Called once the user has confirmed the delete in the alert. */
@@ -24,7 +26,7 @@ type HistoryTableRowProps = {
 };
 
 /** One History table row on wide screens: one accessible element for the entry, plus edit and trash buttons. */
-export function HistoryTableRow({ row, layout, deleting, last, onDelete, onEdit }: HistoryTableRowProps) {
+export function HistoryTableRow({ row, layout, deleting, editBusy, last, onDelete, onEdit }: HistoryTableRowProps) {
   const { colors } = useTheme();
   const egg = row.tone === "egg";
   const stacked = layout === "stacked";
@@ -86,7 +88,7 @@ export function HistoryTableRow({ row, layout, deleting, last, onDelete, onEdit 
         <IconButton
           icon="edit"
           size={COL.button}
-          disabled={deleting}
+          disabled={deleting || editBusy}
           accessibilityLabel={`Edit ${row.title}, ${row.spokenDate}`}
           onPress={onEdit}
         />

@@ -5,6 +5,7 @@ import { AccessibilityInfo } from "react-native";
 import type { ExpenseDraft } from "../lib/addDraft";
 import { expenseDraftOf, type AddDrafts, type AddDraftsEvent } from "../lib/addDrafts";
 import { createExpenseComposer, type ExpenseComposerDeps } from "../lib/expenseComposer";
+import { createExpenseEditor } from "../lib/expenseEditor";
 import {
   EXPENSE_ERROR_MESSAGES,
   expenseDraftError,
@@ -14,8 +15,9 @@ import {
   type ExpenseFieldError,
   type ExpenseUpdateInput,
 } from "../lib/expenseEdit";
+import type { HistoryExpense } from "../lib/history";
+import { replaceHistoryItem } from "../lib/historyCache";
 import { refreshAfterExpense } from "../lib/refresh";
-import { createSaveController, type SaveControllerDeps } from "../lib/saveController";
 import { showErrorToast, showSuccessToast } from "../lib/toast";
 import { trpc } from "../lib/trpc";
 import { useCurrentFlock } from "../providers/CurrentFlockProvider";
@@ -35,12 +37,14 @@ export type ExpenseComposer = {
   error: ExpenseFieldError | null;
   today: DateOnly;
   saving: boolean;
+  /** An edit was saved and History is still re-reading it: no edit opens until it settles. */
+  editLocked: boolean;
   showPicker: boolean;
   patch(p: Partial<ExpenseDraft>): void;
   togglePicker(open?: boolean): void;
   /** Readies the create draft for presenting; false while a save is in flight or there is no flock. */
   prepare(): boolean;
-  /** Starts editing `t`; false while a save is in flight. The create drafts are left alone. */
+  /** Starts editing `t`; false while a save or an edit's refresh is pending. The create drafts are left alone. */
   startEdit(t: ExpenseEditTarget): boolean;
   /** Ends the edit (on dismissal); its unsaved changes are dropped. */
   endEdit(): void;
@@ -66,19 +70,25 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
 
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editLocked, setEditLocked] = useState(false);
   const [error, setError] = useState<ExpenseFieldError | null>(null);
   const fields = useRef<ExpenseFieldFocus>({});
   // The flock (create) and close of the save in flight, read when it settles.
   const target = useRef<{ flockId: string; onClose: () => void } | null>(null);
 
   const latest = useRef<
-    Pick<ExpenseComposerDeps, "send" | "beginSave" | "refresh"> & { update(input: ExpenseUpdateInput): Promise<unknown> }
+    Pick<ExpenseComposerDeps, "send" | "beginSave" | "refresh"> & {
+      update(input: ExpenseUpdateInput): Promise<unknown>;
+      applySaved(flockId: string, item: HistoryExpense): void;
+    }
   >(null!);
   latest.current = {
     send: (input) => createExpense.mutateAsync(input),
     update: (input) => updateExpense.mutateAsync(input),
     beginSave,
     refresh: () => refreshAfterExpense(utils),
+    applySaved: (id, item) =>
+      utils.expenses.getFlockExpensePage.setInfiniteData({ flockId: id }, (d) => replaceHistoryItem(d, item)),
   };
 
   const savingChanged = (b: boolean) => {
@@ -105,10 +115,11 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
   );
 
   const [editor] = useState(() =>
-    createSaveController<ExpenseUpdateInput>({
-      send: (input) => latest.current.update(input),
+    createExpenseEditor({
+      update: (input) => latest.current.update(input),
       beginSave: () => latest.current.beginSave(),
       refresh: () => latest.current.refresh(),
+      applySaved: (id, item) => latest.current.applySaved(id, item),
       onSaved: () => {
         dispatch({ type: "endEdit" });
         setShowPicker(false);
@@ -128,6 +139,7 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
         showErrorToast("Couldn't save the expense. Try again.");
       },
       setSaving: savingChanged,
+      setLocked: setEditLocked,
     }),
   );
 
@@ -151,6 +163,7 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
     error,
     today,
     saving,
+    editLocked,
     showPicker,
     fields,
     patch: (p) => {
@@ -171,7 +184,8 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
       return true;
     },
     startEdit: (t) => {
-      if (inFlight()) return false;
+      // Not over History rows still being re-read after the last edit, which could write old values back.
+      if (inFlight() || editor.locked()) return false;
       dispatch({ type: "startEdit", target: t });
       setShowPicker(false);
       setError(null);
@@ -193,7 +207,7 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
         if (!input) return;
         setError(null);
         target.current = { flockId: drafts.edit.target.flockId, onClose };
-        await editor.save(input);
+        await editor.save(drafts.edit.target, input);
         return;
       }
       if (!flockId) return;

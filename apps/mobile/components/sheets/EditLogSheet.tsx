@@ -9,13 +9,13 @@ import {
   canSaveLogEdit,
   editableBreeds,
   logEditDraft,
-  logEditFailure,
-  logEditRefreshDays,
   logNotesError,
   logUpdateInput,
   type BreedsState,
   type LogEditTarget,
 } from "../../lib/logEdit";
+import { replaceHistoryItem } from "../../lib/historyCache";
+import { createLogEditSaver } from "../../lib/logEditSave";
 import { refreshAfterLog } from "../../lib/refresh";
 import { showErrorToast, showSuccessToast } from "../../lib/toast";
 import { trpc } from "../../lib/trpc";
@@ -25,10 +25,17 @@ import { DetailsForm, type Draft } from "./LogDetailsSheet";
 
 export type EditLogSheetHandle = { present(t: LogEditTarget): void };
 
-type EditLogSheetProps = { today: DateOnly };
+type EditLogSheetProps = {
+  today: DateOnly;
+  /** True from Save until History's refresh after it settles; `present` is ignored meanwhile. */
+  onLockedChange?(locked: boolean): void;
+};
 
 /** Edits a saved egg log. The breed stays the log's own unless a chip changes it, whatever the breed list does. */
-export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(function EditLogSheet({ today }, ref) {
+export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(function EditLogSheet(
+  { today, onLockedChange },
+  ref,
+) {
   const { beginSave } = useCurrentFlock();
   const utils = trpc.useUtils();
   const updateLog = trpc.logs.updateLog.useMutation();
@@ -40,8 +47,6 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notesError, setNotesError] = useState(false);
-  // The save in flight, if any. Each save holds its own token, so a finishing save never clears a newer one.
-  const inFlight = useRef<object | null>(null);
   const countRef = useRef(0);
 
   // Always the target flock's breeds, deleted ones included so the log's own breed still shows.
@@ -55,14 +60,39 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
   const breeds = editableBreeds(all, target?.breedId ?? null);
 
   // Latest values for the imperative handle and the async save.
-  const latest = useRef({ target, draft, breedsState });
-  latest.current = { target, draft, breedsState };
+  const latest = useRef({ target, draft, breedsState, beginSave, utils, updateLog, onLockedChange });
+  latest.current = { target, draft, breedsState, beginSave, utils, updateLog, onLockedChange };
+
+  // One saver for the sheet's life: its tokens are the synchronous one-request-per-press guard and the edit lock.
+  const [saver] = useState(() =>
+    createLogEditSaver({
+      update: (input) => latest.current.updateLog.mutateAsync(input),
+      beginSave: () => latest.current.beginSave(),
+      refresh: (flockId, days) => refreshAfterLog(latest.current.utils, flockId, days),
+      applySaved: (flockId, item) =>
+        latest.current.utils.logs.getFlockLogPage.setInfiniteData({ flockId }, (d) => replaceHistoryItem(d, item)),
+      onSaved: () => {
+        sheet.current?.dismiss();
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        showSuccessToast("Egg log saved");
+      },
+      onDeleted: () => {
+        showErrorToast("That egg log was deleted.");
+        sheet.current?.dismiss();
+      },
+      // The edit stays as typed for another try.
+      onFailed: () => showErrorToast("Couldn't save the egg log. Try again."),
+      setSaving,
+      setLocked: (b) => latest.current.onLockedChange?.(b),
+    }),
+  );
 
   useImperativeHandle(
     ref,
     () => ({
       present: (t) => {
-        if (inFlight.current) return;
+        // Not while saving, nor over History rows still being re-read after the last save.
+        if (saver.locked()) return;
         const fresh = logEditDraft(t);
         setTarget(t);
         setDraft(fresh);
@@ -72,21 +102,21 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
         sheet.current?.present();
       },
     }),
-    [],
+    [saver],
   );
 
   const setCount = useCallback((n: number) => {
     // Changes made while the save is in flight would be lost when the sheet closes, so none are taken.
-    if (inFlight.current) return;
+    if (saver.inFlight()) return;
     const next = Math.max(0, Math.min(EGG_COUNT_MAX, Math.round(n)));
     if (next === countRef.current) return;
     countRef.current = next;
     setDraft((d) => ({ ...d, count: next }));
     AccessibilityInfo.announceForAccessibility(`${next} ${next === 1 ? "egg" : "eggs"}`);
-  }, []);
+  }, [saver]);
 
   const edit = (patch: Partial<Omit<Draft, "count">>) => {
-    if (inFlight.current) return;
+    if (saver.inFlight()) return;
     setDraft((d) => ({ ...d, ...patch }));
     if (patch.notes !== undefined) setNotesError(false);
   };
@@ -94,7 +124,7 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
   const save = async () => {
     const { target: t, draft: d, breedsState: state } = latest.current;
     // Synchronous checks: one request per press, and none until the target flock's breeds have settled.
-    if (!t || inFlight.current || !canSaveLogEdit(state, false)) return;
+    if (!t || saver.inFlight() || !canSaveLogEdit(state, false)) return;
     if (logNotesError(d) !== null) {
       // The text stays as typed; the field says what to fix.
       setNotesError(true);
@@ -105,46 +135,8 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
     }
     const input = logUpdateInput(t, d);
     if (!input) return;
-    const token = {};
-    inFlight.current = token;
-    setSaving(true);
     setShowPicker(false);
-    const release = beginSave();
-    let ok = false;
-    const done = () => {
-      if (inFlight.current === token) {
-        inFlight.current = null;
-        setSaving(false);
-      }
-    };
-    try {
-      try {
-        await updateLog.mutateAsync(input);
-        ok = true;
-      } catch (e) {
-        if (logEditFailure(e) === "deleted") {
-          showErrorToast("That egg log was deleted.");
-          done();
-          sheet.current?.dismiss();
-          const { rest } = await refreshAfterLog(utils, t.flockId, t.date);
-          await rest;
-          return;
-        }
-        // The edit stays as typed for another try.
-        showErrorToast("Couldn't save the egg log. Try again.");
-        return;
-      }
-      // Both days' totals are re-read together, then everything else refreshes once.
-      const { rest } = await refreshAfterLog(utils, t.flockId, logEditRefreshDays(t.date, input.date));
-      done();
-      sheet.current?.dismiss();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showSuccessToast("Egg log saved");
-      await rest;
-    } finally {
-      done();
-      release(ok ? "ok" : "failed");
-    }
+    await saver.save(t, input);
   };
 
   return (

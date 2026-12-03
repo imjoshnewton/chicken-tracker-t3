@@ -27,8 +27,13 @@ import { useCurrentFlock } from "./CurrentFlockProvider";
 
 type AddSheetValue = {
   open(req?: AddRequest): void;
-  /** Opens the expense edit form; ignored while a save is in flight or Add is already showing. */
+  /**
+   * Opens the expense edit form; ignored while a save is in flight, Add is already showing, or the last edit's
+   * refresh is still pending (`expenseEditBusy`).
+   */
   editExpense(t: ExpenseEditTarget): void;
+  /** An expense edit was saved and History is still re-reading it; Edit controls show busy until it settles. */
+  expenseEditBusy: boolean;
 };
 
 const AddSheetContext = createContext<AddSheetValue | null>(null);
@@ -143,7 +148,8 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "dismissed" });
   }, [dispatch]);
 
-  const value = useMemo(() => ({ open, editExpense }), [open, editExpense]);
+  const expenseEditBusy = expense.editLocked;
+  const value = useMemo(() => ({ open, editExpense, expenseEditBusy }), [open, editExpense, expenseEditBusy]);
 
   const body = (onClose: () => void, TextInputComponent: Parameters<typeof AddBody>[0]["TextInputComponent"]) => (
     <AddBody

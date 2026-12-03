@@ -132,4 +132,44 @@ describe("createSaveController", () => {
     await pending;
     expect(s.releases).toEqual(["ok"]);
   });
+  it("stays locked until the refresh settles, and writes the confirmed result before onSaved", async () => {
+    const r = deferred<void>();
+    const s = stubs(() => Promise.resolve({ id: "row" }));
+    const locks: boolean[] = [];
+    const applied: unknown[] = [];
+    const c = createSaveController({
+      ...s.deps,
+      refresh: () => r.promise,
+      applySaved: (result, input) => {
+        s.calls.push("apply");
+        applied.push([result, input]);
+      },
+      setLocked: (b) => locks.push(b),
+    });
+    const pending = c.save({ title: "a" });
+    expect(c.locked()).toBe(true);
+    await new Promise((res) => setTimeout(res, 0));
+    expect(s.calls).toEqual(["begin", "send", "apply", "saved"]);
+    expect(applied).toEqual([[{ id: "row" }, { title: "a" }]]);
+    expect(c.inFlight()).toBe(false);
+    expect(c.locked()).toBe(true);
+    r.resolve();
+    await pending;
+    expect(c.locked()).toBe(false);
+    expect(locks).toEqual([true, false]);
+  });
+
+  it("unlocks at once after a failure, with nothing applied", async () => {
+    const s = stubs(() => Promise.reject(new Error("x")));
+    const locks: boolean[] = [];
+    const c = createSaveController({
+      ...s.deps,
+      applySaved: () => s.calls.push("apply"),
+      setLocked: (b) => locks.push(b),
+    });
+    await c.save({ title: "a" });
+    expect(c.locked()).toBe(false);
+    expect(locks).toEqual([true, false]);
+    expect(s.calls).not.toContain("apply");
+  });
 });

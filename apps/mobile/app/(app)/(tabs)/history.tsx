@@ -82,7 +82,9 @@ export default function HistoryScreen() {
 
   const switcher = useRef<SheetHandle>(null);
   const editLogSheet = useRef<EditLogSheetHandle>(null);
-  const { editExpense } = useAddSheet();
+  const { editExpense, expenseEditBusy } = useAddSheet();
+  // True while an egg-log edit is saving and until History's refresh after it settles.
+  const [logEditBusy, setLogEditBusy] = useState(false);
   const [showAddFlock, setShowAddFlock] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<HistoryFilter>("all");
@@ -183,8 +185,10 @@ export default function HistoryScreen() {
   });
   // Also captured at render: the entry as shown, in the flock it belongs to.
   const editTarget = (e: HistoryEntry) => ({ ...e, flockId: flockId ?? "" });
+  // An edit just saved leaves these rows stale until its refresh lands; reopening one could write old values back.
+  const editBusy = (e: HistoryEntry) => (e.kind === "egg" ? logEditBusy : expenseEditBusy);
   const onEdit = (e: ReturnType<typeof editTarget>) => {
-    if (!e.flockId || runner.current!.inFlight(entryKey(e))) return;
+    if (!e.flockId || runner.current!.inFlight(entryKey(e)) || editBusy(e)) return;
     if (e.kind === "egg") {
       const { kind: _kind, ...log } = e;
       editLogSheet.current?.present(log);
@@ -205,6 +209,7 @@ export default function HistoryScreen() {
         view={view}
         divider={!last}
         deleting={runner.current!.inFlight(key)}
+        editBusy={editBusy(e)}
         onDelete={() => {
           if (target.flockId) void onDelete(target);
         }}
@@ -222,6 +227,7 @@ export default function HistoryScreen() {
         layout={tableLayout}
         last={last}
         deleting={runner.current!.inFlight(target.key)}
+        editBusy={editBusy(e)}
         onDelete={() => {
           if (target.flockId) void onDelete(target);
         }}
@@ -367,7 +373,7 @@ export default function HistoryScreen() {
         onOpenFlock={(id) => router.push(`/(app)/flocks/${id}`)}
         onAddFlock={() => setShowAddFlock(true)}
       />
-      <EditLogSheet ref={editLogSheet} today={today} />
+      <EditLogSheet ref={editLogSheet} today={today} onLockedChange={setLogEditBusy} />
       <AddFlockModal visible={showAddFlock} onClose={() => setShowAddFlock(false)} />
     </View>
   );
