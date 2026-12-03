@@ -65,11 +65,12 @@ describe("schemeVars", () => {
 
 describe("homesteadBase", () => {
   const base = homesteadBase();
-  test("exactly the four selectors", () => {
+  test("exactly the five selectors", () => {
     expect(Object.keys(base).sort()).toEqual(
       [
         ":root, [data-appearance=light], .hs-light",
         "[data-appearance=dark]",
+        ":root:has([data-appearance=dark])",
         "@media (prefers-color-scheme: dark)",
         ".hs-light",
       ].sort(),
@@ -78,6 +79,14 @@ describe("homesteadBase", () => {
   test("system dark media block uses dark vars", () => {
     expect(base["@media (prefers-color-scheme: dark)"]["[data-appearance=system]"]).toEqual({
       ...schemeVars(palette.dark, "dark"),
+      "color-scheme": "dark",
+    });
+  });
+  test("the page's root follows an explicit dark scope", () => {
+    expect(base[":root:has([data-appearance=dark])"]).toEqual({ "color-scheme": "dark" });
+  });
+  test("the page's root follows a system scope when the OS is dark", () => {
+    expect(base["@media (prefers-color-scheme: dark)"][":root:has([data-appearance=system])"]).toEqual({
       "color-scheme": "dark",
     });
   });

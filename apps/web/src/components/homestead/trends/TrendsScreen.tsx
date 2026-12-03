@@ -18,7 +18,7 @@ import {
 } from "@flocknerd/shared";
 import { keepPreviousData } from "@tanstack/react-query";
 import { trpc } from "@utils/trpc";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { spendingRows, trendTiles } from "../../../lib/screens/trends";
 import type { ShellFlock } from "../../../lib/shell/current-flock";
 import { useCurrentFlock } from "../../shell/CurrentFlockProvider";
@@ -29,6 +29,7 @@ import { Segmented } from "../ui/Segmented";
 import { StateCard } from "../ui/StateCard";
 import { useToday } from "../ui/useToday";
 import { HOMESTEAD_MAIN } from "../ui/Layout";
+import { waitFor, type Waitable } from "../ui/waitFor";
 import { SpendingCard } from "./SpendingCard";
 import { TrendChart } from "./TrendChart";
 
@@ -36,7 +37,11 @@ const TITLE_ID = "trends-title";
 /** The two-card row's halves: side by side when wide, stacked below ~800 px of content. */
 const HALF = "flex min-w-0 flex-[1_1_320px] flex-col *:flex-1";
 
-const RANGE_OPTIONS = TRENDS_RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
+const RANGE_OPTIONS = TRENDS_RANGE_OPTIONS.map((o) => ({
+  value: o.value,
+  label: o.label,
+  ariaLabel: o.accessibilityLabel,
+}));
 
 /** Trends at `/app/trends`: eggs over a range, the stats behind them, eggs by breed and spending. */
 export function TrendsScreen() {
@@ -67,37 +72,21 @@ export function TrendsScreen() {
   return <TrendsForFlock key={current.id} today={today} flock={current} />;
 }
 
-type Query = {
-  isError: boolean;
-  isFetching: boolean;
-  isPlaceholderData: boolean;
-  data: unknown;
-  refetch: () => Promise<unknown>;
-};
+type Query = Waitable & { isPlaceholderData: boolean };
 
 /** Data for the selected range (not the previous range's placeholder). */
 const fresh = (q: Query) => q.data !== undefined && !q.isPlaceholderData;
 
 /**
- * A card's state from the queries it needs: `null` when there is something to show (fresh data, or
- * the previous range's while the new one loads), an error card with "Try again" when one of the
- * selected range's queries failed, else a loading line.
+ * The query as `waitFor` sees it: the previous range's placeholder counts as missing, so a card shows
+ * it (`hasShown`) while the new range loads, or an error card if the new range failed.
  */
-function waitFor(queries: Query[], hasShown: boolean, what: string): ReactNode | null {
-  const missing = queries.filter((q) => !fresh(q));
-  if (missing.length === 0) return null;
-  const failed = missing.filter((q) => q.isError && !q.isFetching);
-  if (failed.length > 0) {
-    return (
-      <StateCard
-        message={`Couldn't load ${what}.`}
-        action={{ label: "Try again", onClick: () => failed.forEach((q) => void q.refetch()) }}
-      />
-    );
-  }
-  if (hasShown) return null;
-  return <StateCard busy message={`Loading ${what}…`} />;
-}
+const selected = (q: Query): Waitable => ({
+  isError: q.isError,
+  isFetching: q.isFetching,
+  data: q.isPlaceholderData ? undefined : q.data,
+  refetch: q.refetch,
+});
 
 /**
  * The last non-null `value`. A card keeps showing its previous range until all of the new range's
@@ -191,10 +180,10 @@ function TrendsForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock }
     return { rows: spendingRows(spendSnap.data), total };
   }, [spendSnap]);
 
-  const chartWait = waitFor([totalsQuery, breedsQuery], !!chartSnap, "eggs");
-  const tilesWait = waitFor([totalsQuery, expensesQuery, breedsQuery], !!tilesSnap, "stats");
-  const ratesWait = waitFor([ratesQuery, breedsQuery], !!ratesSnap, "eggs by breed");
-  const spendWait = waitFor([expensesQuery], !!spendSnap, "spending");
+  const chartWait = waitFor([totalsQuery, breedsQuery].map(selected), "eggs", !!chartSnap);
+  const tilesWait = waitFor([totalsQuery, expensesQuery, breedsQuery].map(selected), "stats", !!tilesSnap);
+  const ratesWait = waitFor([ratesQuery, breedsQuery].map(selected), "eggs by breed", !!ratesSnap);
+  const spendWait = waitFor([expensesQuery].map(selected), "spending", !!spendSnap);
 
   const subtitle = (
     <span className="flex min-w-0">

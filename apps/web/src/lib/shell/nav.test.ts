@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  acceptsFlockQuery,
   activeNavKey,
   badgeText,
   flockIdFromLocation,
@@ -121,6 +122,11 @@ describe("flockSwitchHref", () => {
   test("?flock elsewhere is ignored", () => {
     expect(flockSwitchHref("/app/settings", "?flock=a", "b")).toBeNull();
   });
+  test("summary keeps an old notification link's month", () => {
+    expect(flockSwitchHref("/app/flocks/a/summary", "?month=11&year=2026", "b")).toBe(
+      "/app/flocks/b/summary?month=11&year=2026",
+    );
+  });
 });
 
 describe("flockIdFromLocation", () => {
@@ -168,4 +174,13 @@ describe("isHomesteadPath", () => {
       expect(isHomesteadPath(path)).toBe(false);
     },
   );
+});
+
+describe("acceptsFlockQuery", () => {
+  test.each(["/app", "/app/trends/", "/app/history"])("%s -> true", (path) => {
+    expect(acceptsFlockQuery(path)).toBe(true);
+  });
+  test.each(["/app/flocks/a", "/app/settings", "/app/notifications"])("%s -> false", (path) => {
+    expect(acceptsFlockQuery(path)).toBe(false);
+  });
 });

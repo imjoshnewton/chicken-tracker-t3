@@ -5,7 +5,7 @@ import { primaryNav, type NavKey } from "../../lib/shell/nav";
 import { useAddDialog } from "../homestead/add/AddDialogProvider";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 import { COLOR_TRANSITION, FOCUS_RING, NavPill } from "./NavPill";
-import { PRIMARY_ICONS } from "./Sidebar";
+import { PRIMARY_ICONS } from "./nav-icons";
 
 /** Floating phone-width tab bar (≤ 779 px). */
 export function TabBar({ active }: { active: NavKey | null }) {

@@ -28,17 +28,23 @@ function stateProps({ busy, disabled, type, "aria-busy": ariaBusy }: BaseProps) 
 
 const DISABLED = "disabled:cursor-not-allowed disabled:opacity-60";
 
+const PRIMARY_SIZE = {
+  default: "min-h-[3.25rem] px-6 text-base",
+  /** Beside outline pills in a page header (the summary's Share). */
+  compact: "min-h-11 px-[22px] text-sm",
+} as const;
+
 /** The screen's (or dialog's) one primary action. */
-export const PrimaryButton = forwardRef<HTMLButtonElement, BaseProps>(function PrimaryButton(
-  { busy, onHero, className = "", children, ...rest },
-  ref,
-) {
+export const PrimaryButton = forwardRef<
+  HTMLButtonElement,
+  BaseProps & { size?: keyof typeof PRIMARY_SIZE }
+>(function PrimaryButton({ busy, onHero, size = "default", className = "", children, ...rest }, ref) {
   return (
     <button
       ref={ref}
       {...rest}
       {...stateProps({ busy, ...rest })}
-      className={`inline-flex min-h-[3.25rem] min-w-0 items-center justify-center gap-2 rounded-full bg-hs-action px-6 text-base font-semibold text-hs-on-action ${DISABLED} ${focusRing(onHero)} ${COLOR_TRANSITION} ${className}`}
+      className={`inline-flex min-w-0 items-center justify-center gap-2 rounded-full bg-hs-action ${PRIMARY_SIZE[size]} font-semibold text-hs-on-action ${DISABLED} ${focusRing(onHero)} ${COLOR_TRANSITION} ${className}`}
     >
       {children}
     </button>

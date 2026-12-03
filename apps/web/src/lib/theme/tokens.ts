@@ -60,8 +60,9 @@ export function heroVars(): Record<string, string> {
 
 /**
  * Base styles: light on :root (and explicit light), dark on an explicit dark scope or a
- * system scope when the OS is dark. The trailing `.hs-light` entry keeps the legacy light
- * island light when it sits inside a dark scope, whatever the rule order.
+ * system scope when the OS is dark. The page's root takes the dark colour scheme from a dark scope
+ * inside it, so overscroll and scrollbars match. The trailing `.hs-light` entry keeps the legacy
+ * light island light when it sits inside a dark scope, whatever the rule order.
  */
 export function homesteadBase(): Record<string, any> {
   const light = schemeVars(palette.light, "light");
@@ -69,8 +70,10 @@ export function homesteadBase(): Record<string, any> {
   return {
     ":root, [data-appearance=light], .hs-light": { ...light, ...heroVars(), "color-scheme": "light" },
     "[data-appearance=dark]": { ...dark, "color-scheme": "dark" },
+    ":root:has([data-appearance=dark])": { "color-scheme": "dark" },
     "@media (prefers-color-scheme: dark)": {
       "[data-appearance=system]": { ...dark, "color-scheme": "dark" },
+      ":root:has([data-appearance=system])": { "color-scheme": "dark" },
     },
     ".hs-light": { ...light, "color-scheme": "light" },
   };

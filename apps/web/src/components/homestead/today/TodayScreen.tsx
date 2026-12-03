@@ -25,7 +25,7 @@ import {
   type JustLogged,
 } from "@flocknerd/shared";
 import { trpc } from "@utils/trpc";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { todaySubtitle, todayTiles } from "../../../lib/screens/today";
 import type { ShellFlock } from "../../../lib/shell/current-flock";
@@ -37,6 +37,7 @@ import { StateCard } from "../ui/StateCard";
 import { UndoToast } from "../ui/UndoToast";
 import { useToday } from "../ui/useToday";
 import { HOMESTEAD_MAIN } from "../ui/Layout";
+import { waitFor } from "../ui/waitFor";
 import { BreedRatesCard } from "./BreedRatesCard";
 import { useChoreCompletions } from "./ChoreCompletionsProvider";
 import { ChoresCard } from "./ChoresCard";
@@ -84,27 +85,6 @@ function PlainTitle() {
       Today
     </h1>
   );
-}
-
-type Query = { isError: boolean; isFetching: boolean; data: unknown; refetch: () => Promise<unknown> };
-
-/**
- * A card's state from the queries it needs: `null` once all have data (a failed background refresh
- * keeps the data shown), an error card with "Try again" when one failed, else a loading line.
- */
-function waitFor(queries: Query[], what: string): ReactNode | null {
-  const missing = queries.filter((q) => q.data === undefined);
-  if (missing.length === 0) return null;
-  const failed = missing.filter((q) => q.isError && !q.isFetching);
-  if (failed.length > 0) {
-    return (
-      <StateCard
-        message={`Couldn't load ${what}.`}
-        action={{ label: "Try again", onClick: () => failed.forEach((q) => void q.refetch()) }}
-      />
-    );
-  }
-  return <StateCard busy message={`Loading ${what}…`} />;
 }
 
 type Draft = { key: string; count: number };

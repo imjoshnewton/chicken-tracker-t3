@@ -32,6 +32,8 @@ export function AppearanceProvider({
   );
 
   const setAppearance = (a: Appearance) => {
+    // Picking the current choice again needs no cookie write or server refresh.
+    if (a === appearance) return;
     appearanceStore.set(a);
     writeCookie(APPEARANCE_COOKIE, a);
     router.refresh();

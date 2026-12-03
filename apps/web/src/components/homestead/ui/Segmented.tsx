@@ -11,7 +11,8 @@ export function Segmented<T extends string>({
   fill = false,
 }: {
   label: string;
-  options: { value: T; label: string }[];
+  /** `ariaLabel` names a terse label in full (e.g. "30d" as "30 days"). */
+  options: { value: T; label: string; ariaLabel?: string }[];
   value: T;
   onChange(value: T): void;
   /** Stretch across the container, items sharing the width. */
@@ -30,6 +31,7 @@ export function Segmented<T extends string>({
             key={o.value}
             type="button"
             aria-pressed={active}
+            aria-label={o.ariaLabel}
             onClick={() => onChange(o.value)}
             className={`${fill ? "flex-1" : ""} min-h-11 min-w-0 rounded-full px-4 text-[0.8125rem] font-semibold ${
               active ? "bg-hs-hero text-hs-hero-text" : "text-hs-text-accent"

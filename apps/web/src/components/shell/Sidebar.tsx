@@ -4,23 +4,15 @@ import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { LuBarChart3, LuEgg, LuHistory, LuHome, LuPlus } from "react-icons/lu";
+import { LuPlus } from "react-icons/lu";
 import { primaryNav, secondaryNav, type NavKey } from "../../lib/shell/nav";
 import { useAddDialog } from "../homestead/add/AddDialogProvider";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 import { FlockSwitcher } from "./FlockSwitcher";
 import { LogoMark } from "./LogoMark";
+import { PRIMARY_ICONS } from "./nav-icons";
 import { COLOR_TRANSITION, FOCUS_RING, NavPill, sidebarItemClass } from "./NavPill";
 import { NotificationsLink } from "./NotificationsLink";
-
-const ICON_CLASS = "shrink-0";
-
-export const PRIMARY_ICONS: Partial<Record<NavKey, React.ReactNode>> = {
-  today: <LuHome aria-hidden="true" size={20} className={ICON_CLASS} />,
-  trends: <LuBarChart3 aria-hidden="true" size={20} className={ICON_CLASS} />,
-  history: <LuHistory aria-hidden="true" size={20} className={ICON_CLASS} />,
-  flock: <LuEgg aria-hidden="true" size={20} className={ICON_CLASS} />,
-};
 
 /** Clerk sign-out with a pending state; the look comes from the caller. */
 export function SignOutButton({ className }: { className: string }) {
