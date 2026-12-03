@@ -12,7 +12,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
-      tabBar={(props) => (wide ? null : <FloatingTabBar {...props} onAdd={open} />)}
+      tabBar={(props) => (wide ? null : <FloatingTabBar {...props} onAdd={() => open()} />)}
       screenOptions={{
         headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,

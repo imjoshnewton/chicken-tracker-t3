@@ -9,6 +9,8 @@ type SegmentedControlProps<T extends string> = {
   onChange: (v: T) => void;
   size?: "compact" | "full" | "fit";
   accessibilityLabel: string;
+  /** Every segment ignores presses and reads as disabled. */
+  disabled?: boolean;
 };
 
 export function SegmentedControl<T extends string>({
@@ -17,6 +19,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   size = "compact",
   accessibilityLabel,
+  disabled = false,
 }: SegmentedControlProps<T>) {
   const { colors, hero, type } = useTheme();
   const compact = size === "compact";
@@ -38,16 +41,20 @@ export function SegmentedControl<T extends string>({
         return (
           <Pressable
             key={option.value}
-            onPress={() => onChange(option.value)}
+            onPress={() => {
+              if (!disabled) onChange(option.value);
+            }}
+            disabled={disabled}
             accessibilityRole="tab"
             accessibilityLabel={option.accessibilityLabel ?? option.label}
-            accessibilityState={{ selected }}
+            accessibilityState={disabled ? { selected, disabled: true } : { selected }}
             hitSlop={small ? { top: 3, bottom: 3 } : undefined}
             style={({ pressed }) => [
               styles.segment,
               compact ? styles.compact : fit ? [styles.fit, index === 0 && styles.fitFirst] : styles.full,
               selected && { backgroundColor: hero.bg },
-              pressed && pressedStyle.pressed,
+              disabled && styles.disabled,
+              pressed && !disabled && pressedStyle.pressed,
             ]}
           >
             <Text
@@ -74,4 +81,5 @@ const styles = StyleSheet.create({
   fit: { minWidth: 44, height: 38, borderRadius: 19, paddingHorizontal: 12 },
   fitFirst: { paddingHorizontal: 14 },
   full: { flex: 1, height: 44, borderRadius: 22 },
+  disabled: { opacity: 0.5 },
 });

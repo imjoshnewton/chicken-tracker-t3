@@ -1,7 +1,8 @@
 import type { DateOnly } from "@flocknerd/shared";
-import { useRef, useState } from "react";
+import { useRef, useState, type Dispatch } from "react";
 
-import { draftForFlock, type ExpenseDraft } from "../lib/addDraft";
+import type { ExpenseDraft } from "../lib/addDraft";
+import { expenseDraftOf, type AddDrafts, type AddDraftsEvent } from "../lib/addDrafts";
 import { createExpenseComposer, type ExpenseComposerDeps } from "../lib/expenseComposer";
 import { refreshAfterExpense } from "../lib/refresh";
 import { showErrorToast, showSuccessToast } from "../lib/toast";
@@ -24,15 +25,16 @@ export type ExpenseComposer = {
   save(onClose: () => void): Promise<void>;
 };
 
-/** The Add expense state both presenters share: the draft, the picker flag and the save. */
-export function useExpenseComposer(): ExpenseComposer {
+/**
+ * The Add expense state both presenters share: the picker flag and the save. The draft lives in the provider's
+ * draft store, one per flock, so it survives dismissal, segment switching and flock switching.
+ */
+export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraftsEvent>): ExpenseComposer {
   const { flockId, flock, beginSave } = useCurrentFlock();
   const today = useToday();
   const utils = trpc.useUtils();
   const createExpense = trpc.expenses.createExpense.useMutation();
 
-  // The draft belongs to the flock it was started for; it survives dismiss and is replaced for another flock.
-  const [stored, setStored] = useState<ExpenseDraft | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   // The flock and close of the save in flight, read when it succeeds.
@@ -53,7 +55,7 @@ export function useExpenseComposer(): ExpenseComposer {
       onSaved: () => {
         const saved = target.current;
         // Only the draft of the flock that was saved is cleared.
-        setStored((d) => (saved && d && d.flockId === saved.flockId ? null : d));
+        if (saved) dispatch({ type: "savedExpense", flockId: saved.flockId });
         setShowPicker(false);
         saved?.onClose();
         showSuccessToast("Expense saved");
@@ -66,7 +68,7 @@ export function useExpenseComposer(): ExpenseComposer {
     }),
   );
 
-  const draft = flockId ? draftForFlock(stored, flockId) : null;
+  const draft = flockId ? expenseDraftOf(drafts, flockId) : null;
 
   return {
     flockId,
@@ -78,12 +80,11 @@ export function useExpenseComposer(): ExpenseComposer {
     patch: (p) => {
       // Changes made while the save is in flight would be dropped when the draft clears, so none are taken.
       if (!flockId || controller.inFlight()) return;
-      setStored((d) => ({ ...draftForFlock(d, flockId), ...p }));
+      dispatch({ type: "patchExpense", flockId, patch: p });
     },
     togglePicker: (open) => setShowPicker((p) => open ?? !p),
     prepare: () => {
       if (controller.inFlight() || !flockId) return false;
-      setStored((d) => draftForFlock(d, flockId));
       setShowPicker(false);
       return true;
     },

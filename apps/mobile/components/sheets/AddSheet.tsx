@@ -1,13 +1,12 @@
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { expenseCategoryOptions, type DateOnly } from "@flocknerd/shared";
-import { forwardRef, useImperativeHandle, useRef } from "react";
+import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 
-import type { ExpenseComposer } from "../../hooks/useExpenseComposer";
 import { effectiveDate, type ExpenseDraft } from "../../lib/addDraft";
 import { parseAmount } from "../../lib/amount";
 import { useTheme } from "../../providers/ThemeProvider";
-import { Chip, PrimaryButton, SegmentedControl, Sheet, type SheetHandle } from "../ui";
+import { Chip, PrimaryButton, Sheet, type SheetHandle } from "../ui";
 import { DateRow } from "./DateRow";
 
 type FormProps = {
@@ -21,8 +20,6 @@ type FormProps = {
   /** The bottom sheet needs its own input so the keyboard moves it; the form sheet uses React Native's. */
   TextInputComponent: typeof TextInput | typeof BottomSheetTextInput;
 };
-
-const modeOptions = [{ value: "expense", label: "Expense" }];
 
 // Rendered inside a presenter (the Sheet portal or the form sheet modal): everything arrives as props.
 export function ExpenseForm({
@@ -41,14 +38,6 @@ export function ExpenseForm({
 
   return (
     <View style={styles.form}>
-      <SegmentedControl
-        options={modeOptions}
-        value="expense"
-        onChange={() => {}}
-        size="full"
-        accessibilityLabel="What to add"
-      />
-
       <View style={styles.field}>
         <Text style={[type.label, { color: colors.textAccent }]}>Amount</Text>
         <View style={[styles.amountRow, { borderBottomColor: colors.primary }]}>
@@ -128,39 +117,27 @@ export function ExpenseForm({
 }
 
 type AddSheetProps = {
-  composer: ExpenseComposer;
+  title: string;
+  /** While true the sheet can't be dismissed. */
+  busy: boolean;
   /** Fires after any dismissal of the bottom sheet. */
   onDismiss?: () => void;
+  /** The body, given this sheet's close and its text input. */
+  children(close: () => void, TextInputComponent: typeof BottomSheetTextInput): ReactNode;
 };
 
-/** The phone presenter: Add in a bottom sheet. All state lives in the composer. */
-export const AddSheet = forwardRef<{ present(): void }, AddSheetProps>(function AddSheet({ composer, onDismiss }, ref) {
+/** The phone presenter: Add in a bottom sheet. All state lives in the provider's composers. */
+export const AddSheet = forwardRef<{ present(): void }, AddSheetProps>(function AddSheet(
+  { title, busy, onDismiss, children },
+  ref,
+) {
   const sheet = useRef<SheetHandle>(null);
 
   useImperativeHandle(ref, () => ({ present: () => sheet.current?.present() }), []);
 
   return (
-    <Sheet
-      ref={sheet}
-      title={`Add to ${composer.flockName ?? "your flock"}`}
-      busy={composer.saving}
-      onDismiss={() => {
-        composer.togglePicker(false);
-        onDismiss?.();
-      }}
-    >
-      {composer.draft ? (
-        <ExpenseForm
-          draft={composer.draft}
-          today={composer.today}
-          saving={composer.saving}
-          showPicker={composer.showPicker}
-          onPatch={composer.patch}
-          onTogglePicker={composer.togglePicker}
-          onSave={() => void composer.save(() => sheet.current?.dismiss())}
-          TextInputComponent={BottomSheetTextInput}
-        />
-      ) : null}
+    <Sheet ref={sheet} title={title} busy={busy} onDismiss={onDismiss}>
+      {children(() => sheet.current?.dismiss(), BottomSheetTextInput)}
     </Sheet>
   );
 });

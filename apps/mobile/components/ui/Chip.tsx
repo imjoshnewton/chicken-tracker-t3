@@ -8,17 +8,19 @@ type ChipProps = {
   selected: boolean;
   onPress: () => void;
   disabled?: boolean;
+  /** `radio` inside a radiogroup: the selection reads as checked. */
+  accessibilityRole?: "button" | "radio";
 };
 
-export function Chip({ label, selected, onPress, disabled = false }: ChipProps) {
+export function Chip({ label, selected, onPress, disabled = false, accessibilityRole = "button" }: ChipProps) {
   const { colors, hero, type } = useTheme();
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      accessibilityRole="button"
+      accessibilityRole={accessibilityRole}
       accessibilityLabel={label}
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={accessibilityRole === "radio" ? { checked: selected, disabled } : { selected, disabled }}
       style={({ pressed }) => [
         styles.chip,
         selected

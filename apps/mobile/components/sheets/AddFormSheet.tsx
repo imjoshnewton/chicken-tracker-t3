@@ -1,24 +1,27 @@
+import type { ReactNode } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type { ExpenseComposer } from "../../hooks/useExpenseComposer";
 import { useTheme } from "../../providers/ThemeProvider";
 import { IconButton } from "../ui";
-import { ExpenseForm } from "./AddSheet";
 
 type AddFormSheetProps = {
-  composer: ExpenseComposer;
+  title: string;
+  /** While true the sheet can't be dismissed. */
+  busy: boolean;
   visible: boolean;
-  /** Close button, swipe down or Android back; never called while a save is in flight. */
+  /** Close button, swipe down or Android back; never called while busy. */
   onClose(): void;
+  /** The body, given this sheet's close and its text input. */
+  children(close: () => void, TextInputComponent: typeof TextInput): ReactNode;
 };
 
-/** The wide-window presenter: Add in a native iOS form sheet, with the same title row and form as the bottom sheet. */
-export function AddFormSheet({ composer, visible, onClose }: AddFormSheetProps) {
+/** The wide-window presenter: Add in a native iOS form sheet, with the same title row and body as the bottom sheet. */
+export function AddFormSheet({ title, busy, visible, onClose, children }: AddFormSheetProps) {
   const { colors, type } = useTheme();
   const { top, bottom } = useSafeAreaInsets();
   const close = () => {
-    if (!composer.saving) onClose();
+    if (!busy) onClose();
   };
 
   return (
@@ -26,7 +29,7 @@ export function AddFormSheet({ composer, visible, onClose }: AddFormSheetProps) 
       visible={visible}
       presentationStyle="formSheet"
       animationType="slide"
-      allowSwipeDismissal={!composer.saving}
+      allowSwipeDismissal={!busy}
       onRequestClose={close}
     >
       <ScrollView
@@ -42,22 +45,12 @@ export function AddFormSheet({ composer, visible, onClose }: AddFormSheetProps) 
             style={[type.pushedTitle, styles.title, { color: colors.primary }]}
             maxFontSizeMultiplier={1.4}
           >
-            {`Add to ${composer.flockName ?? "your flock"}`}
+            {title}
           </Text>
-          <IconButton icon="close" onPress={close} accessibilityLabel="Close" disabled={composer.saving} />
+          <IconButton icon="close" onPress={close} accessibilityLabel="Close" disabled={busy} />
         </View>
-        {composer.draft ? (
-          <ExpenseForm
-            draft={composer.draft}
-            today={composer.today}
-            saving={composer.saving}
-            showPicker={composer.showPicker}
-            onPatch={composer.patch}
-            onTogglePicker={composer.togglePicker}
-            onSave={() => void composer.save(onClose)}
-            TextInputComponent={TextInput}
-          />
-        ) : null}
+        {/* A save's success closes through onClose directly, before busy clears. */}
+        {children(onClose, TextInput)}
       </ScrollView>
     </Modal>
   );

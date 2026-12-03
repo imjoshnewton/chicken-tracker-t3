@@ -1,26 +1,58 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Dimensions, useWindowDimensions } from "react-native";
 
+import { AddBody } from "../components/sheets/AddBody";
 import { AddFormSheet } from "../components/sheets/AddFormSheet";
 import { AddSheet } from "../components/sheets/AddSheet";
+import { useChoreComposer } from "../hooks/useChoreComposer";
 import { useExpenseComposer } from "../hooks/useExpenseComposer";
+import { useToday } from "../hooks/useToday";
 import { addButtonAction } from "../lib/addButton";
+import { addDraftsReducer, emptyAddDrafts, type AddDrafts, type AddDraftsEvent } from "../lib/addDrafts";
 import { addPresenterReducer, type AddPresenterEvent, type AddPresenterState } from "../lib/addPresenter";
+import { addView, type AddRequest, type AddSegment, type AddView } from "../lib/addSheet";
 import { showErrorToast } from "../lib/toast";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 
-type AddSheetValue = { open(): void };
+type AddSheetValue = { open(req?: AddRequest): void };
 
 const AddSheetContext = createContext<AddSheetValue | null>(null);
+
+const draftsReducer = (s: AddDrafts, e: AddDraftsEvent) => addDraftsReducer(s, e, () => new Date());
 
 /**
  * Mount inside CurrentFlockProvider and the BottomSheetModalProvider so the sheet renders where the context is.
  * Add opens as a bottom sheet on narrow windows and a form sheet on wide ones; the presenter chosen at open is kept
- * until it is dismissed, whatever the window does meanwhile.
+ * until it is dismissed, whatever the window does meanwhile. The provider owns the per-flock drafts of both forms.
  */
 export function AddSheetProvider({ children }: { children: ReactNode }) {
-  const { flockId, isLoading, error, retry } = useCurrentFlock();
-  const composer = useExpenseComposer();
+  const { flockId, flock, isLoading, error, retry } = useCurrentFlock();
+  const today = useToday();
+  const [drafts, dispatchDrafts] = useReducer(draftsReducer, emptyAddDrafts);
+  const [view, setView] = useState<AddView>({ kind: "segments", segment: "expense" });
+  const [lastSegment, setLastSegment] = useState<AddSegment>("expense");
+
+  // A request naming a flock adds the chore there; otherwise to the current flock.
+  const choreTarget = useMemo(() => {
+    if (view.kind === "chore") return { flockId: view.flockId, flockName: view.flockName };
+    return flockId && flock ? { flockId, flockName: flock.name } : null;
+  }, [view, flockId, flock]);
+
+  const expense = useExpenseComposer(drafts, dispatchDrafts);
+  const chore = useChoreComposer(choreTarget, drafts, dispatchDrafts);
+  const busy = expense.saving || chore.saving;
+  const title = `Add to ${(view.kind === "chore" ? view.flockName : expense.flockName) ?? "your flock"}`;
+
   const sheet = useRef<{ present(): void }>(null);
   const { width } = useWindowDimensions();
 
@@ -40,34 +72,71 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "resize", width });
   }, [width, dispatch]);
 
-  const prepare = useRef(composer.prepare);
-  prepare.current = composer.prepare;
+  // The composers' latest functions, so open() and dismissal stay stable.
+  const latest = useRef({ expense, chore, lastSegment });
+  latest.current = { expense, chore, lastSegment };
 
-  const open = useCallback(() => {
-    const action = addButtonAction({ flockId, isLoading, error });
-    if (action === "loading") return showErrorToast("Still loading your flock");
-    if (action === "error") {
-      showErrorToast("Couldn't load your flocks. Try again.");
-      retry();
-      return;
-    }
-    if (action === "noFlock") return showErrorToast("Add a flock first");
-    if (!prepare.current()) return;
-    const next = dispatch({ type: "open", width: Dimensions.get("window").width });
-    if (next.open === "sheet") sheet.current?.present();
-  }, [flockId, isLoading, error, retry, dispatch]);
+  const open = useCallback(
+    (req?: AddRequest) => {
+      if (!req?.flock) {
+        const action = addButtonAction({ flockId, isLoading, error });
+        if (action === "loading") return showErrorToast("Still loading your flock");
+        if (action === "error") {
+          showErrorToast("Couldn't load your flocks. Try again.");
+          retry();
+          return;
+        }
+        if (action === "noFlock") return showErrorToast("Add a flock first");
+      }
+      // An open presenter keeps its view, draft and save.
+      if (presenterRef.current.open !== null) return;
+      const { expense: e, chore: c, lastSegment: last } = latest.current;
+      const next = addView(req, last);
+      // Neither form opens over a save still in flight; the segmented view also needs the current flock's expense.
+      const ready = next.kind === "chore" ? c.prepare() : c.prepare() && e.prepare();
+      if (!ready) return;
+      setView(next);
+      if (next.kind === "segments") setLastSegment(next.segment);
+      const shown = dispatch({ type: "open", width: Dimensions.get("window").width });
+      if (shown.open === "sheet") sheet.current?.present();
+    },
+    [flockId, isLoading, error, retry, dispatch],
+  );
+
+  const onSegment = useCallback((segment: AddSegment) => {
+    setView({ kind: "segments", segment });
+    setLastSegment(segment);
+  }, []);
 
   const dismissed = useCallback(() => {
+    latest.current.expense.togglePicker(false);
+    latest.current.chore.setPicker(null);
     dispatch({ type: "dismissed" });
   }, [dispatch]);
 
   const value = useMemo(() => ({ open }), [open]);
 
+  const body = (onClose: () => void, TextInputComponent: Parameters<typeof AddBody>[0]["TextInputComponent"]) => (
+    <AddBody
+      view={view}
+      expense={expense}
+      chore={chore}
+      onSegment={onSegment}
+      today={today}
+      onClose={onClose}
+      TextInputComponent={TextInputComponent}
+    />
+  );
+
   return (
     <AddSheetContext.Provider value={value}>
       {children}
-      <AddSheet ref={sheet} composer={composer} onDismiss={dismissed} />
-      <AddFormSheet composer={composer} visible={presenter.open === "formSheet"} onClose={dismissed} />
+      <AddSheet ref={sheet} title={title} busy={busy} onDismiss={dismissed}>
+        {body}
+      </AddSheet>
+      <AddFormSheet title={title} busy={busy} visible={presenter.open === "formSheet"} onClose={dismissed}>
+        {body}
+      </AddFormSheet>
     </AddSheetContext.Provider>
   );
 }
