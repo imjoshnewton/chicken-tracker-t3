@@ -18,11 +18,11 @@ type BaseProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   onHero?: boolean;
 };
 
-function stateProps({ busy, disabled, type }: BaseProps) {
+function stateProps({ busy, disabled, type, "aria-busy": ariaBusy }: BaseProps) {
   return {
     type: type ?? "button",
     disabled: disabled || busy,
-    "aria-busy": busy || undefined,
+    "aria-busy": busy || ariaBusy || undefined,
   } as const;
 }
 

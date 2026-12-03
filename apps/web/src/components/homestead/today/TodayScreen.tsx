@@ -36,6 +36,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { StateCard } from "../ui/StateCard";
 import { UndoToast } from "../ui/UndoToast";
 import { useToday } from "../ui/useToday";
+import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { BreedRatesCard } from "./BreedRatesCard";
 import { useChoreCompletions } from "./ChoreCompletionsProvider";
 import { ChoresCard } from "./ChoresCard";
@@ -45,7 +46,6 @@ import { RangeTiles } from "./RangeTiles";
 import { WeekCard } from "./WeekCard";
 
 const TITLE_ID = "today-title";
-const MAIN = "flex min-w-0 flex-col gap-5 px-4 pt-5 wide:px-0 wide:pt-0";
 
 const eggs = (n: number) => `${n} ${n === 1 ? "egg" : "eggs"}`;
 
@@ -56,7 +56,7 @@ export function TodayScreen() {
 
   if (today === null) {
     return (
-      <main aria-labelledby={TITLE_ID} className={MAIN}>
+      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
         <PlainTitle />
         <StateCard busy message="Loading today…" />
       </main>
@@ -64,7 +64,7 @@ export function TodayScreen() {
   }
   if (!current) {
     return (
-      <main aria-labelledby={TITLE_ID} className={MAIN}>
+      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
         <PlainTitle />
         <StateCard
           title="Add your first flock"
@@ -293,7 +293,7 @@ function TodayForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock })
   const ratesWait = waitFor([ratesQuery, breedsQuery], "eggs by breed");
 
   return (
-    <main aria-labelledby={TITLE_ID} className={MAIN}>
+    <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
       <PageHeader
         id={TITLE_ID}
         subtitle={todaySubtitle(today, birds)}

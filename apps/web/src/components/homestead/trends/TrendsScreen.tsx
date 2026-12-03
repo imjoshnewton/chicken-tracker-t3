@@ -28,11 +28,11 @@ import { PageHeader } from "../ui/PageHeader";
 import { Segmented } from "../ui/Segmented";
 import { StateCard } from "../ui/StateCard";
 import { useToday } from "../ui/useToday";
+import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { SpendingCard } from "./SpendingCard";
 import { TrendChart } from "./TrendChart";
 
 const TITLE_ID = "trends-title";
-const MAIN = "flex min-w-0 flex-col gap-5 px-4 pt-5 wide:px-0 wide:pt-0";
 /** The two-card row's halves: side by side when wide, stacked below ~800 px of content. */
 const HALF = "flex min-w-0 flex-[1_1_320px] flex-col *:flex-1";
 
@@ -45,7 +45,7 @@ export function TrendsScreen() {
 
   if (today === null) {
     return (
-      <main aria-labelledby={TITLE_ID} className={MAIN}>
+      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
         <PageHeader id={TITLE_ID} title="Trends" />
         <StateCard busy message="Loading trends…" />
       </main>
@@ -53,7 +53,7 @@ export function TrendsScreen() {
   }
   if (!current) {
     return (
-      <main aria-labelledby={TITLE_ID} className={MAIN}>
+      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
         <PageHeader id={TITLE_ID} title="Trends" />
         <StateCard
           title="Add your first flock"
@@ -208,7 +208,7 @@ function TrendsForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock }
   );
 
   return (
-    <main aria-labelledby={TITLE_ID} className={MAIN}>
+    <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
       <PageHeader
         id={TITLE_ID}
         subtitle={subtitle}

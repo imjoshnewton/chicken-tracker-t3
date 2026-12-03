@@ -38,11 +38,11 @@ import { PageHeader } from "../ui/PageHeader";
 import { Segmented } from "../ui/Segmented";
 import { StateCard } from "../ui/StateCard";
 import { useToday } from "../ui/useToday";
+import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { HistoryTable } from "./HistoryTable";
 import { MonthStrip } from "./MonthStrip";
 
 const TITLE_ID = "history-title";
-const MAIN = "flex min-w-0 flex-col gap-5 px-4 pt-5 wide:px-0 wide:pt-0";
 
 const FILTER_OPTIONS: { value: HistoryFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -59,7 +59,7 @@ export function HistoryScreen() {
 
   if (today === null) {
     return (
-      <main aria-labelledby={TITLE_ID} className={MAIN}>
+      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
         <PageHeader id={TITLE_ID} title="History" />
         <StateCard busy message="Loading history…" />
       </main>
@@ -67,7 +67,7 @@ export function HistoryScreen() {
   }
   if (!current) {
     return (
-      <main aria-labelledby={TITLE_ID} className={MAIN}>
+      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
         <PageHeader id={TITLE_ID} title="History" />
         <StateCard
           title="Add your first flock"
@@ -326,7 +326,7 @@ function HistoryForFlock({
   }
 
   return (
-    <main aria-labelledby={TITLE_ID} className={MAIN}>
+    <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
       <PageHeader
         id={TITLE_ID}
         subtitle={

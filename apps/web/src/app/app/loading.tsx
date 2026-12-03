@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import Loader from "../../components/shared/Loader";
+import { HOMESTEAD_MAIN } from "../../components/homestead/ui/Layout";
 import { StateCard } from "../../components/homestead/ui/StateCard";
 import { isHomesteadPath } from "../../lib/shell/nav";
 
@@ -10,7 +11,7 @@ export default function Loading() {
   // Homestead routes render outside the legacy light island, so they get a Homestead fallback.
   if (isHomesteadPath(pathname)) {
     return (
-      <div className="flex min-w-0 flex-col gap-5 px-4 pt-5 wide:px-0 wide:pt-0">
+      <div className={HOMESTEAD_MAIN}>
         <StateCard busy message="Loading…" />
       </div>
     );

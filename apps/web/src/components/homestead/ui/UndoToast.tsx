@@ -19,7 +19,7 @@ export function UndoToast({
   return (
     <div role="status">
       {visible ? (
-        <div className="fixed bottom-[calc(96px+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-full bg-hs-hero py-1.5 pl-5 pr-1.5 text-hs-hero-text shadow-bar wide:bottom-8">
+        <div className="fixed bottom-[calc(5rem+16px+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-full bg-hs-hero py-1.5 pl-5 pr-1.5 text-hs-hero-text shadow-bar wide:bottom-8">
           <span className="min-w-0 truncate text-[0.9375rem] font-medium" title={message}>
             {message}
           </span>

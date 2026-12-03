@@ -75,12 +75,12 @@ export function ExpenseForm({
       requestAnimationFrame(() => submitRef.current?.focus());
       return;
     }
-    await refreshAfterExpense(utils);
     router.refresh();
     toast.success("Expense saved");
     setForm(emptyExpenseForm());
     setBusy(false);
     onSaved();
+    void refreshAfterExpense(utils);
   }
 
   const amountId = `${id}-amount`;
