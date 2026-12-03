@@ -45,7 +45,7 @@ export function FlockSwitcher({ variant }: { variant: Variant }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
-        buttonRef.current?.focus();
+        if (rootRef.current?.contains(document.activeElement)) buttonRef.current?.focus();
       }
     };
     const onPointer = (e: PointerEvent) => {
@@ -88,7 +88,14 @@ export function FlockSwitcher({ variant }: { variant: Variant }) {
   };
 
   return (
-    <div ref={rootRef} className="min-w-0">
+    <div
+      ref={rootRef}
+      className="min-w-0"
+      onBlur={e => {
+        const next = e.relatedTarget as Node | null;
+        if (open && next && !e.currentTarget.contains(next)) setOpen(false);
+      }}
+    >
       <button
         ref={buttonRef}
         type="button"
