@@ -40,7 +40,16 @@ export function initialFeedState(key: string): FeedState {
 }
 
 export type FeedSnapshot = { eggs: PageSnapshot; expenses: PageSnapshot; shown: number; needs: SourceName | null };
-export type FeedEvent = { type: "observe" | "endReached" | "retry"; key: string; snapshot: FeedSnapshot };
+/**
+ * `refreshed`: a full refetch of the page queries settled; `ok` is true when every source in use succeeded. A
+ * successful one clears a stall, and the request that failed becomes an end request again.
+ */
+export type FeedEvent = {
+  type: "observe" | "endReached" | "retry" | "refreshed";
+  key: string;
+  snapshot: FeedSnapshot;
+  ok?: boolean;
+};
 type StepResult = { state: FeedState; fetch: SourceName | null };
 
 function issue(state: FeedState, snapshot: FeedSnapshot, source: SourceName, cause: "end" | "auto"): StepResult {
@@ -73,6 +82,8 @@ export function feedStep(state: FeedState, e: FeedEvent): StepResult {
   // 2.
   if (e.type === "endReached") s = { ...s, endRequested: true };
   if (e.type === "retry") s = { ...s, stalled: false };
+  // A failed refresh leaves a stall in place, so a page that keeps failing never loops.
+  if (e.type === "refreshed" && e.ok === true && s.stalled) s = { ...s, stalled: false, pending: null, endRequested: true };
 
   // 3. A next page is pending.
   if (s.pending) {
