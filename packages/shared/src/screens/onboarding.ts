@@ -15,10 +15,12 @@ const NAME_MAX = ONBOARDING_NAME_MAX;
 const DESCRIPTION_MAX = ONBOARDING_DESCRIPTION_MAX;
 const COUNT = /^\d{1,3}$/;
 
-function clampStep(step: number): number {
+/** A whole step from 1 to 5: fractions truncate, and a non-finite step (`Number("abc")`) is 1. */
+export function clampOnboardingStep(step: number): number {
   if (!Number.isFinite(step)) return 1;
   return Math.min(ONBOARDING_STEP_COUNT, Math.max(1, Math.trunc(step)));
 }
+const clampStep = clampOnboardingStep;
 
 export function onboardingProgress(step: number): {
   step: number;
@@ -116,10 +118,13 @@ export function needsOnboarding(
 
 export type OnboardingBreed = { count: number; averageProduction: number; deleted?: boolean | null };
 
+/** One running total; `highlight` marks the one shown in the action colour (Daily target). */
+export type OnboardingTotalItem = { label: "Birds" | "Daily target"; value: string; highlight: boolean };
+
 export type OnboardingTotals = {
   birds: number;
   target: number;
-  items: { label: "Birds" | "Daily target"; value: string }[];
+  items: OnboardingTotalItem[];
 };
 
 export function onboardingTotals(breeds: OnboardingBreed[]): OnboardingTotals {
@@ -130,8 +135,8 @@ export function onboardingTotals(breeds: OnboardingBreed[]): OnboardingTotals {
     birds,
     target,
     items: [
-      { label: "Birds", value: String(birds) },
-      { label: "Daily target", value: target === 0 ? NO_VALUE : formatTarget(target) },
+      { label: "Birds", value: String(birds), highlight: false },
+      { label: "Daily target", value: target === 0 ? NO_VALUE : formatTarget(target), highlight: true },
     ],
   };
 }
@@ -363,7 +368,12 @@ export function flockStepSubmission(f: {
   return { ok: true, input: { name, description, type: f.type } };
 }
 
-export type OnboardingSummaryRow = { label: "Flock" | "Breeds" | "First log"; value: string; detail: string | null };
+/** A summary row; `kind` is what callers branch on (the flock's name truncates), never the label. */
+export type OnboardingSummaryRow = { value: string; detail: string | null } & (
+  | { kind: "flock"; label: "Flock" }
+  | { kind: "breeds"; label: "Breeds" }
+  | { kind: "firstLog"; label: "First log" }
+);
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -375,35 +385,38 @@ export function onboardingSummary(x: {
   const type = x.flock?.type ?? null;
   const flockRow: OnboardingSummaryRow = x.flock
     ? {
+        kind: "flock",
         label: "Flock",
         value: x.flock.name,
         detail: type ? (flockTypeOptions.find((o) => o.value === type)?.label ?? type) : null,
       }
-    : { label: "Flock", value: "Not set up", detail: null };
+    : { kind: "flock", label: "Flock", value: "Not set up", detail: null };
 
   const live = x.breeds.filter((b) => !b.deleted);
   const birds = live.reduce((sum, b) => sum + b.count, 0);
   const breedsRow: OnboardingSummaryRow =
     live.length > 0
       ? {
+          kind: "breeds",
           label: "Breeds",
           value: `${plural(live.length, "breed", "breeds")} · ${plural(birds, "bird", "birds")}`,
           detail: live.map((b) => b.name || b.breed || "").join(", "),
         }
-      : { label: "Breeds", value: "None yet", detail: null };
+      : { kind: "breeds", label: "Breeds", value: "None yet", detail: null };
 
   const log = x.firstEggLog;
   let logRow: OnboardingSummaryRow;
   if (log && log.skipped !== true && typeof log.count === "number") {
     logRow = {
+      kind: "firstLog",
       label: "First log",
       value: plural(log.count, "egg", "eggs"),
       detail: log.date !== undefined && isDateOnly(log.date) ? formatDateOnly(log.date, "EEE, MMM d") : null,
     };
   } else if (log?.skipped === true) {
-    logRow = { label: "First log", value: "Skipped", detail: null };
+    logRow = { kind: "firstLog", label: "First log", value: "Skipped", detail: null };
   } else {
-    logRow = { label: "First log", value: "Not added", detail: null };
+    logRow = { kind: "firstLog", label: "First log", value: "Not added", detail: null };
   }
 
   return [flockRow, breedsRow, logRow];

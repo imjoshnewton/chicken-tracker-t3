@@ -6,6 +6,7 @@ import {
   PRIMARY_GOAL_OPTIONS,
   SETUP_INTENT_OPTIONS,
   blankGroupForm,
+  clampOnboardingStep,
   editGroupYear,
   eggLogFormFrom,
   eggLogSubmission,
@@ -133,6 +134,27 @@ describe("needsOnboarding", () => {
   });
 });
 
+describe("clampOnboardingStep", () => {
+  it("truncates fractions and keeps 1 to 5", () => {
+    expect(clampOnboardingStep(2.5)).toBe(2);
+    expect(clampOnboardingStep(4.99)).toBe(4);
+    expect(clampOnboardingStep(0.5)).toBe(1);
+    expect(clampOnboardingStep(-3)).toBe(1);
+    expect(clampOnboardingStep(9)).toBe(5);
+    expect(clampOnboardingStep(3)).toBe(3);
+  });
+  it("a non-finite step is 1", () => {
+    for (const s of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(clampOnboardingStep(s)).toBe(1);
+    }
+  });
+  it("progress and copy use it", () => {
+    expect(onboardingProgress(2.5).label).toBe("2 of 5");
+    expect(onboardingProgress(Number.NaN).step).toBe(1);
+    expect(onboardingStepCopy(Number.NaN, null).title).toBe("Welcome to FlockNerd");
+  });
+});
+
 describe("onboardingTotals", () => {
   it("leaves deleted breeds out", () => {
     const t = onboardingTotals([
@@ -142,16 +164,16 @@ describe("onboardingTotals", () => {
     ]);
     expect(t.birds).toBe(11);
     expect(t.items).toEqual([
-      { label: "Birds", value: "11" },
-      { label: "Daily target", value: "8.3" },
+      { label: "Birds", value: "11", highlight: false },
+      { label: "Daily target", value: "8.3", highlight: true },
     ]);
   });
   it("shows a dash for no target", () => {
     const t = onboardingTotals([]);
     expect(t.target).toBe(0);
     expect(t.items).toEqual([
-      { label: "Birds", value: "0" },
-      { label: "Daily target", value: NO_VALUE },
+      { label: "Birds", value: "0", highlight: false },
+      { label: "Daily target", value: NO_VALUE, highlight: true },
     ]);
   });
 });
@@ -232,6 +254,11 @@ describe("groupsSubmission", () => {
     expect(groupsOf([back])[0]!.averageProduction).toBe(256 / 365);
   });
 
+  it("trims the count", () => {
+    expect(groupsOf([form({ countText: " 5" })])[0]!.count).toBe(5);
+    expect(groupsOf([form({ countText: "5 " })])[0]!.count).toBe(5);
+  });
+
   it("names a group after its breed and omits a null id", () => {
     const g = groupsOf([{ ...blankGroupForm("n"), breed: " Barred Rock ", countText: "5", yearText: "250–300" }])[0]!;
     expect(g).toEqual({ name: "Barred Rock", breed: "Barred Rock", description: "", count: 5, averageProduction: 275 / 365 });
@@ -247,6 +274,8 @@ describe("groupsSubmission", () => {
       expect(errorsOf([form({ yearText })])).toEqual([{ key: "f", field: "rate" }]);
     }
     expect(errorsOf([form({ breed: "x".repeat(121) })])).toEqual([{ key: "f", field: "long" }]);
+    expect(errorsOf([form({ name: "x".repeat(121) })])).toEqual([{ key: "f", field: "long" }]);
+    expect(groupsOf([form({ name: "x".repeat(120) })])[0]!.name).toHaveLength(120);
     expect(errorsOf([form({ description: "x".repeat(501) })])).toEqual([{ key: "f", field: "long" }]);
     expect(errorsOf([form({ key: "a", breed: "", countText: "0" }), form(), form({ key: "c", countText: "0" })])).toEqual([
       { key: "a", field: "breed" },
@@ -264,7 +293,7 @@ describe("groupFormsTotals", () => {
       form({ countText: "2", yearText: "abc" }),
     ]);
     expect(t.birds).toBe(8);
-    expect(t.items[1]).toEqual({ label: "Daily target", value: "4.8" });
+    expect(t.items[1]).toEqual({ label: "Daily target", value: "4.8", highlight: true });
   });
 });
 
@@ -345,10 +374,16 @@ describe("onboardingSummary", () => {
         firstEggLog: { skipped: false, date: "2026-12-01", count: 7 },
       }),
     ).toEqual([
-      { label: "Flock", value: "Main Coop", detail: "Ducks" },
-      { label: "Breeds", value: "2 breeds · 6 birds", detail: "Girls, Rhode Island Red" },
-      { label: "First log", value: "7 eggs", detail: "Tue, Dec 1" },
+      { kind: "flock", label: "Flock", value: "Main Coop", detail: "Ducks" },
+      { kind: "breeds", label: "Breeds", value: "2 breeds · 6 birds", detail: "Girls, Rhode Island Red" },
+      { kind: "firstLog", label: "First log", value: "7 eggs", detail: "Tue, Dec 1" },
     ]);
+  });
+  it("a first log with a bad date has no detail line", () => {
+    for (const date of ["12/01/2026", "2026-13-01", "", undefined]) {
+      const rows = onboardingSummary({ flock: null, breeds: [], firstEggLog: { skipped: false, date, count: 3 } });
+      expect(rows[2]).toEqual({ kind: "firstLog", label: "First log", value: "3 eggs", detail: null });
+    }
   });
   it("uses singulars and fallbacks", () => {
     const one = onboardingSummary({
@@ -362,13 +397,13 @@ describe("onboardingSummary", () => {
 
     const empty = onboardingSummary({ flock: null, breeds: [], firstEggLog: undefined });
     expect(empty).toEqual([
-      { label: "Flock", value: "Not set up", detail: null },
-      { label: "Breeds", value: "None yet", detail: null },
-      { label: "First log", value: "Not added", detail: null },
+      { kind: "flock", label: "Flock", value: "Not set up", detail: null },
+      { kind: "breeds", label: "Breeds", value: "None yet", detail: null },
+      { kind: "firstLog", label: "First log", value: "Not added", detail: null },
     ]);
 
     const skipped = onboardingSummary({ flock: { name: "Coop", type: null }, breeds: [], firstEggLog: { skipped: true } });
     expect(skipped[0]!.detail).toBeNull();
-    expect(skipped[2]).toEqual({ label: "First log", value: "Skipped", detail: null });
+    expect(skipped[2]).toEqual({ kind: "firstLog", label: "First log", value: "Skipped", detail: null });
   });
 });
