@@ -8,11 +8,26 @@ import { COLOR_TRANSITION, FOCUS_RING, NavPill } from "./NavPill";
 
 const HREF = "/app/notifications";
 
-function Badge({ text, className = "" }: { text: string; className?: string }) {
+const BADGE_SIZE = {
+  // Beside the sidebar label: rem, so it grows with the text it sits next to.
+  text: "min-h-[1.375rem] min-w-[1.375rem] px-1.5 text-xs",
+  // On the fixed 44 px bell: px, so larger text never lets it cover the 22 px icon.
+  icon: "min-h-[18px] min-w-[18px] px-[4px] text-[11px] leading-[18px]",
+} as const;
+
+function Badge({
+  text,
+  size,
+  className = "",
+}: {
+  text: string;
+  size: keyof typeof BADGE_SIZE;
+  className?: string;
+}) {
   return (
     <span
       aria-hidden="true"
-      className={`flex min-h-[1.375rem] min-w-[1.375rem] shrink-0 items-center justify-center rounded-full bg-hs-hero-warm px-1.5 text-xs font-bold tabular-nums text-hs-hero-on-warm ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-full bg-hs-hero-warm font-bold tabular-nums text-hs-hero-on-warm ${BADGE_SIZE[size]} ${className}`}
     >
       {text}
     </span>
@@ -40,7 +55,7 @@ export function NotificationsLink({
         label="Notifications"
         ariaLabel={label}
         active={active}
-        trailing={text ? <Badge text={text} /> : null}
+        trailing={text ? <Badge text={text} size="text" /> : null}
       />
     );
   }
@@ -55,7 +70,7 @@ export function NotificationsLink({
       }`}
     >
       <LuBell aria-hidden="true" size={22} />
-      {text ? <Badge text={text} className="absolute -right-0.5 -top-0.5" /> : null}
+      {text ? <Badge text={text} size="icon" className="absolute right-[2px] top-[2px]" /> : null}
     </Link>
   );
 }
