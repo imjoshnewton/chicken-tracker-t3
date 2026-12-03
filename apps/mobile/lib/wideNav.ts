@@ -23,6 +23,7 @@ export function wideNavKey(segments: readonly string[]): NavKey | null {
     return b === undefined || b === "index" || b === "edit" ? "flock" : null;
   }
   if (area === "notifications" || area === "settings") return area;
+  if (area === "delete-account") return "settings";
   return null;
 }
 

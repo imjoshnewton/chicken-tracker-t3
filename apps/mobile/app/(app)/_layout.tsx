@@ -58,6 +58,10 @@ export default function AppLayout() {
                           name="settings"
                           options={{ headerShown: false, title: "Settings" }}
                         />
+                        <Stack.Screen
+                          name="delete-account"
+                          options={{ headerShown: false, title: "Delete account" }}
+                        />
                       </Stack>
                     </View>
                   </View>
