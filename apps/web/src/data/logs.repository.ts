@@ -87,8 +87,48 @@ export async function createLog(
   return dbOrTx.insert(eggLog).values([data]);
 }
 
-export async function deleteLog(dbOrTx: DBOrTx, logId: string) {
-  return dbOrTx.delete(eggLog).where(eq(eggLog.id, logId)).returning();
+/**
+ * Deletes a log only when it belongs to one of the user's flocks; returns the
+ * deleted row, or nothing when the id is missing or belongs to another user.
+ */
+export function deleteLog(dbOrTx: DBOrTx, logId: string, userId: string) {
+  return dbOrTx
+    .delete(eggLog)
+    .where(
+      and(
+        eq(eggLog.id, logId),
+        inArray(eggLog.flockId, dbOrTx.select({ id: flock.id }).from(flock).where(eq(flock.userId, userId))),
+      ),
+    )
+    .returning();
+}
+
+export type FlockLogItem = {
+  id: string;
+  date: string;
+  count: number;
+  breedId: string | null;
+  notes: string | null;
+};
+
+/**
+ * One page of a flock's egg logs, newest first. Ties on a date are broken by
+ * id so the order is total and offsets never repeat or skip a row.
+ */
+export function getFlockLogPage(dbOrTx: DBOrTx, flockId: string, offset: number, limit: number) {
+  return dbOrTx
+    .select({
+      id: eggLog.id,
+      date: eggLog.date,
+      count: eggLog.count,
+      breedId: eggLog.breedId,
+      notes: eggLog.notes,
+    })
+    .from(eggLog)
+    .where(eq(eggLog.flockId, flockId))
+    .orderBy(desc(eggLog.date), desc(eggLog.id))
+    .limit(limit)
+    .offset(offset);
 }
 
 export async function getLogsByFlockAndDateRange(

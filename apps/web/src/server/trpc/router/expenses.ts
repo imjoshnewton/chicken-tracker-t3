@@ -29,7 +29,16 @@ export const expensesRouter = router({
         id: z.string(),
       }),
     )
-    .mutation(async ({ input }) => {
-      return expensesService.deleteExpense(input.id);
+    .mutation(async ({ input, ctx }) => {
+      return expensesService.deleteExpense(input.id, ctx.session.user.id);
+    }),
+  getFlockExpensePage: protectedProcedure
+    .input(z.object({ flockId: z.string(), cursor: z.number().int().min(0).default(0) }))
+    .query(async ({ input, ctx }) => {
+      return expensesService.getFlockExpensePage({
+        userId: ctx.session.user.id,
+        flockId: input.flockId,
+        cursor: input.cursor,
+      });
     }),
 });

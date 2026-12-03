@@ -1,5 +1,5 @@
 import { expense, flock } from "@lib/db/schema-postgres";
-import { eq, and, desc, between, sql, gte, lt } from "drizzle-orm";
+import { eq, and, desc, between, inArray, sql, gte, lt } from "drizzle-orm";
 import { db } from "@lib/db";
 
 type DBOrTx = typeof db;
@@ -103,10 +103,52 @@ export const createExpense = async (
 };
 
 /**
- * Delete an expense by ID and return the deleted record.
+ * Deletes an expense only when it belongs to one of the user's flocks; returns
+ * the deleted row, or nothing when the id is missing or belongs to another user.
  */
-export const deleteExpense = async (dbOrTx: DBOrTx, expenseId: string) => {
-  return dbOrTx.delete(expense).where(eq(expense.id, expenseId)).returning();
+export const deleteExpense = (dbOrTx: DBOrTx, expenseId: string, userId: string) => {
+  return dbOrTx
+    .delete(expense)
+    .where(
+      and(
+        eq(expense.id, expenseId),
+        inArray(expense.flockId, dbOrTx.select({ id: flock.id }).from(flock).where(eq(flock.userId, userId))),
+      ),
+    )
+    .returning();
+};
+
+export type FlockExpenseItem = {
+  id: string;
+  date: string;
+  amount: number;
+  category: string;
+  memo: string | null;
+};
+
+/**
+ * One page of a flock's expenses, newest first. Ties on a date are broken by
+ * id so the order is total and offsets never repeat or skip a row.
+ */
+export const getFlockExpensePage = (
+  dbOrTx: DBOrTx,
+  flockId: string,
+  offset: number,
+  limit: number,
+) => {
+  return dbOrTx
+    .select({
+      id: expense.id,
+      date: expense.date,
+      amount: expense.amount,
+      category: expense.category,
+      memo: expense.memo,
+    })
+    .from(expense)
+    .where(eq(expense.flockId, flockId))
+    .orderBy(desc(expense.date), desc(expense.id))
+    .limit(limit)
+    .offset(offset);
 };
 
 /**
