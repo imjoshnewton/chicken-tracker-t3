@@ -39,7 +39,7 @@ export function ChoreList({ chores, onPress, isEditable }: ChoreListProps) {
                 !editable && styles.disabled,
               ]}
             >
-              <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+              <Text style={[styles.title, { color: colors.text }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
                 {chore.title}
               </Text>
               <Text

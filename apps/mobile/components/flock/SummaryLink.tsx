@@ -19,7 +19,7 @@ export function SummaryLink({ view, onPress }: SummaryLinkProps) {
         style={({ pressed }) => [styles.row, pressed && pressedStyle.pressed]}
       >
         <View style={styles.text}>
-          <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+          <Text style={[styles.title, { color: colors.text }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
             {view.title}
           </Text>
           {view.meta !== null ? (

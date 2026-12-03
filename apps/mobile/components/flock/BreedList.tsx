@@ -65,7 +65,7 @@ export function BreedList({ rows, onPress }: BreedListProps) {
           >
             <BreedAvatar row={row} />
             <View style={styles.text}>
-              <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+              <Text style={[styles.title, { color: colors.text }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
                 {row.label}
               </Text>
               <Text
