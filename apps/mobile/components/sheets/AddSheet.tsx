@@ -108,7 +108,8 @@ export function ExpenseForm({ draft, today, saving, showPicker, onPatch, onToggl
         today={today}
         disabled={saving}
         showPicker={showPicker}
-        onDate={(date) => onPatch({ date: date === today ? null : date })}
+        // Every picked day is stored as picked, today included; only an untouched date follows today.
+        onDate={(date) => onPatch({ date })}
         onTogglePicker={onTogglePicker}
       />
 

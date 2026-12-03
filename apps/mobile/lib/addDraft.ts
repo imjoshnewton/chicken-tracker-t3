@@ -5,7 +5,7 @@ export type ExpenseDraft = {
   amount: string;
   category: string;
   memo: string;
-  /** null means "today", so an untouched date follows midnight rollover. */
+  /** null means the date was never touched, so it follows today across midnight. A picked day, today included, is kept. */
   date: DateOnly | null;
 };
 
@@ -24,3 +24,4 @@ export function draftForFlock(draft: ExpenseDraft | null, flockId: string): Expe
 export function effectiveDate(draft: ExpenseDraft, today: DateOnly): DateOnly {
   return draft.date ?? today;
 }
+
