@@ -20,7 +20,13 @@ export function MonthStrip({ label, eggs, spent, perDozen, loading, accessibilit
 
   const cell = (title: string, value: string | null, valueColor: string, divided: boolean) => (
     <View style={[styles.cell, divided && { borderLeftWidth: 1, borderRightWidth: 1, borderColor: hero.divider }]}>
-      <Text style={[styles.label, { color: hero.muted }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+      <Text
+        style={[styles.label, { color: hero.muted }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+        maxFontSizeMultiplier={1.4}
+      >
         {title}
       </Text>
       {loading || value === null ? (
