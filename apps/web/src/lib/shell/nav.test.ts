@@ -174,11 +174,19 @@ describe("isHomesteadPath", () => {
     "/app/history/",
     "/app/notifications",
     "/app/notifications/",
+    "/app/flocks/a",
+    "/app/flocks/a/",
   ])("%s -> true", (path) => {
     expect(isHomesteadPath(path)).toBe(true);
   });
   test.each([
     "/app/flocks",
+    "/app/flocks/",
+    "/app/flocks/a/edit",
+    "/app/flocks/a/breeding",
+    "/app/flocks/a/summary",
+    "/app/flocks/a//",
+    "/app/flocks//",
     "/app/history/x",
     "/app/trendsx",
     "/app/notificationsx",
