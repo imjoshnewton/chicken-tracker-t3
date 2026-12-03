@@ -1,7 +1,7 @@
-import { NO_VALUE } from "@flocknerd/shared";
+import { NO_VALUE, type OnboardingTotalItem } from "@flocknerd/shared";
 
-/** Birds and Daily target on the teal strip; the target reads in the action colour. */
-export function TotalsStrip({ items }: { items: { label: string; value: string }[] }) {
+/** Birds and Daily target on the teal strip; the highlighted total (the target) reads in the action colour. */
+export function TotalsStrip({ items }: { items: OnboardingTotalItem[] }) {
   return (
     <dl className="grid min-w-0 grid-cols-2 rounded-[20px] bg-hs-hero py-3.5 text-center text-hs-hero-text">
       {items.map((item, i) => (
@@ -12,7 +12,7 @@ export function TotalsStrip({ items }: { items: { label: string; value: string }
           <dt className="min-w-0 text-xs text-hs-hero-muted">{item.label}</dt>
           <dd
             className={`min-w-0 break-words font-display text-[1.75rem] font-extrabold tabular-nums ${
-              item.label === "Daily target" ? "text-hs-action" : ""
+              item.highlight ? "text-hs-action" : ""
             }`}
           >
             {item.value === NO_VALUE ? (

@@ -1,7 +1,7 @@
 "use client";
 
 import type { FormEvent, ReactNode } from "react";
-import { onboardingStepCopy } from "@flocknerd/shared";
+import { onboardingStepCopy, type OnboardingTotalItem } from "@flocknerd/shared";
 import { OutlineButton, PrimaryButton } from "../ui/Buttons";
 import { FieldError } from "../flock/fields";
 import { OnboardingProgress } from "./OnboardingProgress";
@@ -25,7 +25,7 @@ export function OnboardingFrame({
 }: {
   step: number;
   flockName: string | null;
-  totals: { label: string; value: string }[] | null;
+  totals: OnboardingTotalItem[] | null;
   onBack: (() => void) | null;
   onContinue(): void;
   /** The step submitter's `locked()`: true while saving, and after a success until the step unmounts. */

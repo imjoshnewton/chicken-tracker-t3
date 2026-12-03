@@ -67,7 +67,7 @@ export function SummaryStep({
         <dl className="flex min-w-0 flex-col">
           {rows.map((row, i) => (
             <div
-              key={row.label}
+              key={row.kind}
               className={`flex min-h-[3.25rem] min-w-0 items-baseline gap-4 py-2.5 ${
                 i > 0 ? "border-t border-hs-divider" : ""
               }`}
@@ -75,9 +75,9 @@ export function SummaryStep({
               <dt className="w-20 shrink-0 text-[0.8125rem] text-hs-text-accent">{row.label}</dt>
               <dd className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span
-                  title={row.label === "Flock" ? row.value : undefined}
+                  title={row.kind === "flock" ? row.value : undefined}
                   className={`min-w-0 text-[0.9375rem] font-semibold tabular-nums text-hs-text ${
-                    row.label === "Flock" ? "truncate" : "break-words"
+                    row.kind === "flock" ? "truncate" : "break-words"
                   }`}
                 >
                   {row.value}
