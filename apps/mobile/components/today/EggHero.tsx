@@ -39,11 +39,11 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
   return (
     <View style={[styles.card, { backgroundColor: hero.bg, borderRadius: radius.hero }]}>
       <View style={styles.titleRow}>
-        <Text style={[styles.title, { color: hero.text }]} accessibilityRole="header">
+        <Text style={[styles.title, { color: hero.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.4}>
           Today's eggs
         </Text>
         <View style={[styles.pill, { backgroundColor: hero.inset }]}>
-          <Text style={[styles.pillText, { color: hero.text }]} numberOfLines={1}>
+          <Text style={[styles.pillText, { color: hero.text }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
             {status.pill}
           </Text>
         </View>
@@ -54,6 +54,8 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
           icon="minus"
           variant="heroInset"
           size={56}
+          iconSize={22}
+          iconStrokeWidth={2.5}
           onPress={() => step(-1)}
           disabled={count <= 0 || logging}
           accessibilityLabel="One fewer egg"
@@ -71,7 +73,8 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
           style={({ pressed }) => [styles.countPress, pressed && pressedStyle.pressed]}
         >
           <Text
-            style={[type.heroCount, styles.count, { color: hero.text }]}
+            // No lineHeight here: with adjustsFontSizeToFit on iOS it can shrink the number to a few points.
+            style={[styles.count, { fontFamily: type.heroCount.fontFamily, fontSize: type.heroCount.fontSize, color: hero.text }]}
             numberOfLines={1}
             adjustsFontSizeToFit
             maxFontSizeMultiplier={1}
@@ -83,6 +86,8 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
           icon="plus"
           variant="heroInset"
           size={56}
+          iconSize={22}
+          iconStrokeWidth={2.5}
           onPress={() => step(1)}
           disabled={logging}
           accessibilityLabel="One more egg"
@@ -112,7 +117,9 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
           pressed && !logging && pressedStyle.pressed,
         ]}
       >
-        <Text style={[type.label, { color: hero.muted }]}>Add details</Text>
+        <Text style={[type.label, { color: hero.muted }]} maxFontSizeMultiplier={1.6}>
+          Add details
+        </Text>
       </Pressable>
     </View>
   );
@@ -120,12 +127,14 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
 
 const styles = StyleSheet.create({
   card: { padding: 20, gap: 12 },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  // Wraps at large text sizes so the status pill drops below the title instead of collapsing.
+  titleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   title: { fontFamily: fontFamily.bodySemi, fontSize: 14 },
   pill: { borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10, flexShrink: 1 },
   pillText: { fontFamily: fontFamily.bodyMedium, fontSize: 12 },
   countRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  countPress: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 80 },
+  // 80 pt like the mockup's line-height; the number's natural line box (taller) overflows evenly.
+  countPress: { flex: 1, alignItems: "center", justifyContent: "center", height: 80 },
   count: { fontVariant: ["tabular-nums"], textAlign: "center" },
   detailsDisabled: { opacity: 0.5 },
   detailsLink: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: -4 },

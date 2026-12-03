@@ -10,6 +10,9 @@ type IconButtonProps = {
   accessibilityLabel: string;
   variant?: "surface" | "primary" | "warm" | "heroInset";
   size?: number;
+  /** Defaults to 45% of `size`. */
+  iconSize?: number;
+  iconStrokeWidth?: number;
   badge?: boolean;
   disabled?: boolean;
 };
@@ -20,6 +23,8 @@ export function IconButton({
   accessibilityLabel,
   variant = "surface",
   size = 44,
+  iconSize,
+  iconStrokeWidth,
   badge = false,
   disabled = false,
 }: IconButtonProps) {
@@ -73,7 +78,12 @@ export function IconButton({
         pressed && !disabled && pressedStyle.pressed,
       ]}
     >
-      <Icon name={icon} size={Math.round(size * 0.45)} color={look.color} />
+      <Icon
+        name={icon}
+        size={iconSize ?? Math.round(size * 0.45)}
+        color={look.color}
+        strokeWidth={iconStrokeWidth}
+      />
       {badge ? (
         <View
           style={[
