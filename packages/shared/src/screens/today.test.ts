@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { addDaysDateOnly, toDateOnly } from "@flocknerd/shared";
+import { addDaysDateOnly, toDateOnly } from "../date-only";
 import {
   buildDailySeries,
   buildWeekChart,

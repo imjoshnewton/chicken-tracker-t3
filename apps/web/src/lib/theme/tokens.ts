@@ -30,7 +30,7 @@ export function cssVarName(key: string): string {
   return `--hs-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 }
 
-/** One CSS variable per palette key (channels; scrim raw) plus the tab-bar shadow colour. */
+/** One CSS variable per palette key (channels; scrim raw) plus the tab-bar and dialog shadow colours. */
 export function schemeVars(p: Palette, scheme: Scheme): Record<string, string> {
   const vars: Record<string, string> = {};
   for (const [key, value] of Object.entries(p)) {
@@ -38,6 +38,8 @@ export function schemeVars(p: Palette, scheme: Scheme): Record<string, string> {
   }
   vars["--hs-bar-shadow"] =
     scheme === "light" ? `rgb(${hexToChannels(palette.light.text)} / 0.16)` : "rgb(0 0 0 / 0.45)";
+  vars["--hs-dialog-shadow"] =
+    scheme === "light" ? `rgb(${hexToChannels(palette.light.text)} / 0.3)` : "rgb(0 0 0 / 0.5)";
   return vars;
 }
 

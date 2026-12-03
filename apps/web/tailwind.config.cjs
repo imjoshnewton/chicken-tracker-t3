@@ -31,6 +31,7 @@ module.exports = {
       },
       boxShadow: {
         bar: "0 10px 28px var(--hs-bar-shadow)",
+        dialog: "0 24px 60px var(--hs-dialog-shadow)",
       },
       margin: {
         3.5: "-3.5vw",

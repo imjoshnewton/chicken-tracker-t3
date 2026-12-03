@@ -20,7 +20,7 @@ import {
   type PendingSwitch,
   type ShellFlock,
 } from "../../lib/shell/current-flock";
-import { flockIdFromPath } from "../../lib/shell/nav";
+import { flockIdFromLocation } from "../../lib/shell/nav";
 import { selectedFlockSnapshot, selectedFlockStore } from "../../lib/shell/selected-flock-store";
 
 type CurrentFlockContextValue = {
@@ -64,7 +64,7 @@ export function CurrentFlockProvider({
   const currentId = resolveShellFlockId({
     flocks,
     pendingId,
-    routeFlockId: flockIdFromPath(pathname),
+    routeFlockId: flockIdFromLocation(pathname, search),
     selectedId,
     defaultFlockId,
   });

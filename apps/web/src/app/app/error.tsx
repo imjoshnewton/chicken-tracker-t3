@@ -1,6 +1,11 @@
 "use client";
 
 import Card from "@components/shared/Card";
+import { usePathname } from "next/navigation";
+import { PageHeader } from "../../components/homestead/ui/PageHeader";
+import { HOMESTEAD_MAIN } from "../../components/homestead/ui/Layout";
+import { StateCard } from "../../components/homestead/ui/StateCard";
+import { isHomesteadPath } from "../../lib/shell/nav";
 
 export default function Error({
   error,
@@ -9,6 +14,19 @@ export default function Error({
   error: Error;
   reset: () => void;
 }) {
+  const pathname = usePathname() ?? "";
+  // Homestead routes render outside the legacy light island, so they get a Homestead fallback.
+  if (isHomesteadPath(pathname)) {
+    return (
+      <main aria-labelledby="error-title" className={HOMESTEAD_MAIN}>
+        <PageHeader id="error-title" title="Something went wrong" />
+        <StateCard
+          message="This page couldn't load. Try again."
+          action={{ label: "Try again", onClick: () => reset() }}
+        />
+      </main>
+    );
+  }
   return (
     <main className="flex flex-col items-center justify-center p-0 lg:p-8 lg:px-[3.5vw]">
       <Card title="Oops!" className="max-w-xl shadow-xl">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { msUntilNextLocalMidnight } from "./localDay";
+import { msUntilNextLocalMidnight } from "./local-day";
 
 describe("msUntilNextLocalMidnight", () => {
   it("counts down to the next local midnight", () => {

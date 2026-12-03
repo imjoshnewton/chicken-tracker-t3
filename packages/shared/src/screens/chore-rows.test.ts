@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { todayDateOnly, utcTimestamp } from "@flocknerd/shared";
+import { todayDateOnly, utcTimestamp } from "../date-only";
 
 import {
   choreRowView,
@@ -8,7 +8,7 @@ import {
   idsToSettle,
   taskRowView,
   withTaskCompleted,
-} from "./choreRows";
+} from "./chore-rows";
 import { choresForToday, type ChoreItem, type ChoreTask } from "./today";
 
 function task(id: string, over: Partial<ChoreTask> = {}): ChoreTask {

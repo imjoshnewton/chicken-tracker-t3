@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { addDaysDateOnly, toDateOnly, utcTimestamp, utcTimestampToDate, utcTimestampToDateOnly } from "@flocknerd/shared";
+import { addDaysDateOnly, toDateOnly, utcTimestamp, utcTimestampToDate, utcTimestampToDateOnly } from "../date-only";
 
-import { nextDueDate } from "./taskDue";
+import { nextDueDate } from "./task-due";
 
 // Run under TZ=Pacific/Auckland and TZ=America/Los_Angeles.
 describe("nextDueDate", () => {

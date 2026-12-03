@@ -310,7 +310,7 @@ export default function ExpenseChart({
         </div>
         <div className="p-2"></div>
         <Link
-          href="/app/expenses"
+          href="/app/history"
           className="text-stone-400 transition-colors hover:text-stone-700"
         >
           See all expenses &gt;

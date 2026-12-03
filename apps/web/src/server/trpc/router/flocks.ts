@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { router, protectedProcedure } from "../trpc";
 import * as flocksService from "../../../services/flocks.service";
+import { isRecurring } from "@flocknerd/shared";
 
 export const flocksRouter = router({
   getFlock: protectedProcedure
@@ -21,7 +22,7 @@ export const flocksRouter = router({
 
       // Process tasks locally: split into non-recurring and recurring
       const nonRecurring = taskData
-        .filter(t => t.recurrence === "")
+        .filter(t => !isRecurring(t.recurrence))
         .map(task => ({
           ...task,
           completed: task.completed,
@@ -29,7 +30,7 @@ export const flocksRouter = router({
         }));
 
       const recurring = taskData
-        .filter(t => t.recurrence !== "")
+        .filter(t => isRecurring(t.recurrence))
         .map(task => ({
           ...task,
           completed: task.completed,

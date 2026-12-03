@@ -1,5 +1,6 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 import { NextResponse } from 'next/server';
+import { LEGACY_REDIRECT_STATUS, legacyRedirectFor } from './lib/shell/legacy-redirect';
 
 // Define public routes
 const isPublicRoute = createRouteMatcher([
@@ -27,6 +28,10 @@ export default clerkMiddleware(async (auth, req) => {
   if (!isPublicRoute(req)) {
     await auth.protect();
   }
+
+  // Old Logs / Expenses page loads open History (temporary redirect; see legacy-redirect.ts).
+  const to = legacyRedirectFor(req.method, req.nextUrl.pathname, req.nextUrl.searchParams);
+  if (to) return NextResponse.redirect(new URL(to, req.url), LEGACY_REDIRECT_STATUS);
 
   return NextResponse.next({
     request: {

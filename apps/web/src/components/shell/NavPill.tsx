@@ -16,7 +16,20 @@ export function sidebarItemClass(active: boolean): string {
     : `${SIDEBAR_BASE} font-medium text-hs-text-accent hover:bg-hs-bg`;
 }
 
-const TAB_BASE = `flex min-h-12 items-center rounded-3xl text-sm ${FOCUS_RING} ${COLOR_TRANSITION}`;
+/**
+ * Phone tabs: four equal-width tabs, icon over a small label, each at least 44 × 48 px
+ * (≈ 51 px wide at a 320 px viewport).
+ */
+const TAB_BASE = `flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-3xl px-1 py-1 text-xs ${FOCUS_RING} ${COLOR_TRANSITION}`;
+
+/**
+ * The label never truncates: below the width where "History" stops fitting in a tab it is
+ * visually hidden (still the link's name). The query is in em, so it follows the browser's
+ * text-size setting: at 200 % text the labels hide up to ≈ 600 px instead of overflowing.
+ * 18.6875em ≈ 299 px at 16 px text: tab width (viewport − 114 px of bar padding, gaps and Add) / 4
+ * must hold the ≈ 2.75rem (44 px) label plus padding.
+ */
+const TAB_LABEL = "whitespace-nowrap leading-4 [@media(max-width:18.6875em)]:sr-only";
 
 export function NavPill({
   href,
@@ -58,12 +71,12 @@ export function NavPill({
       aria-label={ariaLabel}
       className={
         active
-          ? `${TAB_BASE} shrink-0 gap-2 bg-hs-hero px-4 font-semibold text-hs-hero-text`
-          : `${TAB_BASE} min-w-0 flex-1 justify-center gap-1.5 px-2 font-medium text-hs-text-accent`
+          ? `${TAB_BASE} bg-hs-hero font-semibold text-hs-hero-text`
+          : `${TAB_BASE} font-medium text-hs-text-accent`
       }
     >
       {icon}
-      <span className={active ? "truncate" : "truncate [@media(max-width:359px)]:sr-only"}>{label}</span>
+      <span className={TAB_LABEL}>{label}</span>
       {trailing}
     </Link>
   );
