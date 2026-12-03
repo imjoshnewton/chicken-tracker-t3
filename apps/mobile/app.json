@@ -4,18 +4,19 @@
     "slug": "flocknerd",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/icon/icon-flat.png",
     "scheme": ["flocknerd", "com.flocknerd.app"],
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/images/splash-icon.png",
+      "image": "./assets/images/splash-logo.png",
       "resizeMode": "contain",
       "backgroundColor": "#385968"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.flocknerd.app",
+      "icon": "./assets/icon/FlockNerd.icon",
       "appleTeamId": "Z499G7FHGQ",
       "infoPlist": {
         "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
@@ -44,7 +45,17 @@
       "expo-router",
       "expo-secure-store",
       "expo-image-picker",
-      "./plugins/withPodDeploymentTarget"
+      "./plugins/withPodDeploymentTarget",
+      "./plugins/withSceneLifecycle",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-logo.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#385968"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
