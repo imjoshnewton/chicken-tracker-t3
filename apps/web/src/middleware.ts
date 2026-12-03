@@ -1,6 +1,6 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 import { NextResponse } from 'next/server';
-import { legacyHistoryRedirect } from './lib/shell/legacy-redirect';
+import { LEGACY_REDIRECT_STATUS, legacyRedirectFor } from './lib/shell/legacy-redirect';
 
 // Define public routes
 const isPublicRoute = createRouteMatcher([
@@ -29,12 +29,9 @@ export default clerkMiddleware(async (auth, req) => {
     await auth.protect();
   }
 
-  // Old Logs / Expenses URLs open History. Only page loads (GET / HEAD): a server-action POST
-  // from a tab still open on the old page must reach it, not a redirect.
-  if (req.method === 'GET' || req.method === 'HEAD') {
-    const to = legacyHistoryRedirect(req.nextUrl.pathname, req.nextUrl.searchParams);
-    if (to) return NextResponse.redirect(new URL(to, req.url), 308);
-  }
+  // Old Logs / Expenses page loads open History (temporary redirect; see legacy-redirect.ts).
+  const to = legacyRedirectFor(req.method, req.nextUrl.pathname, req.nextUrl.searchParams);
+  if (to) return NextResponse.redirect(new URL(to, req.url), LEGACY_REDIRECT_STATUS);
 
   return NextResponse.next({
     request: {

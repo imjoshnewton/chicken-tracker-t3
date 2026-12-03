@@ -17,3 +17,18 @@ export function legacyHistoryRedirect(pathname: string, search: URLSearchParams)
   }
   return "/app/history";
 }
+
+/**
+ * Temporary for this release: browsers cache a 308, so a rollback of History could not take the
+ * old URLs back. Move to 308 once History has settled.
+ */
+export const LEGACY_REDIRECT_STATUS = 307;
+
+/**
+ * The redirect target for a request, or null. Only page loads (GET / HEAD) move: a server-action
+ * POST from a tab still open on the old page must reach that page, not a redirect.
+ */
+export function legacyRedirectFor(method: string, pathname: string, search: URLSearchParams): string | null {
+  if (method !== "GET" && method !== "HEAD") return null;
+  return legacyHistoryRedirect(pathname, search);
+}
