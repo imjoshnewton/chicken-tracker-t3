@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   effectivePending,
+  reconcileFlockSelection,
   resolveShellFlockId,
   shouldWriteFlockCookie,
   toShellFlocks,
@@ -125,6 +126,27 @@ describe("effectivePending", () => {
 
   test("no pending: null", () => {
     expect(effectivePending(null, { pathname: "/app/flocks/a", search: "" }, true)).toBeNull();
+  });
+});
+
+describe("reconcileFlockSelection", () => {
+  test("cached flock-A page with prop A and stored B: the store becomes A, cookie already A", () => {
+    const currentId = resolve({ routeFlockId: "a", selectedId: selectedFlockSnapshot("b", "a") });
+    expect(currentId).toBe("a");
+    expect(reconcileFlockSelection(currentId, "b", "a")).toEqual({ store: "a", cookie: null });
+  });
+
+  test("the live cookie differs from the resolved flock: write it", () => {
+    expect(reconcileFlockSelection("a", "b", "b")).toEqual({ store: "a", cookie: "a" });
+    expect(reconcileFlockSelection("a", null, null)).toEqual({ store: "a", cookie: "a" });
+  });
+
+  test("everything agrees: nothing to write", () => {
+    expect(reconcileFlockSelection("a", "a", "a")).toEqual({ store: null, cookie: null });
+  });
+
+  test("no resolved flock: nothing to write", () => {
+    expect(reconcileFlockSelection(null, "b", "b")).toEqual({ store: null, cookie: null });
   });
 });
 
