@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
   AUTH_MESSAGES,
+  clerkErrorField,
   clerkErrorMessage,
   completeSession,
+  flowResult,
   createAuthFlowGuard,
   isEmail,
   ssoOutcome,
@@ -202,5 +204,67 @@ describe("AUTH_MESSAGES", () => {
       signIn: "Couldn't sign in. Check your email and password.",
       code: "Couldn't verify that code. Try again.",
     });
+  });
+});
+
+describe("flowResult (only what this flow produced counts)", () => {
+  // Clerk 2.19.22's Apple and SSO hooks return the shared client.signUp, even on cancel.
+  const pending = { id: "sua_email", status: "missing_requirements" };
+
+  function run(r: Parameters<typeof flowResult>[0], before: string | null) {
+    const log: string[] = [];
+    return completeSession(
+      flowResult(r, before),
+      {
+        setActive: async () => void log.push("setActive"),
+        navigate: () => log.push("navigate"),
+        toast: (m) => log.push(`toast:${m}`),
+      },
+      AUTH_MESSAGES.apple,
+    ).then(() => log);
+  }
+
+  it("a pending email sign-up then a cancelled Apple flow: no toast, no navigation", async () => {
+    expect(await run({ createdSessionId: null, signUp: pending }, "sua_email")).toEqual([]);
+  });
+
+  it("a pending email sign-up then a cancelled Google flow: no toast, no navigation", async () => {
+    expect(
+      await run({ createdSessionId: null, signUp: pending, authSessionResult: { type: "cancel" } }, "sua_email"),
+    ).toEqual([]);
+    expect(
+      await run({ createdSessionId: null, signUp: pending, authSessionResult: { type: "dismiss" } }, "sua_email"),
+    ).toEqual([]);
+    expect(await run({ createdSessionId: null, signUp: pending, authSessionResult: null }, "sua_email")).toEqual([]);
+  });
+
+  it("a sign-up this flow created that still needs requirements is incomplete", async () => {
+    const created = { id: "sua_apple", status: "missing_requirements" };
+    expect(await run({ createdSessionId: null, signUp: created }, "sua_email")).toEqual([
+      `toast:${AUTH_MESSAGES.incomplete}`,
+    ]);
+    expect(await run({ createdSessionId: null, signUp: created }, null)).toEqual([
+      `toast:${AUTH_MESSAGES.incomplete}`,
+    ]);
+    expect(
+      await run({ createdSessionId: null, signUp: created, authSessionResult: { type: "success" } }, null),
+    ).toEqual([`toast:${AUTH_MESSAGES.incomplete}`]);
+  });
+
+  it("a session still signs in", async () => {
+    expect(await run({ createdSessionId: "sess_1", signUp: pending }, "sua_email")).toEqual([
+      "setActive",
+      "navigate",
+    ]);
+  });
+});
+
+describe("clerkErrorField", () => {
+  it("names the field a Clerk error is about", () => {
+    expect(clerkErrorField({ errors: [{ code: "form_identifier_exists", meta: { paramName: "email_address" } }] })).toBe(
+      "email_address",
+    );
+    expect(clerkErrorField({ errors: [{ code: "x" }] })).toBeNull();
+    expect(clerkErrorField(new Error("x"))).toBeNull();
   });
 });

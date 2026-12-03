@@ -12,7 +12,7 @@ import {
 } from "../../components/auth/ProviderButtons";
 import { PrimaryButton } from "../../components/ui/PrimaryButton";
 import { useIsWide } from "../../hooks/useIsWide";
-import { AUTH_MESSAGES, clerkErrorMessage, isEmail } from "../../lib/signIn";
+import { AUTH_MESSAGES, clerkErrorField, clerkErrorMessage, isEmail } from "../../lib/signIn";
 import { useTheme } from "../../providers/ThemeProvider";
 
 const SIGN_UP_FAILED = "Couldn't create your account. Try again.";
@@ -24,8 +24,8 @@ export default function SignUpScreen() {
   const router = useRouter();
   const { signUp, isLoaded } = useSignUp();
   const { guard, busy } = useAuthFlowGuard();
-  const { onApple, onGoogle } = useProviderSignIn(guard);
   const steps = useSessionSteps();
+  const { onApple, onGoogle } = useProviderSignIn(guard, steps);
 
   const [stage, setStage] = useState<"details" | "code">("details");
   const [email, setEmail] = useState("");
@@ -63,8 +63,13 @@ export default function SignUpScreen() {
           setCodeError(null);
           setStage("code");
         } catch (e) {
-          setPasswordError(clerkErrorMessage(e, SIGN_UP_FAILED));
-          passwordRef.current?.focus();
+          if (clerkErrorField(e) === "email_address") {
+            setEmailError(clerkErrorMessage(e, SIGN_UP_FAILED));
+            emailRef.current?.focus();
+          } else {
+            setPasswordError(clerkErrorMessage(e, SIGN_UP_FAILED));
+            passwordRef.current?.focus();
+          }
         }
       })
       .catch(() => setPasswordError(SIGN_UP_FAILED));

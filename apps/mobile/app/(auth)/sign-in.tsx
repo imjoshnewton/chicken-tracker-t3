@@ -27,8 +27,8 @@ export default function SignInScreen() {
   const { isSignedIn } = useAuth();
   const { signIn, isLoaded } = useSignIn();
   const { guard, busy } = useAuthFlowGuard();
-  const { onApple, onGoogle } = useProviderSignIn(guard);
   const steps = useSessionSteps();
+  const { onApple, onGoogle } = useProviderSignIn(guard, steps);
   const { notice } = useDeletedMark();
 
   const [stage, setStage] = useState<"email" | "password">("email");

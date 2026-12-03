@@ -70,6 +70,29 @@ export function ssoOutcome(r: SsoResult): SsoOutcome {
   return "cancelled";
 }
 
+/** A provider hook's raw result: Clerk 2.19.22 hands back the shared `client.signUp`, even on cancel. */
+export type ProviderResult = {
+  createdSessionId: string | null;
+  signUp?: { id?: string | null; status?: string | null } | null;
+  /** Present for the browser (SSO) flow; anything but "success" means it was cancelled or dismissed. */
+  authSessionResult?: { type: string } | null;
+};
+
+/**
+ * Keeps only what this flow produced. The sign-up counts only if this flow created it
+ * (its id differs from the one before the flow started), so a cancel after an abandoned
+ * email sign-up stays a cancel.
+ */
+export function flowResult(r: ProviderResult, signUpIdBefore: string | null | undefined): SsoResult {
+  if (r.createdSessionId) return { createdSessionId: r.createdSessionId };
+  if (r.authSessionResult !== undefined && r.authSessionResult?.type !== "success") {
+    return { createdSessionId: null };
+  }
+  const id = r.signUp?.id ?? null;
+  const ours = id !== null && id !== (signUpIdBefore ?? null);
+  return { createdSessionId: null, signUp: ours ? r.signUp : null };
+}
+
 export type SessionDeps = {
   setActive(id: string): Promise<void>;
   navigate(): void;
@@ -95,6 +118,16 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function isEmail(text: string): boolean {
   return EMAIL.test(text.trim());
+}
+
+/** The form field (Clerk `meta.paramName`) a Clerk API error is about, if any. */
+export function clerkErrorField(e: unknown): string | null {
+  if (e && typeof e === "object" && "errors" in e && Array.isArray((e as { errors: unknown }).errors)) {
+    const first = (e as { errors: { meta?: { paramName?: unknown } }[] }).errors[0];
+    const name = first?.meta?.paramName;
+    if (typeof name === "string" && name) return name;
+  }
+  return null;
 }
 
 /** A Clerk API error's first message (long form preferred); anything else gets the fallback. */

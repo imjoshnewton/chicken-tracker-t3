@@ -1,4 +1,4 @@
-import { useAuth, useSignIn, useSignInWithApple, useSSO } from "@clerk/clerk-expo";
+import { useAuth, useSignIn, useSignInWithApple, useSignUp, useSSO } from "@clerk/clerk-expo";
 import { Ionicons } from "@expo/vector-icons";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { useRouter } from "expo-router";
@@ -11,8 +11,10 @@ import {
   AUTH_MESSAGES,
   completeSession,
   createAuthFlowGuard,
+  flowResult,
   type AuthFlow,
   type AuthFlowGuard,
+  type ProviderResult,
   type SessionDeps,
 } from "../../lib/signIn";
 import { showErrorToast } from "../../lib/toast";
@@ -34,7 +36,13 @@ export function useAuthFlowGuard(): { guard: AuthFlowGuard; busy: AuthFlow | nul
  * `prepare` signs a deleted account's lingering session out first; `activate` clears the
  * deleted mark just before `setActive`; `navigate` goes to the app.
  */
-export function useSessionSteps() {
+export type SessionSteps = {
+  prepare(): Promise<void>;
+  activate(sessionId: string, set?: (p: { session: string }) => Promise<void>): Promise<void>;
+  navigate(): void;
+};
+
+export function useSessionSteps(): SessionSteps {
   const { isSignedIn, signOut } = useAuth();
   const { setActive } = useSignIn();
   const router = useRouter();
@@ -58,11 +66,14 @@ export function useSessionSteps() {
   );
 }
 
-/** Apple and Google handlers for Sign in and Sign up. Each runs its whole flow inside `guard.run`. */
-export function useProviderSignIn(guard: AuthFlowGuard) {
+/**
+ * Apple and Google handlers for Sign in and Sign up. Each runs its whole flow inside `guard.run`.
+ * `steps` is the screen's `useSessionSteps()`.
+ */
+export function useProviderSignIn(guard: AuthFlowGuard, steps: SessionSteps) {
   const { startAppleAuthenticationFlow } = useSignInWithApple();
   const { startSSOFlow } = useSSO();
-  const steps = useSessionSteps();
+  const { signUp } = useSignUp();
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -73,14 +84,16 @@ export function useProviderSignIn(guard: AuthFlowGuard) {
   }, []);
 
   const run = useCallback(
-    (flow: "apple" | "google", failure: string, start: () => Promise<{
-      createdSessionId: string | null;
-      setActive?: (p: { session: string }) => Promise<void>;
-      signUp?: { status?: string | null } | null;
-    }>) => {
+    (
+      flow: "apple" | "google",
+      failure: string,
+      start: () => Promise<ProviderResult & { setActive?: (p: { session: string }) => Promise<void> }>,
+    ) => {
       void guard
         .run(flow, async () => {
           await steps.prepare();
+          // Clerk hands back the shared sign-up even on cancel; only a sign-up this flow creates counts.
+          const signUpIdBefore = signUp?.id ?? null;
           let result;
           try {
             result = await start();
@@ -93,11 +106,11 @@ export function useProviderSignIn(guard: AuthFlowGuard) {
             navigate: steps.navigate,
             toast: showErrorToast,
           };
-          await completeSession(result, deps, failure);
+          await completeSession(flowResult(result, signUpIdBefore), deps, failure);
         })
         .catch(() => showErrorToast(failure));
     },
-    [guard, steps],
+    [guard, steps, signUp],
   );
 
   const onApple = useCallback(
