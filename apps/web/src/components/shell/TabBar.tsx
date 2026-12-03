@@ -1,13 +1,16 @@
 "use client";
 
+import { LuPlus } from "react-icons/lu";
 import { primaryNav, type NavKey } from "../../lib/shell/nav";
+import { useAddDialog } from "../homestead/add/AddDialogProvider";
 import { useCurrentFlock } from "./CurrentFlockProvider";
-import { NavPill } from "./NavPill";
+import { COLOR_TRANSITION, FOCUS_RING, NavPill } from "./NavPill";
 import { PRIMARY_ICONS } from "./Sidebar";
 
 /** Floating phone-width tab bar (≤ 779 px). */
 export function TabBar({ active }: { active: NavKey | null }) {
   const { current } = useCurrentFlock();
+  const { openAdd } = useAddDialog();
 
   return (
     <nav
@@ -24,6 +27,14 @@ export function TabBar({ active }: { active: NavKey | null }) {
           active={active === item.key}
         />
       ))}
+      <button
+        type="button"
+        aria-label="Add"
+        onClick={(event) => openAdd(undefined, event.currentTarget)}
+        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-hs-hero-warm text-hs-hero-on-warm ${FOCUS_RING} ${COLOR_TRANSITION}`}
+      >
+        <LuPlus aria-hidden="true" size={22} />
+      </button>
     </nav>
   );
 }

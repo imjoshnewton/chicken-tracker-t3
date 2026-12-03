@@ -4,12 +4,13 @@ import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { LuHome, LuList, LuReceipt } from "react-icons/lu";
+import { LuHome, LuList, LuPlus, LuReceipt } from "react-icons/lu";
 import { primaryNav, secondaryNav, type NavKey } from "../../lib/shell/nav";
+import { useAddDialog } from "../homestead/add/AddDialogProvider";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 import { FlockSwitcher } from "./FlockSwitcher";
 import { LogoMark } from "./LogoMark";
-import { FOCUS_RING, NavPill, sidebarItemClass } from "./NavPill";
+import { COLOR_TRANSITION, FOCUS_RING, NavPill, sidebarItemClass } from "./NavPill";
 import { NotificationsLink } from "./NotificationsLink";
 
 const ICON_CLASS = "shrink-0";
@@ -48,6 +49,7 @@ export function SignOutButton({ className }: { className: string }) {
 
 export function Sidebar({ active }: { active: NavKey | null }) {
   const { current } = useCurrentFlock();
+  const { openAdd } = useAddDialog();
   const settings = secondaryNav.find(item => item.key === "settings")!;
 
   return (
@@ -81,6 +83,15 @@ export function Sidebar({ active }: { active: NavKey | null }) {
           </li>
         ))}
       </ul>
+
+      <button
+        type="button"
+        onClick={(event) => openAdd(undefined, event.currentTarget)}
+        className={`flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-full bg-hs-hero-warm px-4 text-[0.9375rem] font-semibold text-hs-hero-on-warm ${FOCUS_RING} ${COLOR_TRANSITION}`}
+      >
+        <LuPlus aria-hidden="true" size={20} className="shrink-0" />
+        <span className="min-w-0 truncate">Add</span>
+      </button>
 
       <div className="flex-grow" />
 
