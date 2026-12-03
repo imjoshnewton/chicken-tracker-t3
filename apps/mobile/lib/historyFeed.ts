@@ -145,6 +145,37 @@ export function releaseHidden(
   return next;
 }
 
+type QueryTimes = { dataUpdatedAt: number; errorUpdatedAt: number };
+
+/** Both page queries' timestamps when a delete in the shown flock was confirmed. */
+export type DeleteMark = { logs: QueryTimes; expenses: QueryTimes };
+
+export function deleteMarkOf(logs: QueryTimes, expenses: QueryTimes): DeleteMark {
+  return {
+    logs: { dataUpdatedAt: logs.dataUpdatedAt, errorUpdatedAt: logs.errorUpdatedAt },
+    expenses: { dataUpdatedAt: expenses.dataUpdatedAt, errorUpdatedAt: expenses.errorUpdatedAt },
+  };
+}
+
+/**
+ * Where the refresh after a delete stands: "loaded" once both page queries have new data, "failed" as soon as
+ * either reports a new error (its data never advances, so waiting would never end), else "pending".
+ */
+export function deleteRefreshOutcome(
+  mark: DeleteMark | null,
+  logs: QueryTimes,
+  expenses: QueryTimes,
+): "none" | "pending" | "loaded" | "failed" {
+  if (!mark) return "none";
+  if (logs.errorUpdatedAt > mark.logs.errorUpdatedAt || expenses.errorUpdatedAt > mark.expenses.errorUpdatedAt) {
+    return "failed";
+  }
+  if (logs.dataUpdatedAt > mark.logs.dataUpdatedAt && expenses.dataUpdatedAt > mark.expenses.dataUpdatedAt) {
+    return "loaded";
+  }
+  return "pending";
+}
+
 /** Applied to the merge's output, never its input: coverage needs each source's real last loaded row. */
 export function withoutHidden(shown: HistoryEntry[], hidden: ReadonlySet<string>): HistoryEntry[] {
   return hidden.size === 0 ? shown : shown.filter(e => !hidden.has(entryKey(e)));

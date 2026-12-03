@@ -3,6 +3,8 @@ import { InfiniteQueryObserver, QueryClient, type InfiniteData } from "@tanstack
 import { entryKey, groupByWeek, mergeHistory, type HistoryEgg, type HistoryExpense } from "./history";
 import {
   createDeleteRunner,
+  deleteMarkOf,
+  deleteRefreshOutcome,
   feedStep,
   hiddenFor,
   hideDeleted,
@@ -544,5 +546,28 @@ describe("createDeleteRunner", () => {
     void h.runner.run({ key: "egg:a" });
     expect(h.runner.inFlight("egg:a")).toBe(true);
     expect(h.log).toEqual(["begin", "send egg:a"]);
+  });
+});
+
+describe("delete refresh outcome", () => {
+  const q = (dataUpdatedAt: number, errorUpdatedAt: number) => ({ dataUpdatedAt, errorUpdatedAt });
+
+  it("waits until both page queries have new data", () => {
+    const mark = deleteMarkOf(q(10, 0), q(20, 0));
+    expect(deleteRefreshOutcome(mark, q(10, 0), q(20, 0))).toBe("pending");
+    expect(deleteRefreshOutcome(mark, q(11, 0), q(20, 0))).toBe("pending");
+    expect(deleteRefreshOutcome(mark, q(10, 0), q(21, 0))).toBe("pending");
+    expect(deleteRefreshOutcome(mark, q(11, 0), q(21, 0))).toBe("loaded");
+  });
+
+  it("a refresh that fails on either query settles it, even though no data arrived", () => {
+    const mark = deleteMarkOf(q(10, 5), q(20, 0));
+    expect(deleteRefreshOutcome(mark, q(10, 5), q(20, 0))).toBe("pending");
+    expect(deleteRefreshOutcome(mark, q(10, 6), q(20, 0))).toBe("failed");
+    expect(deleteRefreshOutcome(mark, q(10, 5), q(20, 1))).toBe("failed");
+  });
+
+  it("no mark: nothing waits", () => {
+    expect(deleteRefreshOutcome(null, q(1, 0), q(1, 0))).toBe("none");
   });
 });
