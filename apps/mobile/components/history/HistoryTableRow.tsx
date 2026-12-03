@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
 
 import { fontFamily } from "../../constants/theme";
+import { HISTORY_COL as COL } from "../../lib/historyTable";
 import type { HistoryTableRow as HistoryTableRowView } from "../../lib/wide";
 import { useTheme } from "../../providers/ThemeProvider";
 import { IconButton } from "../ui";
@@ -8,8 +9,7 @@ import { confirmDelete } from "./HistoryRow";
 
 type Layout = "columns" | "stacked";
 
-// The action column holds two 44 pt buttons and the 8 pt gap between them.
-const COL = { date: 120, detail: 160, amount: 90, action: 96, button: 44 } as const;
+// The action column holds two 44 pt buttons and the 8 pt between them.
 
 type HistoryTableRowProps = {
   row: HistoryTableRowView;
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: COL.gap,
     paddingHorizontal: 20,
     paddingVertical: 4,
     borderLeftWidth: 1,
@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   last: { borderBottomLeftRadius: 24, borderBottomRightRadius: 24, paddingBottom: 12 },
-  entry: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 },
+  entry: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: COL.gap },
   deleting: { opacity: 0.5 },
   date: { width: COL.date },
   main: { flex: 1, minWidth: 0, gap: 2 },
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   capStacked: { height: 12 },
-  header: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1 },
+  header: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: COL.gap, borderBottomWidth: 1 },
   headerText: { fontFamily: fontFamily.bodySemi, fontSize: 13 },
   actions: { width: COL.action, flexDirection: "row", justifyContent: "space-between", flexShrink: 0 },
   actionSpace: { width: COL.action },

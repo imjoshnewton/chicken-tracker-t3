@@ -4,6 +4,7 @@ import { TRPCClientError } from "@trpc/client";
 
 import {
   LOG_NOTES_MESSAGE,
+  breedsStateOf,
   canSaveLogEdit,
   editableBreeds,
   logEditDraft,
@@ -111,6 +112,15 @@ describe("canSaveLogEdit", () => {
     expect(canSaveLogEdit("failed", false)).toBe(true);
     expect(canSaveLogEdit("ready", false)).toBe(true);
     expect(canSaveLogEdit("ready", true)).toBe(false);
+  });
+});
+
+describe("breedsStateOf", () => {
+  it("loading until data or an error; data wins over a later error", () => {
+    expect(breedsStateOf({ data: undefined, isError: false })).toBe("loading");
+    expect(breedsStateOf({ data: undefined, isError: true })).toBe("failed");
+    expect(breedsStateOf({ data: [], isError: false })).toBe("ready");
+    expect(breedsStateOf({ data: [], isError: true })).toBe("ready");
   });
 });
 

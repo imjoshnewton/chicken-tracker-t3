@@ -19,6 +19,12 @@ export type LogUpdateInput = { id: string; date: DateOnly; count: number; breedI
 /** The target flock's breed list: still loading, loaded, or failed (editing then goes on with the breed untouched). */
 export type BreedsState = "loading" | "ready" | "failed";
 
+/** The breed query's state: loaded data wins (even after a failed refetch); an error with no data is "failed". */
+export function breedsStateOf(q: { data: unknown; isError: boolean }): BreedsState {
+  if (q.data !== undefined) return "ready";
+  return q.isError ? "failed" : "loading";
+}
+
 export const LOG_NOTES_MESSAGE = "Keep the notes under 500 characters.";
 
 /** The edit form's starting values: the log's own breed, so it changes only when the user picks a chip. */

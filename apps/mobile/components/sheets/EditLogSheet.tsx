@@ -5,6 +5,7 @@ import { AccessibilityInfo, type TextInput } from "react-native";
 
 import {
   LOG_NOTES_MESSAGE,
+  breedsStateOf,
   canSaveLogEdit,
   editableBreeds,
   logEditDraft,
@@ -46,10 +47,10 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
   // Always the target flock's breeds, deleted ones included so the log's own breed still shows.
   const breedsQuery = trpc.flocks.getFlockBreeds.useQuery(
     { flockId: target?.flockId ?? "", includeDeleted: true },
-    { enabled: !!target },
+    // One retry: Save waits on this query, and a failure lets the edit go on with the breed untouched.
+    { enabled: !!target, retry: 1 },
   );
-  const breedsState: BreedsState =
-    breedsQuery.data !== undefined ? "ready" : breedsQuery.isError ? "failed" : "loading";
+  const breedsState: BreedsState = breedsStateOf(breedsQuery);
   const all = breedsQuery.data?.map((b) => ({ id: b.id, name: b.label, breed: b.label, deleted: b.deleted }));
   const breeds = editableBreeds(all, target?.breedId ?? null);
 

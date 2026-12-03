@@ -73,8 +73,10 @@ export function HistoryRow({ view, deleting, divider, onDelete, onEdit }: Histor
       </Pressable>
       <Pressable
         onPress={confirm}
+        disabled={deleting}
         accessibilityRole="button"
         accessibilityLabel={`Delete ${view.title}`}
+        accessibilityState={{ disabled: deleting }}
         accessibilityElementsHidden={!open}
         importantForAccessibility={open ? "auto" : "no-hide-descendants"}
         style={({ pressed }) => [styles.action, { backgroundColor: colors.warmText }, pressed && pressedStyle.pressed]}
