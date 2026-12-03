@@ -135,13 +135,14 @@ describe("expenses.updateExpense", () => {
     expect(updateExpense).not.toHaveBeenCalled();
   });
 
-  test("amount is positive, finite and at most 1,000,000", async () => {
-    for (const amount of [0, -1, Infinity, 1_000_000.01]) {
-      expect(await code(expenses().updateExpense({ ...valid, amount }))).toBe("BAD_REQUEST");
+  test("amount takes any number createExpense takes, so a legacy expense can be saved", async () => {
+    for (const amount of [0, -1, 1_000_000.01, 1_000_000]) {
+      await expenses().updateExpense({ ...valid, amount });
+      expect(updateExpense.mock.calls.at(-1)?.[0]).toMatchObject({ amount });
     }
-    expect(updateExpense).not.toHaveBeenCalled();
-    await expenses().updateExpense({ ...valid, amount: 1_000_000 });
-    expect(updateExpense).toHaveBeenCalledTimes(1);
+    expect(updateExpense).toHaveBeenCalledTimes(4);
+    expect(await code(expenses().updateExpense({ ...valid, amount: Number.NaN }))).toBe("BAD_REQUEST");
+    expect(updateExpense).toHaveBeenCalledTimes(4);
   });
 
   test("memo is at most 500 characters", async () => {
@@ -151,13 +152,13 @@ describe("expenses.updateExpense", () => {
     expect(updateExpense).toHaveBeenCalledTimes(1);
   });
 
-  test("category is 1 to 255 characters after trimming", async () => {
-    for (const category of ["", "   ", "a".repeat(256)]) {
-      expect(await code(expenses().updateExpense({ ...valid, category }))).toBe("BAD_REQUEST");
+  test("category takes any text createExpense can store: empty, or up to the 255-character column", async () => {
+    for (const category of ["", "   ", "a".repeat(255), ` ${"a".repeat(255)} `]) {
+      await expenses().updateExpense({ ...valid, category });
     }
-    expect(updateExpense).not.toHaveBeenCalled();
-    await expenses().updateExpense({ ...valid, category: "a".repeat(255) });
-    expect(updateExpense).toHaveBeenCalledTimes(1);
+    expect(updateExpense).toHaveBeenCalledTimes(4);
+    expect(await code(expenses().updateExpense({ ...valid, category: "a".repeat(256) }))).toBe("BAD_REQUEST");
+    expect(updateExpense).toHaveBeenCalledTimes(4);
   });
 });
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CATEGORY_MAX, ENTRY_NOTE_MAX, EXPENSE_AMOUNT_MAX } from "@flocknerd/shared";
+import { CATEGORY_MAX, ENTRY_NOTE_MAX } from "@flocknerd/shared";
 import { dateInput, dateOnlyInput } from "../../../lib/date-input";
 import { protectedProcedure, router } from "../trpc";
 import * as expensesService from "../../../services/expenses.service";
@@ -38,8 +38,10 @@ export const expensesRouter = router({
       z.object({
         id: z.string().min(1),
         date: dateOnlyInput,
-        amount: z.number().finite().positive().max(EXPENSE_AMOUNT_MAX),
-        category: z.string().trim().min(1).max(CATEGORY_MAX),
+        // No stricter than createExpense, so any stored expense can be saved again; the
+        // category is only capped at its varchar(255) column.
+        amount: z.number(),
+        category: z.string().trim().max(CATEGORY_MAX),
         memo: z.string().max(ENTRY_NOTE_MAX),
       }),
     )
