@@ -449,8 +449,8 @@ export async function resetOnboardingFlock(userId: string): Promise<{ reset: boo
 }
 
 /**
- * The app's finish: completes only with one of the user's own active flocks (the onboarding flock first, then the
- * default) as the default flock. With none it throws before writing anything. The web keeps `completeOnboarding`.
+ * The app's finish: completes only with one of the user's own active flocks as the default flock: the onboarding
+ * flock, or the default flock when the context never named one. With none it throws before writing anything. The web keeps `completeOnboarding`.
  */
 export async function completeOnboardingForUser(userId: string): Promise<{ completedAt: string }> {
   return runTransaction(async (tx) => {
@@ -459,7 +459,13 @@ export async function completeOnboardingForUser(userId: string): Promise<{ compl
       throw new Error("User not found");
     }
     const context = normalizeFlockOnboardingContext(existing.onboardingContext);
-    const flockId = await ownedFlockId(tx, userId, context.flock?.flockId, existing.defaultFlock);
+    // Same rule as getState: a named onboarding flock that is gone refuses (never replaced by the default flock);
+    // the default flock counts only when the context never named one.
+    const rawFlockId = context.flock?.flockId;
+    const contextFlockId = typeof rawFlockId === "string" && rawFlockId ? rawFlockId : undefined;
+    const flockId = contextFlockId
+      ? await ownedFlockId(tx, userId, contextFlockId)
+      : await ownedFlockId(tx, userId, existing.defaultFlock);
     if (!flockId) {
       throw new Error("Create a flock before finishing.");
     }

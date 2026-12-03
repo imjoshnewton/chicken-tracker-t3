@@ -447,6 +447,19 @@ describe("completeOnboardingForUser", () => {
     expect(typeof values.onboardingCompletedAt).toBe("string");
   });
 
+  test("a gone context flock refuses even with an owned default flock, before any write", async () => {
+    flocks.gone = { id: "gone", userId: "u1", deleted: true };
+    state = { ...state, defaultFlock: "mine", onboardingContext: { flock: { flockId: "gone" } } };
+    await expect(service.completeOnboardingForUser("u1")).rejects.toThrow("Create a flock before finishing.");
+    expect(named("updateState")).toEqual([]);
+  });
+
+  test("with no context flock id, the owned default flock completes", async () => {
+    state = { ...state, defaultFlock: "mine", onboardingContext: {} };
+    await service.completeOnboardingForUser("u1");
+    expect((named("updateState")[0]?.[1] as Record<string, unknown>).defaultFlock).toBe("mine");
+  });
+
   test("no owned flock throws before any write", async () => {
     flocks.gone = { id: "gone", userId: "u1", deleted: true };
     state = { ...state, defaultFlock: "theirs", onboardingContext: { flock: { flockId: "gone" } } };
