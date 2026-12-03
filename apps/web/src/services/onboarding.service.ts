@@ -1,6 +1,4 @@
 import { createId } from "@paralleldrive/cuid2";
-import { format } from "date-fns";
-
 import { db } from "@lib/db";
 import { withTransaction } from "@lib/db/utils";
 import {
@@ -21,7 +19,6 @@ import * as flocksRepo from "../data/flocks.repository";
 import * as logsRepo from "../data/logs.repository";
 import * as onboardingRepo from "../data/onboarding.repository";
 import { TRPCError } from "@trpc/server";
-import { getUserFlockLandingPath } from "./flocks.service";
 
 type DBOrTx = Parameters<typeof flocksRepo.getFlockBasic>[0];
 
@@ -311,7 +308,8 @@ export async function saveFirstEggLog(userId: string, input: FirstEggLogInput) {
       await logsRepo.createLog(tx, {
         id: logId,
         flockId,
-        date: format(new Date(validated.date!), "yyyy-MM-dd"),
+        // Stored as sent: the schema checked it is a YYYY-MM-DD calendar day.
+        date: validated.date!,
         count: validated.count!,
         breedId,
         notes: validated.notes || undefined,
@@ -333,7 +331,6 @@ export async function saveFirstEggLog(userId: string, input: FirstEggLogInput) {
 
 export async function completeOnboarding(userId: string) {
   const existing = await getRequiredState(userId);
-  const handoffPath = await getUserFlockLandingPath(userId);
 
   const defaultFlock =
     (await ownedFlockId(
@@ -353,6 +350,7 @@ export async function completeOnboarding(userId: string) {
 
   return {
     completedAt: updated?.onboardingCompletedAt ?? nowIsoString(),
-    handoffPath,
+    // Setup ends on Today.
+    handoffPath: "/app",
   };
 }

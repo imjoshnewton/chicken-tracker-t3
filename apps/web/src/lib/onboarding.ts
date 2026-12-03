@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isDateOnly } from "@flocknerd/shared";
 
 export type FlockSetupIntent =
   | "starting_fresh"
@@ -170,7 +171,7 @@ export const firstEggLogSchema = z
       return;
     }
 
-    if (!value.date) {
+    if (!value.date || !isDateOnly(value.date)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Choose a log date",
