@@ -1,7 +1,13 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { eggLogFormFrom, eggLogSubmission, onboardingTotals, type EggLogForm } from "@flocknerd/shared";
+import {
+  ONBOARDING_EGG_LOG_MESSAGES,
+  eggLogFormFrom,
+  eggLogSubmission,
+  onboardingTotals,
+  type EggLogForm,
+} from "@flocknerd/shared";
 import { saveOptionalEggLog } from "../../../actions/onboarding.actions";
 import { StateCard } from "../ui/StateCard";
 import { useToday } from "../ui/useToday";
@@ -21,12 +27,6 @@ type BreedRow = {
 
 type ErrorKey = "date" | "future" | "count" | "long";
 
-const MESSAGES: Record<ErrorKey, string> = {
-  date: "Choose the day you collected them.",
-  future: "Pick today or an earlier day.",
-  count: "Enter how many eggs, 1 or more.",
-  long: "Keep notes under 500 characters.",
-};
 
 const MODE_OPTIONS = [
   { value: "skip", label: "Skip for now" },
@@ -101,7 +101,7 @@ export function FirstEggLogStep({
 
   const errorText = (...keys: ErrorKey[]) =>
     fieldError && keys.includes(fieldError) ? (
-      <FieldError id={fieldErrorId}>{MESSAGES[fieldError]}</FieldError>
+      <FieldError id={fieldErrorId}>{ONBOARDING_EGG_LOG_MESSAGES[fieldError]}</FieldError>
     ) : null;
 
   return (

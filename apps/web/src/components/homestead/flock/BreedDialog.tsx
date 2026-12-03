@@ -1,9 +1,11 @@
 "use client";
 
 import {
+  BREED_FORM_MESSAGES,
+  FLOCK_TEXT_MAX,
+  breedStoredRate,
   eggsPerYearLabel,
   fetchAfterSave,
-  parseEggsPerYear,
   refreshAfterBreedChange,
   type BreedCreateInput,
   type BreedUpdateInput,
@@ -29,17 +31,10 @@ import { ConfirmDialog, HsDialog } from "../ui/HsDialog";
 import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT } from "./fields";
 import { PhotoField, usePhotoUpload } from "./PhotoField";
 
-const MESSAGES = {
-  breed: "Enter the breed.",
-  count: "Enter a whole number of hens.",
-  rate: "Enter eggs per year, like 280 or 250–300.",
-  long: "Keep each field under 255 characters.",
-} as const;
+const MESSAGES = BREED_FORM_MESSAGES;
 
 type FieldKey = keyof typeof MESSAGES;
 type TextKey = "name" | "breed" | "description";
-
-const MAX_TEXT = 255;
 
 /** Visible busy state for a button kept focusable (`aria-disabled`, not `disabled`, while busy). */
 
@@ -204,7 +199,7 @@ function BreedBody({
   };
 
   const longFields = (s: BreedFormState): TextKey[] =>
-    (["name", "breed", "description"] as const).filter((k) => s[k].trim().length > MAX_TEXT);
+    (["name", "breed", "description"] as const).filter((k) => s[k].trim().length > FLOCK_TEXT_MAX);
 
   const showError = (error: FieldKey, s: BreedFormState) => {
     setFieldError(error);
@@ -281,14 +276,7 @@ function BreedBody({
     ) : null;
 
   // What Save would store, shown live for an existing breed.
-  let storedRate: number | null = null;
-  if (breed) {
-    if (!form.yearEdited) storedRate = breed.averageProduction;
-    else {
-      const parsed = parseEggsPerYear(form.yearText);
-      storedRate = parsed.ok ? parsed.perDay : null;
-    }
-  }
+  const storedRate = breedStoredRate(form, breed);
 
   const verifyFailed = saveState === "verifyFailed";
   const saveBlocked = busy || photo.uploading || verifyFailed;

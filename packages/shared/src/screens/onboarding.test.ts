@@ -13,12 +13,14 @@ import {
   flockStepSubmission,
   groupFormsFrom,
   groupFormsTotals,
+  groupRowView,
   groupsSubmission,
   needsOnboarding,
   onboardingProgress,
   onboardingStepCopy,
   onboardingSummary,
   onboardingTotals,
+  stepGroupCount,
   type EggLogForm,
   type GroupForm,
 } from "./onboarding";
@@ -405,5 +407,43 @@ describe("onboardingSummary", () => {
     const skipped = onboardingSummary({ flock: { name: "Coop", type: null }, breeds: [], firstEggLog: { skipped: true } });
     expect(skipped[0]!.detail).toBeNull();
     expect(skipped[2]).toEqual({ kind: "firstLog", label: "First log", value: "Skipped", detail: null });
+  });
+});
+
+describe("groupRowView", () => {
+  const f = (over: Partial<GroupForm>): GroupForm => ({ ...blankGroupForm("k"), ...over });
+
+  it("title is the name, else the breed, else New breed", () => {
+    expect(groupRowView(f({ name: " Henrietta ", breed: "Barred Rock" })).title).toBe("Henrietta");
+    expect(groupRowView(f({ breed: " Barred Rock " })).title).toBe("Barred Rock");
+    expect(groupRowView(f({})).title).toBe("New breed");
+  });
+
+  it("subtitle shows the rate, the stored rate included", () => {
+    expect(groupRowView(f({ storedPerDay: 0.7 })).subtitle).toBe("≈ 256 eggs a year each");
+    expect(groupRowView(f({ yearText: "280", yearEdited: true })).subtitle).toBe("≈ 280 eggs a year each");
+  });
+
+  it("an invalid or empty rate asks for one", () => {
+    expect(groupRowView(f({ yearText: "400", yearEdited: true })).subtitle).toBe("Add eggs per year");
+    expect(groupRowView(f({})).subtitle).toBe("Add eggs per year");
+  });
+
+  it("count label", () => {
+    expect(groupRowView(f({ countText: "1" })).countLabel).toBe("1 hen");
+    expect(groupRowView(f({ countText: "12" })).countLabel).toBe("12 hens");
+    expect(groupRowView(f({ countText: "abc" })).countLabel).toBe("0 hens");
+  });
+});
+
+describe("stepGroupCount", () => {
+  const c = (countText: string) => ({ ...blankGroupForm("k"), countText });
+  it("steps and clamps to 1-999", () => {
+    expect(stepGroupCount(c(""), 1)).toBe("1");
+    expect(stepGroupCount(c("1"), -1)).toBe("1");
+    expect(stepGroupCount(c("999"), 1)).toBe("999");
+    expect(stepGroupCount(c("abc"), 1)).toBe("1");
+    expect(stepGroupCount(c("5"), 1)).toBe("6");
+    expect(stepGroupCount(c("5"), -1)).toBe("4");
   });
 });

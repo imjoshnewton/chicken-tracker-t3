@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createStepSubmitter, shouldFocusHeading, summaryFlockView, type StepResult } from "./onboarding-screen";
+import { createStepSubmitter, shouldFocusHeading, type StepResult } from "./onboarding-screen";
 
 function deferred() {
   let resolve: (r: StepResult) => void = () => undefined;
@@ -112,22 +112,5 @@ describe("shouldFocusHeading", () => {
     expect(shouldFocusHeading(3, 4)).toBe(true);
     expect(shouldFocusHeading(4, 3)).toBe(true);
     expect(shouldFocusHeading(3, 3)).toBe(false);
-  });
-});
-
-describe("summaryFlockView", () => {
-  test("the loaded flock wins over the draft", () => {
-    expect(summaryFlockView({ name: "Main", type: null }, { name: "Draft" })).toEqual({ name: "Main", type: null });
-  });
-
-  test("a named draft is trimmed", () => {
-    expect(summaryFlockView(null, { name: " Draft ", type: "ducks" })).toEqual({ name: "Draft", type: "ducks" });
-    expect(summaryFlockView(null, { name: "Draft" })).toEqual({ name: "Draft", type: null });
-  });
-
-  test("no name, no flock", () => {
-    expect(summaryFlockView(null, { type: "ducks" })).toBeNull();
-    expect(summaryFlockView(null, { name: "  " })).toBeNull();
-    expect(summaryFlockView(null, undefined)).toBeNull();
   });
 });

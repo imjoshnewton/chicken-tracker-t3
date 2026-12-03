@@ -1,5 +1,6 @@
 import { flockTypeOptions } from "../constants";
 import { compareDateOnly, formatDateOnly, isDateOnly, type DateOnly } from "../date-only";
+import { EGG_COUNT_MAX } from "../limits";
 import { dailyTarget } from "../stats";
 import { formatEggsPerYear, parseEggsPerYear } from "./laying-rate";
 import { NO_VALUE, formatTarget } from "./money";
@@ -249,6 +250,23 @@ function groupRate(f: GroupForm): number | null {
   if (f.storedPerDay !== null && !f.yearEdited) return f.storedPerDay;
   const r = parseEggsPerYear(f.yearText);
   return r.ok ? r.perDay : null;
+}
+
+/** A breed card's collapsed row: its title, the rate line and the bird count. */
+export function groupRowView(f: GroupForm): { title: string; subtitle: string; countLabel: string } {
+  const rate = groupRate(f);
+  const count = parseCount(f.countText) ?? 0;
+  return {
+    title: f.name.trim() || f.breed.trim() || "New breed",
+    subtitle: rate === null ? "Add eggs per year" : `≈ ${formatEggsPerYear(rate)} eggs a year each`,
+    countLabel: plural(count, "hen", "hens"),
+  };
+}
+
+/** The count text after a stepper press: an invalid count counts as 0, and the result stays within 1 to 999. */
+export function stepGroupCount(f: GroupForm, delta: 1 | -1): string {
+  const current = parseCount(f.countText) ?? 0;
+  return String(Math.min(EGG_COUNT_MAX, Math.max(1, current + delta)));
 }
 
 export type GroupField = "breed" | "long" | "count" | "rate";
