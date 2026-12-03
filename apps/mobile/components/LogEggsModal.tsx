@@ -66,7 +66,6 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
 
   const handleSubmit = async () => {
     if (inFlight.current) return;
-    if (count <= 0) { showErrorToast("Add at least 1 egg"); return; }
     // The target (flock, day, values) is captured now and the result applies only to it.
     const input = {
       flockId,
@@ -121,8 +120,8 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Log Eggs</Text>
-          <TouchableOpacity onPress={handleSubmit} disabled={count <= 0 || saving} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel={`Log ${count} egg${count !== 1 ? "s" : ""}`} accessibilityRole="button" accessibilityState={{ disabled: count <= 0 || saving, busy: saving }}>
-            {saving ? <ActivityIndicator color={colors.primary} /> : <Text style={[styles.headerAction, count <= 0 && { opacity: 0.4 }]}>Log</Text>}
+          <TouchableOpacity onPress={handleSubmit} disabled={saving} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel={`Log ${count} egg${count !== 1 ? "s" : ""}`} accessibilityRole="button" accessibilityState={{ disabled: saving, busy: saving }}>
+            {saving ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.headerAction}>Log</Text>}
           </TouchableOpacity>
         </View>
 

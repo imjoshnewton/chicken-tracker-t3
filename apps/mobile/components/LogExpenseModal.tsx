@@ -13,18 +13,12 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { toDateOnly } from "@flocknerd/shared";
+import { expenseCategoryOptions, toDateOnly } from "@flocknerd/shared";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
+import { parseAmount } from "../lib/amount";
 import { showErrorToast } from "../lib/toast";
 import { useCurrentFlock } from "../providers/CurrentFlockProvider";
-
-const EXPENSE_CATEGORIES = [
-  { value: "feed", label: "Feed" },
-  { value: "suplements", label: "Supplements" },
-  { value: "medication", label: "Medication" },
-  { value: "other", label: "Other" },
-];
 
 interface LogExpenseModalProps {
   visible: boolean;
@@ -65,8 +59,8 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
 
   const handleSubmit = async () => {
     if (inFlight.current) return;
-    const numAmount = parseFloat(amount);
-    if (!numAmount || numAmount <= 0) { showErrorToast("Enter a valid amount"); return; }
+    const numAmount = parseAmount(amount);
+    if (numAmount === null) { showErrorToast("Enter a valid amount"); return; }
     const input = {
       flockId,
       date: toDateOnly(date),
@@ -95,7 +89,7 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
     }
   };
 
-  const isValid = amount && parseFloat(amount) > 0;
+  const isValid = parseAmount(amount) !== null;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
@@ -152,7 +146,7 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
           {/* Category */}
           <Text style={styles.label}>Category</Text>
           <View style={styles.categorySelector}>
-            {EXPENSE_CATEGORIES.map((cat) => (
+            {expenseCategoryOptions.map((cat) => (
               <TouchableOpacity
                 key={cat.value}
                 style={[styles.categoryChip, category === cat.value && styles.categoryChipActive]}
