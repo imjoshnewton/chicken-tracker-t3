@@ -27,3 +27,19 @@ export const assertNotificationOwner = async (
     throw new TRPCError({ code: "NOT_FOUND" });
   }
 };
+
+/**
+ * For pages: true when the user owns the (not deleted) flock, false when the
+ * flock is missing or someone else's. Other errors propagate.
+ */
+export const ownsFlock = async (flockId: string, userId: string): Promise<boolean> => {
+  try {
+    await assertFlockOwner(flockId, userId);
+    return true;
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "NOT_FOUND") {
+      return false;
+    }
+    throw error;
+  }
+};

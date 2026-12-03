@@ -12,12 +12,32 @@ const getCategoryTotals = mock(async (..._args: unknown[]) => categoryRows);
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({ withTransaction: async () => undefined }));
-mock.module("../data/logs.repository", () => ({ getBreedTotals }));
-mock.module("../data/expenses.repository", () => ({ getCategoryTotals }));
-mock.module("../data/flocks.repository", () => ({}));
+// Reads used by the flock-level stats; each records that it ran.
+const reads: string[] = [];
+const read = (name: string, value: unknown) => async () => {
+  reads.push(name);
+  return value;
+};
+mock.module("../data/logs.repository", () => ({
+  getBreedTotals,
+  getLogsByFlockAndDateRange: read("logsByRange", []),
+  getAvgLogsByDateRange: read("avg", null),
+  getProductionByMonth: read("production", []),
+  getBreedStatsByDateRange: read("breedStats", []),
+  getLogStatsByDateRange: read("logStats", null),
+}));
+mock.module("../data/expenses.repository", () => ({
+  getCategoryTotals,
+  getExpensesByMonth: read("expensesByMonth", []),
+  getExpensesByCategory: read("expensesByCategory", []),
+}));
+mock.module("../data/flocks.repository", () => ({
+  getFlockBasic: read("flockBasic", { id: "f1", name: "Hens", imageUrl: "" }),
+}));
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
 
-const { getBreedRates, getRangeExpenses } = await import("./stats.service");
+const { getBreedRates, getRangeExpenses, getStats, getExpenseStats, getBreedStats, getFlockSummary } =
+  await import("./stats.service");
 
 const params = { userId: "u1", flockId: "f1", from: "2026-11-01", to: "2026-12-01" };
 
@@ -72,4 +92,35 @@ describe("stats service range reads", () => {
     expect(getCategoryTotals.mock.calls[0]?.slice(1)).toEqual(["f1", "2026-11-01", "2026-12-01"]);
     expect(result).toEqual([{ category: "feed", total: 29.5 }]);
   });
+});
+
+describe("stats service flock reads check ownership", () => {
+  const today = new Date(2026, 11, 2);
+  const calls = {
+    getStats: () =>
+      getStats({ userId: "u2", flockId: "f1", range: { from: today, to: today }, today }),
+    getExpenseStats: () => getExpenseStats({ userId: "u2", flockId: "f1", today, numMonths: 6 }),
+    getBreedStats: () => getBreedStats({ userId: "u2", flockId: "f1", today }),
+    getFlockSummary: () => getFlockSummary({ userId: "u2", flockId: "f1", month: "11", year: "2026" }),
+  };
+
+  beforeEach(() => {
+    ownerError = null;
+    reads.length = 0;
+    assertFlockOwner.mockClear();
+  });
+
+  for (const [name, call] of Object.entries(calls)) {
+    test(`${name}: another user's flock is NOT_FOUND and nothing is read`, async () => {
+      ownerError = new TRPCError({ code: "NOT_FOUND" });
+      expect(await code(call())).toBe("NOT_FOUND");
+      expect(reads).toEqual([]);
+      expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u2"]);
+    });
+
+    test(`${name}: the owner reads`, async () => {
+      await call();
+      expect(reads.length).toBeGreaterThan(0);
+    });
+  }
 });

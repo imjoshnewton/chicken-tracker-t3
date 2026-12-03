@@ -17,7 +17,7 @@ const assertFlockOwner = mock(async (flockId: string, userId: string) => {
 });
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
 
-const { assertBreedOwner, assertNotificationOwner } = await import(
+const { assertBreedOwner, assertNotificationOwner, ownsFlock } = await import(
   "./ownership.service"
 );
 
@@ -47,5 +47,21 @@ describe("assertNotificationOwner", () => {
     notFound(assertNotificationOwner("n1", "u2")));
   test("own notification passes", async () => {
     await assertNotificationOwner("n1", "u1");
+  });
+});
+
+describe("ownsFlock", () => {
+  test("true for the owner", async () => {
+    expect(await ownsFlock("f1", "u1")).toBe(true);
+  });
+  test("false for another user or a missing flock", async () => {
+    expect(await ownsFlock("f1", "u2")).toBe(false);
+    expect(await ownsFlock("missing", "u1")).toBe(false);
+  });
+  test("other errors propagate", async () => {
+    assertFlockOwner.mockImplementationOnce(async () => {
+      throw new Error("db down");
+    });
+    await expect(ownsFlock("f1", "u1")).rejects.toThrow("db down");
   });
 });

@@ -1,4 +1,7 @@
+import { currentUsr } from "@lib/auth";
+import { notFound } from "next/navigation";
 import * as statsService from "../../../../../services/stats.service";
+import { ownsFlock } from "../../../../../services/ownership.service";
 import FlockSummary from "./FlockSummary";
 
 export const metadata = {
@@ -14,8 +17,14 @@ export default async function Summary(props: any) {
   const month = searchParams?.month as string;
   const year = searchParams?.year as string;
 
+  const user = await currentUsr();
+  if (typeof flockId !== "string" || !user?.id || !(await ownsFlock(flockId, user.id))) {
+    notFound();
+  }
+
   const summary = await statsService.getFlockSummary({
-    flockId: typeof flockId == "string" ? flockId : "",
+    userId: user.id,
+    flockId,
     month: typeof month == "string" ? month : "",
     year: typeof year == "string" ? year : "",
   });
