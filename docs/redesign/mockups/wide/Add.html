@@ -100,7 +100,16 @@ a{color:#385968}a:hover{color:#24353D}
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":880}}'>
-
+class Component extends DCLogic {
+state = { cat: 'Feed' };
+renderVals() {
+const names = ['Feed', 'Bedding', 'Healthcare', 'Supplements', 'Equipment', 'Other'];
+return { cats: names.map((n) => {
+const on = n === this.state.cat;
+return { label: n, on: on, bg: on ? '#385968' : '#FFFFFF', fg: on ? '#FFFFFF' : '#385968', border: on ? '#385968' : '#EFE6DF', pick: () => this.setState({ cat: n }) };
+}) };
+}
+}
 </script>
 </body>
 </html>
