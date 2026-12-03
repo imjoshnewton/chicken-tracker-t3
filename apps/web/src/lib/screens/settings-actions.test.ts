@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createSignOutGate } from "@flocknerd/shared";
+import { createDefaultFlockChooser, createSignOutGate } from "@flocknerd/shared";
 import { FLOCK_COOKIE, clearCookie, readCookie, writeCookie } from "../shell/cookies";
 import { selectedFlockSnapshot, selectedFlockStore } from "../shell/selected-flock-store";
-import { profileSubmission, signOutDeps, type SelectionSnapshot } from "./settings-actions";
+import { canSaveDefaultFlock, profileSubmission, saveDefaultFlock, signOutDeps, type SelectionSnapshot } from "./settings-actions";
 
 describe("profileSubmission", () => {
   test("trims the name; no photo sends an empty image", () => {
@@ -223,5 +223,53 @@ describe("restore against the real store and cookie", () => {
     expect(readCookie(FLOCK_COOKIE)).toBe("B");
     expect(assignments).toContain("fn-flock=; Path=/; Max-Age=0; SameSite=Lax");
     expect(assignments.at(-1)).toStartWith("fn-flock=B;");
+  });
+});
+
+describe("default flock: choosing a radio saves nothing, Save sends once", () => {
+  function harness() {
+    const sends: string[] = [];
+    const sendResolvers: (() => void)[] = [];
+    const chooser = createDefaultFlockChooser({
+      send: (id) => {
+        sends.push(id);
+        return new Promise<void>((res) => sendResolvers.push(res));
+      },
+      reload: () => Promise.resolve(true),
+      onSaved: () => {},
+      onSendError: () => {},
+      onChange: () => {},
+    });
+    return { chooser, sends, sendResolvers };
+  }
+
+  test("canSaveDefaultFlock: only a different flock, and not while saving", () => {
+    expect(canSaveDefaultFlock("f2", "f1", false)).toBe(true);
+    expect(canSaveDefaultFlock("f1", "f1", false)).toBe(false);
+    expect(canSaveDefaultFlock(null, "f1", false)).toBe(false);
+    expect(canSaveDefaultFlock("f2", null, false)).toBe(true);
+    expect(canSaveDefaultFlock("f2", "f1", true)).toBe(false);
+  });
+
+  test("moving the selection (arrow keys) sends nothing; Save sends the selection once", async () => {
+    const h = harness();
+    // Selection changes are local state only: f2, then f3, then f2 again.
+    let selected: string | null = "f1";
+    for (const id of ["f2", "f3", "f2"]) selected = id;
+    expect(h.sends).toEqual([]);
+
+    const first = saveDefaultFlock(h.chooser, selected, "f1");
+    const second = saveDefaultFlock(h.chooser, selected, "f1");
+    expect(h.sends).toEqual(["f2"]);
+    h.sendResolvers[0]!();
+    await Promise.all([first, second]);
+    expect(h.sends).toEqual(["f2"]);
+  });
+
+  test("Save on the current default sends nothing", async () => {
+    const h = harness();
+    await saveDefaultFlock(h.chooser, "f1", "f1");
+    await saveDefaultFlock(h.chooser, null, "f1");
+    expect(h.sends).toEqual([]);
   });
 });

@@ -123,7 +123,6 @@ function ProfileBody({
 
   const nameId = `${id}-name`;
   const errorId = `${id}-error`;
-  const saveBlocked = saving || photo.uploading;
 
   return (
     <form noValidate onSubmit={(e) => void submit(e)} className="flex min-w-0 flex-col gap-3.5">
@@ -163,7 +162,8 @@ function ProfileBody({
       <PrimaryButton
         type="submit"
         aria-busy={saving || undefined}
-        aria-disabled={saveBlocked || undefined}
+        // Not while uploading: Save waits for the upload, then sends.
+        aria-disabled={saving || undefined}
         className={ARIA_DISABLED}
       >
         {saving ? "Saving…" : "Save profile"}

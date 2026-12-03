@@ -19,7 +19,7 @@ import { Segmented } from "../ui/Segmented";
 import { DefaultFlockDialog } from "./DefaultFlockDialog";
 import { ProfileCard, type SettingsProfile } from "./ProfileCard";
 import { ProfileDialog } from "./ProfileDialog";
-import { SettingsRow } from "./SettingsRow";
+import { SettingsRow, SettingsRows } from "./SettingsRow";
 
 const TITLE_ID = "settings-title";
 
@@ -116,28 +116,32 @@ export function SettingsScreen({ profile, userId }: { profile: SettingsProfile; 
         </div>
         <div className="flex min-w-0 flex-[1.8_1_460px] flex-col gap-5">
           <Card title="Flock" className="!gap-1">
-            <SettingsRow
-              title="Default flock"
-              subtitle="Opens on the Today screen"
-              value={defaultValue}
-              // Once a sign out is under way no new default is saved.
-              disabled={signOutActive || (!userLoaded && !userFailed)}
-              onClick={(e) => {
-                if (gate.active()) return;
-                if (userFailed) {
-                  void userQuery.refetch();
-                  return;
-                }
-                if (!userLoaded) return;
-                defaultRowRef.current = e.currentTarget;
-                setDefaultOpen(true);
-              }}
-            />
+            <SettingsRows>
+              <SettingsRow
+                title="Default flock"
+                subtitle="Opens on the Today screen"
+                value={defaultValue}
+                // Once a sign out is under way no new default is saved.
+                disabled={signOutActive || (!userLoaded && !userFailed)}
+                onClick={(e) => {
+                  if (gate.active()) return;
+                  if (userFailed) {
+                    void userQuery.refetch();
+                    return;
+                  }
+                  if (!userLoaded) return;
+                  defaultRowRef.current = e.currentTarget;
+                  setDefaultOpen(true);
+                }}
+              />
+            </SettingsRows>
           </Card>
           <Card title="App" className="!gap-1">
-            <SettingsRow title="Appearance">
-              <Segmented label="Appearance" options={APPEARANCE_OPTIONS} value={appearance} onChange={setAppearance} />
-            </SettingsRow>
+            <SettingsRows>
+              <SettingsRow title="Appearance">
+                <Segmented label="Appearance" options={APPEARANCE_OPTIONS} value={appearance} onChange={setAppearance} />
+              </SettingsRow>
+            </SettingsRows>
           </Card>
         </div>
       </div>

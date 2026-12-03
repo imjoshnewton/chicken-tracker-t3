@@ -60,3 +60,21 @@ export function signOutDeps(d: {
     onChange: (waiting: boolean) => d.onChange(waiting),
   };
 }
+
+/** Save is offered only for a flock other than the current default, and not while a save runs. */
+export function canSaveDefaultFlock(selected: string | null, currentDefault: string | null, busy: boolean): boolean {
+  return !busy && selected !== null && selected !== currentDefault;
+}
+
+/**
+ * The default-flock dialog's Save: sends the selected flock through the chooser, which ignores a
+ * second call while one is saving. Moving the selection itself never sends.
+ */
+export async function saveDefaultFlock(
+  chooser: { choose(id: string): Promise<void>; busy(): boolean },
+  selected: string | null,
+  currentDefault: string | null,
+): Promise<void> {
+  if (!canSaveDefaultFlock(selected, currentDefault, chooser.busy()) || selected === null) return;
+  await chooser.choose(selected);
+}

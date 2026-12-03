@@ -10,6 +10,9 @@ import { MdLogout, MdManageAccounts } from "react-icons/md";
 import { useClerk, useUser } from "@clerk/nextjs";
 
 import { Button } from "@components/ui/button";
+
+import { clearCookie, FLOCK_COOKIE } from "../../lib/shell/cookies";
+import { selectedFlockStore } from "../../lib/shell/selected-flock-store";
 import {
   Popover,
   PopoverContent,
@@ -118,6 +121,9 @@ export function AccountMenu({
             setIsSigningOut(true);
 
             try {
+              // The next person on this browser starts on their own default flock.
+              clearCookie(FLOCK_COOKIE);
+              selectedFlockStore.clear();
               await signOut({
                 redirectUrl: "/",
               });

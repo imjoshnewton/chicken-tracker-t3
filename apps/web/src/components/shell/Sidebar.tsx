@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LuPlus } from "react-icons/lu";
+import { clearCookie, FLOCK_COOKIE } from "../../lib/shell/cookies";
 import { primaryNav, secondaryNav, type NavKey } from "../../lib/shell/nav";
+import { selectedFlockStore } from "../../lib/shell/selected-flock-store";
 import { useAddDialog } from "../homestead/add/AddDialogProvider";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 import { FlockSwitcher } from "./FlockSwitcher";
@@ -28,6 +30,9 @@ export function SignOutButton({ className }: { className: string }) {
       onClick={async () => {
         setPending(true);
         try {
+          // The next person on this browser starts on their own default flock.
+          clearCookie(FLOCK_COOKIE);
+          selectedFlockStore.clear();
           await signOut({ redirectUrl: "/" });
           router.replace("/");
         } finally {

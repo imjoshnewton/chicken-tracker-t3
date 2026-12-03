@@ -6,12 +6,18 @@ import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
 
 const ROW = "flex min-h-[3.75rem] w-full min-w-0 flex-wrap items-center gap-3 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-hs-divider";
 
+/** Holds a card's rows, so "rows after the first" counts rows only (not the card's title). */
+export function SettingsRows({ children }: { children: ReactNode }) {
+  return <div className="flex min-w-0 flex-col">{children}</div>;
+}
+
 /** Visible busy state for a control kept focusable (`aria-disabled`, not `disabled`). */
 const ARIA_DISABLED = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
 
 /**
  * A settings row: title (and subtitle) on the left, then a value with a chevron when the whole row
- * is a button, or `children` (an inline control). Rows after the first get a divider.
+ * is a button, or `children` (an inline control). Inside `SettingsRows`, rows after the first get a
+ * divider.
  */
 export function SettingsRow({
   title,
