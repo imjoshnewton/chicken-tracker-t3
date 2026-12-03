@@ -1,5 +1,5 @@
 import { useUser } from "@clerk/clerk-expo";
-import { addDaysDateOnly, dailyTarget, formatDateOnly, utcTimestamp, type DateOnly } from "@flocknerd/shared";
+import { dailyTarget, formatDateOnly, utcTimestamp, type DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,12 +36,12 @@ import { useTodayOnFocus } from "../../../hooks/useToday";
 import { createChoreCompletions, type ChoreCompletion, type CompletionState } from "../../../lib/choreCompletions";
 import { choreToggleAction, idsToSettle, withTaskCompleted } from "../../../lib/choreRows";
 import { logStatus, type JustLogged } from "../../../lib/logStatus";
+import { refreshAfterLog, totalsRangeFor } from "../../../lib/refresh";
 import { showErrorToast } from "../../../lib/toast";
 import {
   buildDailySeries,
   buildWeekChart,
   choresForToday,
-  notQueryFor,
   prefillCount,
   sevenDayAverage,
   weekPercent,
@@ -71,7 +71,7 @@ export default function TodayScreen() {
 
   const utils = trpc.useUtils();
   const totalsQuery = trpc.stats.getDailyTotals.useQuery(
-    { flockId: flockId ?? "", from: addDaysDateOnly(today, -7), to: addDaysDateOnly(today, 1) },
+    totalsRangeFor(flockId ?? "", today),
     { enabled: !!flockId },
   );
   const flockQuery = trpc.flocks.getFlock.useQuery({ flockId: flockId ?? "" }, { enabled: !!flockId });
@@ -207,11 +207,6 @@ export default function TodayScreen() {
     if (inFlight.current || !flockId || !key || !series || status.buttonDisabled) return;
     // The target is captured now; the result applies only to it.
     const captured = { key, flockId, date: today, count, totalBefore: todayTotal };
-    const totalsInput = {
-      flockId: captured.flockId,
-      from: addDaysDateOnly(captured.date, -7),
-      to: addDaysDateOnly(captured.date, 1),
-    };
     inFlight.current = true;
     setLogging(true);
     const release = beginSave();
@@ -222,25 +217,10 @@ export default function TodayScreen() {
         showErrorToast("Couldn't log eggs. Try again.");
         return;
       }
-      let refreshed = true;
-      try {
-        // fetch (unlike invalidate) rejects when the refetch fails.
-        await utils.stats.getDailyTotals.fetch(totalsInput, { staleTime: 0 });
-      } catch {
-        refreshed = false;
-      }
+      // A fresh read of the day's totals (any read started before the save is cancelled first); the other
+      // queries a log changes are invalidated without holding the lock or the hero.
+      const refreshed = await refreshAfterLog(utils, captured.flockId, captured.date);
       recordLogged(captured, refreshed);
-      // Not awaited: the save is done, so the lock and the hero are released now. The range just fetched is
-      // skipped (other ranges still refresh); after a failed fetch everything is invalidated so it retries.
-      void Promise.all([
-        utils.stats.getDailyTotals.invalidate(undefined, refreshed ? { predicate: notQueryFor(totalsInput) } : undefined),
-        utils.stats.getStats.invalidate(),
-        utils.flocks.getFlock.invalidate(),
-        utils.logs.getLogs.invalidate(),
-        utils.logs.getLogsByFlock.invalidate(),
-      ]).catch(() => {
-        // The log is saved; stale queries refresh on their next fetch.
-      });
     } finally {
       inFlight.current = false;
       setLogging(false);

@@ -1,10 +1,10 @@
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
-import { addDaysDateOnly, type DateOnly } from "@flocknerd/shared";
+import { type DateOnly } from "@flocknerd/shared";
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 
 import { showErrorToast } from "../../lib/toast";
-import { notQueryFor } from "../../lib/today";
+import { refreshAfterLog } from "../../lib/refresh";
 import { trpc } from "../../lib/trpc";
 import { useCurrentFlock } from "../../providers/CurrentFlockProvider";
 import { useTheme } from "../../providers/ThemeProvider";
@@ -214,11 +214,6 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
       notes: draft.notes.trim(),
       totalBefore: latest.current.dayTotal(draft.date),
     };
-    const totalsInput = {
-      flockId: captured.flockId,
-      from: addDaysDateOnly(captured.date, -7),
-      to: addDaysDateOnly(captured.date, 1),
-    };
     inFlight.current = true;
     setSaving(true);
     const release = beginSave();
@@ -235,29 +230,13 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
         showErrorToast("Couldn't log eggs. Try again.");
         return;
       }
-      let refreshed = true;
-      try {
-        // fetch (unlike invalidate) rejects when the refetch fails.
-        await utils.stats.getDailyTotals.fetch(totalsInput, { staleTime: 0 });
-      } catch {
-        refreshed = false;
-      }
+      // A fresh read of the logged day's totals; the other queries a log changes are invalidated without waiting.
+      const refreshed = await refreshAfterLog(utils, captured.flockId, captured.date);
       latest.current.onLogged(
         { flockId: captured.flockId, date: captured.date, count: captured.count, totalBefore: captured.totalBefore },
         refreshed,
       );
       sheet.current?.dismiss();
-      // Not awaited: the save is done, so the lock and the sheet's busy state are released now. The range just
-      // fetched is skipped (other ranges still refresh); after a failed fetch everything is invalidated so it retries.
-      void Promise.all([
-        utils.stats.getDailyTotals.invalidate(undefined, refreshed ? { predicate: notQueryFor(totalsInput) } : undefined),
-        utils.stats.getStats.invalidate(),
-        utils.flocks.getFlock.invalidate(),
-        utils.logs.getLogs.invalidate(),
-        utils.logs.getLogsByFlock.invalidate(),
-      ]).catch(() => {
-        // The log is saved; stale lists refresh on their next fetch.
-      });
     } finally {
       inFlight.current = false;
       setSaving(false);
