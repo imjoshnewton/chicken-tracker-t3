@@ -13,9 +13,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { BackHandler, StyleSheet, Text, View } from "react-native";
+import {
+  BackHandler,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { sheetSideInset } from "../../lib/layout";
 import { useTheme } from "../../providers/ThemeProvider";
 import { IconButton } from "./IconButton";
 
@@ -42,6 +49,7 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
 ) {
   const { colors, type, radius } = useTheme();
   const { bottom } = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const modalRef = useRef<BottomSheetModal>(null);
   const [presented, setPresented] = useState(false);
 
@@ -95,6 +103,7 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustResize"
+      style={{ marginHorizontal: sheetSideInset(width) }}
       backdropComponent={renderBackdrop}
       onDismiss={handleDismiss}
       accessibilityLabel={accessibilityLabel ?? title}
