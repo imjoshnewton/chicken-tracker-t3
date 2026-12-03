@@ -31,6 +31,7 @@ import {
 import { trendsWindow } from "../../../../lib/trends";
 import { trpc } from "../../../../lib/trpc";
 import { useChoreCompletions } from "../../../../providers/ChoreCompletionsProvider";
+import { useCurrentFlock } from "../../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../../providers/ThemeProvider";
 
 function isNotFound(error: { data?: { code?: string } | null } | null | undefined): boolean {
@@ -62,6 +63,13 @@ export default function FlockScreen() {
   // Completions go through the app-wide controller, so a chore pending on Today (undo window or saving) can't be
   // edited here.
   const { states: choreStates, controller: chores } = useChoreCompletions();
+  // A breed save closes its form before the refresh after it finishes (the lock is still held then); opening the
+  // form in that window would fill it from the pre-save breed, so taps wait for the lock.
+  const { isSaving } = useCurrentFlock();
+  const openBreedForm = (breed: FlockBreed | undefined) => {
+    if (isSaving()) return;
+    setBreedForm({ open: true, breed });
+  };
 
   type Flock = NonNullable<typeof flockQuery.data>;
   type Task = Flock["tasks"][number];
@@ -147,9 +155,9 @@ export default function FlockScreen() {
         <View style={styles.section}>
           <SectionHeader
             title="Breeds"
-            action={{ label: "Add breed", onPress: () => setBreedForm({ open: true, breed: undefined }) }}
+            action={{ label: "Add breed", onPress: () => openBreedForm(undefined) }}
           />
-          <BreedList rows={rows} onPress={(row) => setBreedForm({ open: true, breed: row.breed })} />
+          <BreedList rows={rows} onPress={(row) => openBreedForm(row.breed)} />
           {ratesQuery.data === undefined && ratesQuery.isError && !ratesQuery.isFetching ? (
             <StateCard
               message="Couldn't load eggs a day by breed."
