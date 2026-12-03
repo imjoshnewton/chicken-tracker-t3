@@ -217,15 +217,18 @@ export type UploadOutcome = "ok" | "failed";
 
 /**
  * Tracks a photo upload so Save can wait for it: `start` when it begins, `uploaded` when its URL arrives, `end` when
- * it settles. `settled()` resolves "ok" when no upload runs, else the running upload's outcome.
+ * it settles. `settled()` resolves the running upload's outcome, else "failed" while the last upload failed, else
+ * "ok". A failure stays until a new upload starts (and succeeds) or `discard` drops the failed pick.
  */
 export function createUploadTracker(): {
   start(): void;
   uploaded(): void;
   end(): void;
+  discard(): void;
   settled(): Promise<UploadOutcome>;
 } {
   let running: { promise: Promise<UploadOutcome>; resolve(o: UploadOutcome): void; ok: boolean } | null = null;
+  let failed = false;
   return {
     start() {
       if (running) return;
@@ -234,15 +237,28 @@ export function createUploadTracker(): {
         resolve = r;
       });
       running = { promise, resolve, ok: false };
+      failed = false;
     },
     uploaded() {
       if (running) running.ok = true;
     },
     end() {
       const r = running;
+      if (!r) return;
       running = null;
-      r?.resolve(r.ok ? "ok" : "failed");
+      failed = !r.ok;
+      r.resolve(r.ok ? "ok" : "failed");
     },
-    settled: () => running?.promise ?? Promise.resolve("ok"),
+    discard() {
+      if (!running) failed = false;
+    },
+    settled: () => running?.promise ?? Promise.resolve(failed ? "failed" : "ok"),
   };
+}
+
+/** Waits for the photo upload; true when Save may send, else calls `refuse` (the upload failed) and returns false. */
+export async function photoGate(settled: () => Promise<UploadOutcome>, refuse: () => void): Promise<boolean> {
+  if ((await settled()) === "ok") return true;
+  refuse();
+  return false;
 }

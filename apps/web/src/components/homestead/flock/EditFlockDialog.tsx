@@ -123,10 +123,9 @@ function EditFlockBody({
       setFieldError(null);
       setFailure(null);
       setSaving(true);
-      if ((await photo.settled()) === "failed") {
-        // The picked photo didn't upload: send nothing; its error stays shown under the photo.
+      if (!(await photo.ready())) {
+        // The picked photo didn't upload: send nothing; the photo field says why and offers a retry or a keep.
         setSaving(false);
-        photo.chooseRef.current?.focus();
         return;
       }
       const latest = formRef.current;
@@ -236,6 +235,7 @@ function EditFlockBody({
         onBusyChange={photo.onBusyChange}
         disabled={busy}
         chooseRef={photo.chooseRef}
+        {...photo.fieldState}
       />
 
       {failure === "save" ? <FieldError>Couldn&apos;t save the flock. Try again.</FieldError> : null}

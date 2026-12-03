@@ -91,10 +91,9 @@ function ProfileBody({
       setFieldError(null);
       setFailed(false);
       setSaving(true);
-      if ((await photo.settled()) === "failed") {
-        // The picked photo didn't upload: send nothing; its error stays shown under the photo.
+      if (!(await photo.ready())) {
+        // The picked photo didn't upload: send nothing; the photo field says why and offers a retry or a keep.
         setSaving(false);
-        photo.chooseRef.current?.focus();
         return;
       }
       const result = profileSubmission(formRef.current, image());
@@ -154,6 +153,7 @@ function ProfileBody({
         onBusyChange={photo.onBusyChange}
         disabled={saving}
         chooseRef={photo.chooseRef}
+        {...photo.fieldState}
       />
 
       {failed ? <FieldError>Couldn&apos;t save your profile. Try again.</FieldError> : null}

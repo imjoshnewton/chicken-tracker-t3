@@ -7,6 +7,7 @@ import {
   breedSubmission,
   createBreedSaveFlow,
   createUploadTracker,
+  photoGate,
   createSubmitGuard,
   editYearText,
   flockFormFrom,
@@ -448,5 +449,67 @@ describe("createUploadTracker", () => {
     t.uploaded();
     t.end();
     expect(await again).toBe("ok");
+  });
+
+  test("a failed upload stays failed after it ends, for every wait", async () => {
+    const t = createUploadTracker();
+    t.start();
+    t.end();
+    expect(await t.settled()).toBe("failed");
+    expect(await t.settled()).toBe("failed");
+  });
+
+  test("discarding a failed upload settles ok", async () => {
+    const t = createUploadTracker();
+    t.start();
+    t.end();
+    t.discard();
+    expect(await t.settled()).toBe("ok");
+  });
+
+  test("a successful replacement upload clears the failure", async () => {
+    const t = createUploadTracker();
+    t.start();
+    t.end();
+    t.start();
+    t.uploaded();
+    t.end();
+    expect(await t.settled()).toBe("ok");
+  });
+
+  test("discard does nothing while an upload runs", async () => {
+    const t = createUploadTracker();
+    t.start();
+    t.discard();
+    const wait = t.settled();
+    t.end();
+    expect(await wait).toBe("failed");
+  });
+});
+
+describe("photoGate", () => {
+  test("refuses Save while the upload is failed and sends exactly once after discard", async () => {
+    const t = createUploadTracker();
+    let sent = 0;
+    let refused = 0;
+    const save = async () => {
+      if (await photoGate(t.settled, () => refused++)) sent++;
+    };
+    t.start();
+    t.end();
+    await save();
+    await save();
+    expect(sent).toBe(0);
+    expect(refused).toBe(2);
+    t.discard();
+    await save();
+    expect(sent).toBe(1);
+    expect(refused).toBe(2);
+  });
+
+  test("passes at once when no upload ran", async () => {
+    let refused = 0;
+    expect(await photoGate(createUploadTracker().settled, () => refused++)).toBe(true);
+    expect(refused).toBe(0);
   });
 });

@@ -224,13 +224,10 @@ function BreedBody({
       setFieldError(null);
       setDeleteFailed(false);
       setWaiting(true);
-      const upload = await photo.settled();
+      const photoOk = await photo.ready();
       setWaiting(false);
-      if (upload === "failed") {
-        // The picked photo didn't upload: send nothing; its error stays shown under the photo.
-        photo.chooseRef.current?.focus();
-        return;
-      }
+      // The picked photo didn't upload: send nothing; the photo field says why and offers a retry or a keep.
+      if (!photoOk) return;
       const latest = formRef.current;
       const result = breedSubmission(latest, breed, flockId, photo.uploadedRef.current);
       if (!result.ok) {
@@ -388,6 +385,7 @@ function BreedBody({
         onBusyChange={photo.onBusyChange}
         disabled={busy}
         chooseRef={photo.chooseRef}
+        {...photo.fieldState}
       />
 
       {saveState === "failed" ? <FieldError>Couldn&apos;t save the breed. Try again.</FieldError> : null}
