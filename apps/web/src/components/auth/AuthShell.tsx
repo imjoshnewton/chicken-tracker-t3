@@ -6,13 +6,13 @@ import { FOCUS_RING_ON_HERO } from "../homestead/ui/Buttons";
 import { ChickenMark } from "../shell/ChickenMark";
 
 /**
- * Sign in and sign up: the teal brand panel beside (or, on a narrow window, above) the form column.
+ * Sign in and sign up: the teal brand panel beside the form column from `wide`, and a 400 px banner above it below.
  * The panel keeps its hero fill in Light and Dark. The form supplies the page's one `h1`, `id="auth-title"`.
  */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-wrap">
-      <header className="flex min-w-0 flex-[1_1_420px] flex-col items-center justify-center gap-[18px] rounded-b-[36px] bg-hs-hero px-6 py-10 text-center text-hs-hero-text wide:rounded-none wide:p-12">
+    <div className="flex min-h-dvh flex-wrap content-start wide:flex-nowrap">
+      <header className="flex min-h-[25rem] min-w-0 flex-[1_1_420px] flex-col items-center justify-center gap-[18px] rounded-b-[36px] bg-hs-hero px-6 py-10 text-center text-hs-hero-text wide:min-h-0 wide:rounded-none wide:p-12">
         <Link href="/" aria-label="FlockNerd home" className={`rounded-2xl ${FOCUS_RING_ON_HERO}`}>
           <ChickenMark width={170} height={220} className="h-[142px] w-[110px] wide:h-[220px] wide:w-[170px]" />
         </Link>

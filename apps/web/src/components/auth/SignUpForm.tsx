@@ -32,6 +32,8 @@ export function SignUpForm({ redirectUrl }: { redirectUrl: string }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const codeRef = useRef<HTMLInputElement>(null);
+  // Set once the session is active: the form stays busy until navigation unmounts it.
+  const signedInRef = useRef(false);
 
   const fullNamePreview = useMemo(() => {
     return [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
@@ -54,12 +56,13 @@ export function SignUpForm({ redirectUrl }: { redirectUrl: string }) {
         router.replace(redirectUrl);
       },
     });
+    signedInRef.current = true;
   };
 
   const handleCreateAccount = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!isLoaded || submitGuard.busy()) {
+    if (!isLoaded || submitGuard.busy() || signedInRef.current) {
       return;
     }
 
@@ -85,7 +88,7 @@ export function SignUpForm({ redirectUrl }: { redirectUrl: string }) {
       } catch (err) {
         setError(getClerkErrorMessage(err));
       } finally {
-        setIsSubmitting(false);
+        if (!signedInRef.current) setIsSubmitting(false);
       }
     });
   };
@@ -93,7 +96,7 @@ export function SignUpForm({ redirectUrl }: { redirectUrl: string }) {
   const handleVerifyEmail = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!isLoaded || submitGuard.busy()) {
+    if (!isLoaded || submitGuard.busy() || signedInRef.current) {
       return;
     }
 
@@ -115,13 +118,13 @@ export function SignUpForm({ redirectUrl }: { redirectUrl: string }) {
       } catch (err) {
         setError(getClerkErrorMessage(err));
       } finally {
-        setIsSubmitting(false);
+        if (!signedInRef.current) setIsSubmitting(false);
       }
     });
   };
 
   const handleResend = async () => {
-    if (!isLoaded || resendGuard.busy()) {
+    if (!isLoaded || resendGuard.busy() || signedInRef.current) {
       return;
     }
 

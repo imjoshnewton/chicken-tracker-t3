@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,11 +27,13 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Set once the session is active: the form stays busy until navigation unmounts it.
+  const signedInRef = useRef(false);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!isLoaded || guard.busy()) {
+    if (!isLoaded || guard.busy() || signedInRef.current) {
       return;
     }
 
@@ -57,10 +59,11 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
             router.replace(redirectUrl);
           },
         });
+        signedInRef.current = true;
       } catch (err) {
         setError(getClerkErrorMessage(err));
       } finally {
-        setIsSubmitting(false);
+        if (!signedInRef.current) setIsSubmitting(false);
       }
     });
   };

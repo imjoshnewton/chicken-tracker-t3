@@ -34,6 +34,22 @@ describe("getDefaultSignInRedirect", () => {
   test("a path that would read as another host falls back to the app", () => {
     expect(getDefaultSignInRedirect("https://flocknerd.com//example.com")).toBe("/app");
   });
+
+  test("a backslash host stays on the site", () => {
+    expect(getDefaultSignInRedirect("/\\evil.com")).toBe("/");
+  });
+
+  test("another site's URL keeps only its path", () => {
+    expect(getDefaultSignInRedirect("https://evil.com")).toBe("/");
+  });
+
+  test("a script URL falls back to the app", () => {
+    expect(getDefaultSignInRedirect("javascript:alert(1)")).toBe("/app");
+  });
+
+  test("a tab-split protocol-relative URL stays on the site", () => {
+    expect(getDefaultSignInRedirect("/\t/evil.com")).toBe("/");
+  });
 });
 
 describe("getDefaultSignUpRedirect", () => {
