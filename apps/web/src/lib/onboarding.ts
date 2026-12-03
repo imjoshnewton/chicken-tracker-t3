@@ -113,10 +113,6 @@ export function appEntryRedirect(x: {
   return null;
 }
 
-export function clampFlockOnboardingStep(step: number): number {
-  return Math.min(Math.max(step, 1), FLOCK_ONBOARDING_STEP_COUNT);
-}
-
 export function isFlockOnboardingComplete(userLike: {
   onboardingCompletedAt?: string | null;
 }) {

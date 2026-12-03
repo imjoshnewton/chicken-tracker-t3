@@ -66,15 +66,16 @@ export function OnboardingScreen({
   const stepProps = { context, onBack, onDone };
 
   switch (currentStep) {
-    case 1:
-      return <WelcomeStep key={currentStep} {...stepProps} />;
     case 2:
       return <FirstFlockStep key={currentStep} {...stepProps} />;
     case 3:
       return <BreedGroupsStep key={currentStep} {...stepProps} flockName={flockName} flockBreeds={breeds} />;
     case 4:
       return <FirstEggLogStep key={currentStep} {...stepProps} flockName={flockName} breeds={breeds} />;
-    default:
+    case 5:
       return <SummaryStep key={currentStep} {...stepProps} flock={flock} breeds={breeds} />;
+    // Step 1, and anything the page failed to clamp: never the summary (its Continue finishes onboarding).
+    default:
+      return <WelcomeStep key={currentStep} {...stepProps} />;
   }
 }

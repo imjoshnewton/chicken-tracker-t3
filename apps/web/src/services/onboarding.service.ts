@@ -3,7 +3,6 @@ import { db } from "@lib/db";
 import { withTransaction } from "@lib/db/utils";
 import {
   breedGroupListSchema,
-  clampFlockOnboardingStep,
   firstEggLogSchema,
   firstFlockSchema,
   flockWelcomeSchema,
@@ -19,6 +18,7 @@ import * as flocksRepo from "../data/flocks.repository";
 import * as logsRepo from "../data/logs.repository";
 import * as onboardingRepo from "../data/onboarding.repository";
 import { TRPCError } from "@trpc/server";
+import { clampOnboardingStep } from "@flocknerd/shared";
 
 type DBOrTx = Parameters<typeof flocksRepo.getFlockBasic>[0];
 
@@ -76,7 +76,7 @@ async function getRequiredState(userId: string) {
 }
 
 function getNextUnlockedStep(currentStep: number | null | undefined, nextStep: number) {
-  return clampFlockOnboardingStep(Math.max(currentStep ?? 1, nextStep));
+  return clampOnboardingStep(Math.max(currentStep ?? 1, nextStep));
 }
 
 export async function getOnboardingState(userId: string) {
@@ -344,7 +344,7 @@ export async function completeOnboarding(userId: string) {
     defaultFlock,
     onboardingStartedAt: existing.onboardingStartedAt ?? nowIsoString(),
     onboardingCompletedAt: nowIsoString(),
-    onboardingCurrentStep: clampFlockOnboardingStep(5),
+    onboardingCurrentStep: clampOnboardingStep(5),
     onboardingContext: existing.onboardingContext,
   });
 

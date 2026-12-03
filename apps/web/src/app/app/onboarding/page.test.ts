@@ -60,4 +60,15 @@ describe("onboarding page step", () => {
     expect(props.currentStep).toBe(3);
     expect(props.unlockedStep).toBe(3);
   });
+
+  test("a fractional step truncates to a whole step", async () => {
+    saved = { context: {}, defaultFlock: null };
+    expect((await renderProps({ step: "2.5" })).currentStep).toBe(2);
+  });
+
+  test("a step that isn't a number resumes at the unlocked step", async () => {
+    saved = { context: {}, defaultFlock: null };
+    expect((await renderProps({ step: "abc" })).currentStep).toBe(3);
+    expect((await renderProps({ step: "Infinity" })).currentStep).toBe(3);
+  });
 });
