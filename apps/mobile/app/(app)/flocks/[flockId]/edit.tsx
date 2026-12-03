@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { flockTypeOptions } from "@flocknerd/shared";
 
 import { FlockPhoto } from "../../../../components/flock/FlockPhoto";
 import { Chip, PrimaryButton, PushedHeader, ScreenColumn, StateCard } from "../../../../components/ui";
@@ -22,13 +23,6 @@ import { showErrorToast } from "../../../../lib/toast";
 import { trpc } from "../../../../lib/trpc";
 import { useCurrentFlock } from "../../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../../providers/ThemeProvider";
-
-const FLOCK_TYPES = [
-  { value: "chickens", label: "Chickens" },
-  { value: "ducks", label: "Ducks" },
-  { value: "quail", label: "Quail" },
-  { value: "other", label: "Other" },
-];
 
 function isNotFound(error: { data?: { code?: string } | null } | null | undefined): boolean {
   return error?.data?.code === "NOT_FOUND";
@@ -182,7 +176,7 @@ export default function FlockEditScreen() {
         <View>
           {fieldLabel("Type")}
           <View style={styles.chips}>
-            {FLOCK_TYPES.map((t) => (
+            {flockTypeOptions.map((t) => (
               <Chip
                 key={t.value}
                 label={t.label}

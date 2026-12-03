@@ -1,15 +1,13 @@
-import { format } from "date-fns";
-import { compareDateOnly, isMonthString, toDateOnly, utcTimestampToDate, type DateOnly } from "@flocknerd/shared";
+import {
+  groupNotifications as groupSharedNotifications,
+  isMonthString,
+  type DateOnly,
+  type NotificationGroup as SharedNotificationGroup,
+  type NotificationItem,
+  type NotificationRowView as SharedNotificationRowView,
+} from "@flocknerd/shared";
 
-export type NotificationItem = {
-  id: string;
-  title: string;
-  message: string;
-  date: string;
-  read: boolean;
-  link: string;
-  action: string;
-};
+export type { NotificationItem } from "@flocknerd/shared";
 
 export type NotificationTarget =
   | { pathname: "/(app)/flocks/[flockId]/summary"; params: { flockId: string; month?: string } }
@@ -74,70 +72,14 @@ export function notificationTarget(link: string): NotificationTarget | null {
   return staticTargets[path] ?? null;
 }
 
-export type NotificationRowView = {
-  id: string;
-  title: string;
-  meta: string;
-  unread: boolean;
-  actionLabel: string;
-  target: NotificationTarget | null;
-  accessibilityLabel: string;
-};
+export type NotificationRowView = SharedNotificationRowView<NotificationTarget>;
 
-export type NotificationGroup = {
-  key: "today" | "earlier";
-  title: "Today" | "Earlier";
-  unreadLabel: string | null;
-  rows: NotificationRowView[];
-};
-
-/** Ends `text` with a full stop unless it already ends a sentence (the cron's messages do). */
-function sentence(text: string): string {
-  const t = text.trim();
-  return /[.!?…]$/.test(t) ? t : `${t}.`;
-}
-
-function rowView(n: NotificationItem, instant: Date | null, isToday: boolean, today: DateOnly): NotificationRowView {
-  let when = "";
-  if (instant) {
-    if (isToday) when = format(instant, "h:mm a");
-    else {
-      when = format(instant, "EEE, MMM d");
-      if (instant.getFullYear() !== Number(today.slice(0, 4))) when += format(instant, ", yyyy");
-    }
-  }
-  const unread = !n.read;
-  const meta = when ? `${when} · ${n.message}` : n.message;
-  const label = `${unread ? "Unread. " : ""}${sentence(n.title)} ${sentence(n.message)}${when ? ` ${when}` : ""}`;
-  return {
-    id: n.id,
-    title: n.title,
-    meta,
-    unread,
-    actionLabel: n.action?.trim() || "View",
-    target: notificationTarget(n.link),
-    accessibilityLabel: label,
-  };
-}
+export type NotificationGroup = SharedNotificationGroup<NotificationTarget>;
 
 /**
  * Today / Earlier by the local calendar day of each UTC timestamp, in server order. An unparseable or future
  * timestamp counts as Today. Empty groups are left out.
  */
 export function groupNotifications(items: NotificationItem[], today: DateOnly): NotificationGroup[] {
-  const todayRows: NotificationRowView[] = [];
-  const earlierRows: NotificationRowView[] = [];
-  for (const n of items) {
-    const instant = utcTimestampToDate(n.date);
-    const isToday = !instant || compareDateOnly(toDateOnly(instant), today) >= 0;
-    (isToday ? todayRows : earlierRows).push(rowView(n, instant, isToday, today));
-  }
-  const group = (key: "today" | "earlier", title: "Today" | "Earlier", rows: NotificationRowView[]): NotificationGroup => {
-    const unread = rows.filter((r) => r.unread).length;
-    return { key, title, unreadLabel: unread > 0 ? `${unread} unread` : null, rows };
-  };
-  const groups: NotificationGroup[] = [];
-  if (todayRows.length) groups.push(group("today", "Today", todayRows));
-  if (earlierRows.length) groups.push(group("earlier", "Earlier", earlierRows));
-  return groups;
+  return groupSharedNotifications(items, today, notificationTarget);
 }
