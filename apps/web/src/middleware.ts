@@ -12,6 +12,7 @@ const isPublicRoute = createRouteMatcher([
   '/api/trpc(.*)',
   '/api/summaryCleanup(.*)',
   '/api/createSummaryNotifications(.*)',
+  '/api/account-deletions(.*)',
   '/api/webhooks/user(.*)',
   '/api/eggs(.*)',
   '/api/eggs/stats(.*)',
