@@ -11,12 +11,12 @@ import { mergeHistory, type HistoryEgg, type HistoryExpense } from "./history";
 import {
   cancelHistory,
   createPendingHistoryEdits,
-  loadMoreHistory,
   patchHistoryRow,
   watchHistoryFetches,
   type HistoryKind,
 } from "./historyEdits";
 import type { LogUpdateInput } from "./logEdit";
+import { createHistoryFeedController, mergeFeed, pageSnapshot, type PageQuery } from "./historyFeedController";
 import { createLogEditSaver } from "./logEditSave";
 import { refreshAfterExpense, refreshAfterLog } from "./refresh";
 
@@ -106,10 +106,35 @@ function harness(eggs: HistoryEgg[], expenses: HistoryExpense[]) {
     queryClient,
     utils.expenses.getFlockExpensePage.infiniteQueryOptions({ flockId: "f1" }, { initialCursor: 0, getNextPageParam }) as never,
   );
-  const offs = [eggPages.subscribe(() => {}), expensePages.subscribe(() => {})];
 
   const cached = <T>(o: InfiniteQueryObserver) =>
     ((o.getCurrentResult().data as InfiniteData<{ items: T[] }> | undefined)?.pages ?? []).flatMap((p) => p.items);
+
+  // History's feed, exactly as useHistoryFeed drives it: the same controller, fed each new result of both queries.
+  const feed = createHistoryFeedController({
+    read: () => {
+      const logs = eggPages.getCurrentResult() as unknown as PageQuery;
+      const expenses = expensePages.getCurrentResult() as unknown as PageQuery;
+      const merged = mergeFeed(
+        cached<HistoryEgg>(eggPages),
+        cached<HistoryExpense>(expensePages),
+        pageSnapshot(logs),
+        pageSnapshot(expenses),
+        "all",
+      );
+      return {
+        key: "f1|all",
+        snapshot: { eggs: pageSnapshot(logs), expenses: pageSnapshot(expenses), shown: merged.shown.length, needs: merged.needs },
+        logs,
+        expenses,
+        flockId: "f1",
+        filter: "all",
+      };
+    },
+    edits,
+    setStalled: () => {},
+  });
+  const offs = [eggPages.subscribe(() => feed.observe()), expensePages.subscribe(() => feed.observe())];
   const pagesOf = (kind: HistoryKind) => (kind === "egg" ? eggPages : expensePages);
 
   let locked = false;
@@ -164,6 +189,7 @@ function harness(eggs: HistoryEgg[], expenses: HistoryExpense[]) {
     edits,
     saver,
     editor,
+    feed,
     eggPages,
     expensePages,
     reopen,
@@ -265,29 +291,34 @@ describe("egg-log edit against History's real cache", () => {
     expect(h.reopen("egg", "l1")).toBeNull();
     expect(h.reopen("egg", "l2")).not.toBeNull();
 
-    // Load more while the pages are out of order on the server: it re-reads the loaded range instead of appending.
-    // A failed re-read appends nothing and stays dirty (the feed shows its load-error / retry state).
-    await loadMoreHistory(h.eggPages, "egg", "f1", h.edits);
+    // History's load more (the feed's onEndReached) while the server's offsets have shifted: it re-reads the loaded
+    // range instead of appending. Offline, so the re-read fails: nothing appended, still dirty, and History shows its
+    // load-more error with "Try again".
+    const reads = () => h.calls.filter((c) => c.path === "logs.getFlockLogPage");
+    h.feed.onEndReached();
     await settle();
+    expect(h.feed.stalled()).toBe(true);
     expect(h.eggPages.getCurrentResult().isError).toBe(true);
     expect(h.eggs().map((e) => e.id)).toEqual(["l1", "l2"]);
     expect(h.edits.isDirty("egg", "f1")).toBe(true);
-    expect(h.held("logs.getFlockLogPage").some((c) => (c.input as { cursor?: number }).cursor === 1)).toBe(false);
+    expect(reads().some((c) => (c.input as { cursor?: number }).cursor === 1)).toBe(false);
+    // While stalled, scrolling asks for nothing more.
+    const before = reads().length;
+    h.feed.onEndReached();
+    await settle();
+    expect(reads().length).toBe(before);
 
+    // Try again, online: the loaded range is re-read (clearing dirty) and paging goes on from the server's order.
     h.setRule(() => undefined);
-    await loadMoreHistory(h.eggPages, "egg", "f1", h.edits);
+    h.feed.retry();
     await settle();
-    // The same one page, re-read: l1 has left it for Nov 1.
-    expect(h.eggs().map((e) => [e.id, e.date])).toEqual([
-      ["l2", "2026-12-01"],
-      ["l3", "2026-11-20"],
-    ]);
+    expect(h.feed.stalled()).toBe(false);
     expect(h.edits.isDirty("egg", "f1")).toBe(false);
-    expect(h.reopen("egg", "l1")).toBeNull(); // not loaded yet
-
-    // Now load more pages normally: every row once, each on its saved day, and History knows it has them all.
-    await loadMoreHistory(h.eggPages, "egg", "f1", h.edits);
-    await settle();
+    for (let i = 0; i < 3 && h.eggPages.getCurrentResult().hasNextPage; i++) {
+      h.feed.onEndReached();
+      await settle();
+    }
+    // Every row once (row 3 included), each on its saved day, and History knows it has them all.
     expect(h.eggs().map((e) => [e.id, e.date])).toEqual([
       ["l2", "2026-12-01"],
       ["l3", "2026-11-20"],
@@ -354,23 +385,34 @@ describe("expense edit against History's real cache", () => {
     expect(h.reopen("expense", "e1")).toBeNull();
     expect(h.reopen("expense", "e2")).not.toBeNull();
 
-    await loadMoreHistory(h.expensePages, "expense", "f1", h.edits);
+    // History's load more (the feed's onEndReached) while the server's offsets have shifted: it re-reads the loaded
+    // range instead of appending. Offline, so the re-read fails: nothing appended, still dirty, and History shows its
+    // load-more error with "Try again".
+    const reads = () => h.calls.filter((c) => c.path === "expenses.getFlockExpensePage");
+    h.feed.onEndReached();
     await settle();
+    expect(h.feed.stalled()).toBe(true);
     expect(h.expensePages.getCurrentResult().isError).toBe(true);
     expect(h.expenses().map((e) => e.id)).toEqual(["e1", "e2"]);
     expect(h.edits.isDirty("expense", "f1")).toBe(true);
+    expect(reads().some((c) => (c.input as { cursor?: number }).cursor === 1)).toBe(false);
+    // While stalled, scrolling asks for nothing more.
+    const before = reads().length;
+    h.feed.onEndReached();
+    await settle();
+    expect(reads().length).toBe(before);
 
+    // Try again, online: the loaded range is re-read (clearing dirty) and paging goes on from the server's order.
     h.setRule(() => undefined);
-    await loadMoreHistory(h.expensePages, "expense", "f1", h.edits);
+    h.feed.retry();
     await settle();
-    expect(h.expenses().map((e) => [e.id, e.date])).toEqual([
-      ["e2", "2026-12-01"],
-      ["e3", "2026-11-20"],
-    ]);
+    expect(h.feed.stalled()).toBe(false);
     expect(h.edits.isDirty("expense", "f1")).toBe(false);
-
-    await loadMoreHistory(h.expensePages, "expense", "f1", h.edits);
-    await settle();
+    for (let i = 0; i < 3 && h.expensePages.getCurrentResult().hasNextPage; i++) {
+      h.feed.onEndReached();
+      await settle();
+    }
+    // Every row once (row 3 included), each on its saved day, and History knows it has them all.
     expect(h.expenses().map((e) => [e.id, e.date])).toEqual([
       ["e2", "2026-12-01"],
       ["e3", "2026-11-20"],
@@ -392,7 +434,7 @@ describe("expense edit against History's real cache", () => {
     await h.editor.save(target, { id: "e1", date: "2026-12-02", amount: 20, category: "feed", memo: "" });
     await settle();
     expect(h.edits.isDirty("expense", "f1")).toBe(false);
-    await loadMoreHistory(h.expensePages, "expense", "f1", h.edits);
+    h.feed.onEndReached();
     await settle();
     expect(h.expenses().map((e) => e.id)).toEqual(["e1", "e2", "e3"]);
   });

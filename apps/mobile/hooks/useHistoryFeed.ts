@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   entryKey,
   groupByWeek,
-  mergeHistory,
   type HistoryEgg,
   type HistoryExpense,
   type HistoryFilter,
@@ -13,21 +12,23 @@ import {
 import {
   deleteMarkOf,
   deleteRefreshOutcome,
-  feedStep,
   hiddenFor,
   hideDeleted,
-  initialFeedState,
   noHiddenDeletes,
   releaseHidden,
   withoutHidden,
   type DeleteMark,
-  type FeedEvent,
   type FeedSnapshot,
-  type FeedState,
   type HiddenDeletes,
-  type PageSnapshot,
 } from "../lib/historyFeed";
-import { loadMoreHistory, pendingHistoryEdits } from "../lib/historyEdits";
+import { pendingHistoryEdits } from "../lib/historyEdits";
+import {
+  createHistoryFeedController,
+  firstPageFailed,
+  mergeFeed,
+  pageSnapshot,
+  type FeedView,
+} from "../lib/historyFeedController";
 import { trpc } from "../lib/trpc";
 
 export type HistoryFeed = {
@@ -41,31 +42,6 @@ export type HistoryFeed = {
   /** Hides a confirmed delete under the flock it was made in (captured at tap). */
   markDeleted(key: string, flockId: string): void;
 };
-
-type PageQuery = {
-  data?: { pages: unknown[] };
-  hasNextPage: boolean;
-  isFetching: boolean;
-  isFetchingNextPage: boolean;
-  isFetchNextPageError: boolean;
-  isError: boolean;
-};
-
-function pageSnapshot(q: PageQuery): PageSnapshot {
-  return {
-    pages: q.data?.pages.length ?? 0,
-    hasNextPage: q.hasNextPage,
-    isFetching: q.isFetching,
-    isFetchingNextPage: q.isFetchingNextPage,
-    isFetchNextPageError: q.isFetchNextPageError,
-    isError: q.isError,
-  };
-}
-
-/** A source is finished once its first page loaded and the server has no next page. */
-const exhausted = (p: PageSnapshot) => p.pages > 0 && !p.hasNextPage;
-/** A first page that failed: there is nothing to page from, so it is refetched instead. */
-const firstPageFailed = (p: PageSnapshot) => p.pages === 0 && p.isError;
 
 /**
  * The current flock's egg logs and expenses as one date-desc list grouped by week. Paging goes only through
@@ -99,12 +75,7 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
 
   // Merge on the raw pages: coverage needs each source's real last loaded row.
   const merged = useMemo(
-    () =>
-      mergeHistory(
-        { items: eggItems, exhausted: exhausted(eggsSnap) },
-        { items: expenseItems, exhausted: exhausted(expensesSnap) },
-        filter,
-      ),
+    () => mergeFeed(eggItems, expenseItems, eggsSnap, expensesSnap, filter),
     [eggItems, expenseItems, eggsSnap.pages, eggsSnap.hasNextPage, expensesSnap.pages, expensesSnap.hasNextPage, filter],
   );
 
@@ -118,59 +89,24 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
 
   const key = `${flockId}|${filter}`;
   const snapshot: FeedSnapshot = { eggs: eggsSnap, expenses: expensesSnap, shown: merged.shown.length, needs: merged.needs };
-  const latest = useRef({ key, snapshot, logs, expenses, flockId });
-  latest.current = { key, snapshot, logs, expenses, flockId };
+  const latest = useRef<FeedView & { logs: typeof logs; expenses: typeof expenses }>(null!);
+  latest.current = { key, snapshot, logs, expenses, flockId, filter };
 
-  const feed = useRef<FeedState>(initialFeedState(key));
-  /**
-   * Set when this hook has just called `fetchNextPage()`: the snapshot from the last render predates that call
-   * (it can still carry an old next-page error), so events wait for the render that reports the fetch.
-   */
-  const awaitingRender = useRef(false);
   const [stalled, setStalled] = useState(false);
-
-  const dispatch = useCallback((type: FeedEvent["type"], ok?: boolean) => {
-    if (awaitingRender.current) return;
-    const cur = latest.current;
-    const { state, fetch } = feedStep(feed.current, { type, key: cur.key, snapshot: cur.snapshot, ok });
-    feed.current = state;
-    setStalled(state.stalled);
-    if (fetch) {
-      awaitingRender.current = true;
-      const q = fetch === "eggs" ? cur.logs : cur.expenses;
-      // After an edit moved a row's day, this re-reads the loaded pages instead of appending (see loadMoreHistory).
-      // Also cleared here in case the fetch is cancelled before a render reports it.
-      void loadMoreHistory(q, fetch === "eggs" ? "egg" : "expense", cur.flockId ?? "", pendingHistoryEdits)
-        .catch(() => {})
-        .finally(() => {
-          awaitingRender.current = false;
-        });
-    }
-  }, []);
+  // All paging decisions (load more, Try again, pull to refresh) live in the controller; this only feeds it renders.
+  const [controller] = useState(() =>
+    createHistoryFeedController({ read: () => latest.current, edits: pendingHistoryEdits, setStalled }),
+  );
 
   // Observe whenever either result (or the merge, flock or filter) changes.
   const signature = JSON.stringify(snapshot) + key;
   useEffect(() => {
-    awaitingRender.current = false;
-    dispatch("observe");
-  }, [signature, dispatch]);
+    controller.observe();
+  }, [signature, controller]);
 
-  const onEndReached = useCallback(() => dispatch("endReached"), [dispatch]);
-
-  const retry = useCallback(() => {
-    const cur = latest.current;
-    if (firstPageFailed(cur.snapshot.eggs) && filter !== "expenses") void cur.logs.refetch();
-    if (firstPageFailed(cur.snapshot.expenses) && filter !== "eggs") void cur.expenses.refetch();
-    dispatch("retry");
-  }, [dispatch, filter]);
-
-  const refresh = useCallback(async () => {
-    const cur = latest.current;
-    const [eggs, expenses] = await Promise.all([cur.logs.refetch(), cur.expenses.refetch()]);
-    // A successful refetch of the sources in use resumes paging after a stall; a failed one keeps it.
-    const ok = (filter === "expenses" || !eggs.isError) && (filter === "eggs" || !expenses.isError);
-    dispatch("refreshed", ok);
-  }, [dispatch, filter]);
+  const onEndReached = controller.onEndReached;
+  const retry = controller.retry;
+  const refresh = controller.refresh;
 
   // ---------- deletes ----------
 
