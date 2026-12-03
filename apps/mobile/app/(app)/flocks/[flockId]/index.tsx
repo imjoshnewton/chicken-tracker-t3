@@ -52,13 +52,11 @@ export default function FlockScreen() {
   const month = monthOfDateOnly(today);
 
   // The same getFlock cache entry Today reads (and a confirmed chore completion writes into).
-  const flockQuery = trpc.flocks.getFlock.useQuery(
-    { flockId },
-    // A flock that isn't the user's (or was deleted) won't appear on a retry.
-    { enabled, retry: (count, error) => !isNotFound(error) && count < 2 },
-  );
-  const ratesQuery = trpc.stats.getBreedRates.useQuery({ flockId, from: w.from, to: w.to }, { enabled });
-  const summaryQuery = trpc.stats.getMonthSummary.useQuery({ flockId, month, today }, { enabled });
+  // A flock that isn't the user's (or was deleted) won't appear on a retry.
+  const retry = (count: number, error: { data?: { code?: string } | null } | null) => !isNotFound(error) && count < 2;
+  const flockQuery = trpc.flocks.getFlock.useQuery({ flockId }, { enabled, retry });
+  const ratesQuery = trpc.stats.getBreedRates.useQuery({ flockId, from: w.from, to: w.to }, { enabled, retry });
+  const summaryQuery = trpc.stats.getMonthSummary.useQuery({ flockId, month, today }, { enabled, retry });
 
   // Completions go through the app-wide controller, so a chore pending on Today (undo window or saving) can't be
   // edited here.
