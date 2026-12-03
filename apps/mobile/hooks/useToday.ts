@@ -1,15 +1,13 @@
 import { todayDateOnly, type DateOnly } from "@flocknerd/shared";
-import { useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { msUntilNextLocalMidnight } from "../lib/localDay";
 
-/**
- * Today's local calendar date. Rolls over at local midnight (timer re-armed each day) and is re-checked
- * whenever the app becomes active.
- */
-export function useToday(): DateOnly {
+function useTodayClock(): { today: DateOnly; recheck(): void } {
   const [today, setToday] = useState<DateOnly>(() => todayDateOnly());
+  const recheckRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -25,18 +23,37 @@ export function useToday(): DateOnly {
         arm();
       }, msUntilNextLocalMidnight(new Date()) + 1000);
     };
+    const recheck = () => {
+      check();
+      arm();
+    };
+    recheckRef.current = recheck;
     arm();
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        check();
-        arm();
-      }
+      if (state === "active") recheck();
     });
     return () => {
+      recheckRef.current = () => {};
       if (timer) clearTimeout(timer);
       sub.remove();
     };
   }, []);
 
+  const recheck = useCallback(() => recheckRef.current(), []);
+  return { today, recheck };
+}
+
+/**
+ * Today's local calendar date. Rolls over at local midnight (timer re-armed each day) and is re-checked
+ * whenever the app becomes active.
+ */
+export function useToday(): DateOnly {
+  return useTodayClock().today;
+}
+
+/** `useToday`, also re-checked each time the calling screen gains focus. Use inside a navigator screen. */
+export function useTodayOnFocus(): DateOnly {
+  const { today, recheck } = useTodayClock();
+  useFocusEffect(recheck);
   return today;
 }

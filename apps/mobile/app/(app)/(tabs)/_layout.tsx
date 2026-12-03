@@ -22,7 +22,7 @@ export default function TabLayout() {
         headerTitleStyle: type.section,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Flocks", tabBarAccessibilityLabel: "Flocks" }} />
+      <Tabs.Screen name="index" options={{ title: "Today", tabBarAccessibilityLabel: "Today", headerShown: false }} />
       <Tabs.Screen name="logs" options={{ title: "Logs", tabBarAccessibilityLabel: "Logs" }} />
       <Tabs.Screen name="expenses" options={{ title: "Expenses", tabBarAccessibilityLabel: "Expenses" }} />
       <Tabs.Screen
