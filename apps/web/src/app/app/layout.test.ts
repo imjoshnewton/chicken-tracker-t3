@@ -120,4 +120,12 @@ describe("app layout onboarding guard", () => {
     expect((await enter("/app/onboarding")).redirect).toBe("/app");
     expect((await enter("/app")).redirect).toBeNull();
   });
+
+  test("a completed user's active flocks aren't counted", async () => {
+    rows = ACTIVE;
+    user.onboardingCompletedAt = new Date("2026-12-02T00:00:00Z");
+    expect((await enter("/app")).redirect).toBeNull();
+    expect((await enter("/app/onboarding")).redirect).toBe("/app");
+    expect(getFlockStatesByUserId).not.toHaveBeenCalled();
+  });
 });

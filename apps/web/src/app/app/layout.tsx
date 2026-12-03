@@ -28,7 +28,8 @@ export default async function RootLayout({
   const onboardingActive = isOnboardingPath(pathname);
   // The spec's rule: unfinished, and either no active (non-deleted) flock or an onboarding already started.
   // Established users whose rows predate the onboarding columns have flocks and no timestamps, so they stay out.
-  const activeFlocks = await flocksService.countActiveUserFlocks(user.id);
+  // A completed onboarding never needs the count (needsOnboarding is false regardless).
+  const activeFlocks = user.onboardingCompletedAt ? 0 : await flocksService.countActiveUserFlocks(user.id);
   const to = appEntryRedirect({
     needsOnboarding: needsOnboarding(user, activeFlocks),
     onOnboardingRoute: onboardingActive,

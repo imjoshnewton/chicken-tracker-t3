@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { Toaster } from "react-hot-toast";
@@ -77,13 +76,15 @@ export default function AppLayout({
               {onboardingActive ? (
                 <div className="flex min-h-dvh flex-col">
                   <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-hs-border bg-hs-surface px-2">
-                    <Link
+                    {/* A full load, not a client navigation: the server guard runs again and keeps an unfinished
+                        onboarding on its route. */}
+                    <a
                       href="/app"
                       aria-label="FlockNerd home"
                       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${FOCUS_RING}`}
                     >
                       <LogoMark size={32} />
-                    </Link>
+                    </a>
                     <div className="shrink-0">
                       <SignOutButton
                         className={`flex min-h-11 items-center rounded-[22px] px-3.5 text-[0.9375rem] font-medium text-hs-text-accent hover:bg-hs-bg ${FOCUS_RING} ${COLOR_TRANSITION}`}
