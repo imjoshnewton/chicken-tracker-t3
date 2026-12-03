@@ -24,10 +24,11 @@ export function BarRow({ label, value, ratio, color, divider, accessibilityLabel
       style={[styles.row, divider && { borderBottomWidth: 1, borderBottomColor: colors.divider }]}
     >
       <View style={styles.line}>
-        <Text style={[styles.label, { color: colors.text }]} numberOfLines={2}>
+        {/* Capped like Trends' breed rates: uncapped, the largest sizes broke the label mid-word beside the value. */}
+        <Text style={[styles.label, { color: colors.text }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
           {label}
         </Text>
-        <Text style={[styles.value, { color: colors.text }]} numberOfLines={1}>
+        <Text style={[styles.value, { color: colors.text }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
           {value}
         </Text>
       </View>
