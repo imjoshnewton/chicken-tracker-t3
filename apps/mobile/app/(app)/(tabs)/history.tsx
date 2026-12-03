@@ -1,7 +1,7 @@
 import type { DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { useReducer, useRef, useState } from "react";
+import { useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -37,6 +37,7 @@ import {
   type HistoryFilter,
   type WeekGroup,
 } from "../../../lib/history";
+import { pendingHistoryEdits } from "../../../lib/historyEdits";
 import { createDeleteRunner, isAlreadyDeleted } from "../../../lib/historyFeed";
 import { flatHistoryRows, historyTableLayout } from "../../../lib/historyTable";
 import { SIDEBAR_WIDTH } from "../../../lib/layout";
@@ -85,6 +86,8 @@ export default function HistoryScreen() {
   const { editExpense, expenseEditBusy } = useAddSheet();
   // True while an egg-log edit is saving and until History's refresh after it settles.
   const [logEditBusy, setLogEditBusy] = useState(false);
+  // Re-renders when an edited row is marked as awaiting History's re-read, or released.
+  useSyncExternalStore(pendingHistoryEdits.subscribe, pendingHistoryEdits.version);
   const [showAddFlock, setShowAddFlock] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<HistoryFilter>("all");
@@ -186,7 +189,9 @@ export default function HistoryScreen() {
   // Also captured at render: the entry as shown, in the flock it belongs to.
   const editTarget = (e: HistoryEntry) => ({ ...e, flockId: flockId ?? "" });
   // An edit just saved leaves these rows stale until its refresh lands; reopening one could write old values back.
-  const editBusy = (e: HistoryEntry) => (e.kind === "egg" ? logEditBusy : expenseEditBusy);
+  // After a failed refresh only the edited row stays off, until History re-reads it.
+  const editBusy = (e: HistoryEntry) =>
+    (e.kind === "egg" ? logEditBusy : expenseEditBusy) || pendingHistoryEdits.isPending(e.kind, e.id);
   const onEdit = (e: ReturnType<typeof editTarget>) => {
     if (!e.flockId || runner.current!.inFlight(entryKey(e)) || editBusy(e)) return;
     if (e.kind === "egg") {

@@ -1,4 +1,5 @@
 import { EGG_COUNT_MAX, type DateOnly } from "@flocknerd/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
 import { AccessibilityInfo, type TextInput } from "react-native";
@@ -14,7 +15,7 @@ import {
   type BreedsState,
   type LogEditTarget,
 } from "../../lib/logEdit";
-import { replaceHistoryItem } from "../../lib/historyCache";
+import { cancelHistory, patchHistoryRow, pendingHistoryEdits } from "../../lib/historyEdits";
 import { createLogEditSaver } from "../../lib/logEditSave";
 import { refreshAfterLog } from "../../lib/refresh";
 import { showErrorToast, showSuccessToast } from "../../lib/toast";
@@ -38,6 +39,7 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
 ) {
   const { beginSave } = useCurrentFlock();
   const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
   const updateLog = trpc.logs.updateLog.useMutation();
   const sheet = useRef<SheetHandle>(null);
   const notesRef = useRef<TextInput>(null);
@@ -60,8 +62,8 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
   const breeds = editableBreeds(all, target?.breedId ?? null);
 
   // Latest values for the imperative handle and the async save.
-  const latest = useRef({ target, draft, breedsState, beginSave, utils, updateLog, onLockedChange });
-  latest.current = { target, draft, breedsState, beginSave, utils, updateLog, onLockedChange };
+  const latest = useRef({ target, draft, breedsState, beginSave, utils, queryClient, updateLog, onLockedChange });
+  latest.current = { target, draft, breedsState, beginSave, utils, queryClient, updateLog, onLockedChange };
 
   // One saver for the sheet's life: its tokens are the synchronous one-request-per-press guard and the edit lock.
   const [saver] = useState(() =>
@@ -69,8 +71,9 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
       update: (input) => latest.current.updateLog.mutateAsync(input),
       beginSave: () => latest.current.beginSave(),
       refresh: (flockId, days) => refreshAfterLog(latest.current.utils, flockId, days),
-      applySaved: (flockId, item) =>
-        latest.current.utils.logs.getFlockLogPage.setInfiniteData({ flockId }, (d) => replaceHistoryItem(d, item)),
+      cancelHistory: (flockId) => cancelHistory(latest.current.queryClient, "egg", flockId),
+      markPending: (flockId, id) => pendingHistoryEdits.mark("egg", flockId, id),
+      applySaved: (flockId, item) => patchHistoryRow(latest.current.queryClient, "egg", flockId, item),
       onSaved: () => {
         sheet.current?.dismiss();
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

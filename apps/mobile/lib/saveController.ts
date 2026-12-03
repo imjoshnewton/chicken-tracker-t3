@@ -9,7 +9,7 @@ export type SaveControllerDeps<I> = {
   onError(e: unknown): void;
   setSaving(b: boolean): void;
   /** Runs once the server confirmed the save, before onSaved: writes what was saved into cached lists. */
-  applySaved?(result: unknown, input: I): void;
+  applySaved?(result: unknown, input: I): void | Promise<void>;
   /** Mirrors `locked()`: true from the press until the refresh after it has settled. */
   setLocked?(b: boolean): void;
 };
@@ -59,7 +59,7 @@ export function createSaveController<I>(deps: SaveControllerDeps<I>): {
           return "failed";
         }
         try {
-          deps.applySaved?.(result, input);
+          await deps.applySaved?.(result, input);
         } catch {
           // The refresh brings the lists up to date anyway.
         }
