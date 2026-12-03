@@ -24,9 +24,8 @@ import { EggHero } from "../../../components/today/EggHero";
 import { TodayHeader } from "../../../components/today/TodayHeader";
 import { WeekCard } from "../../../components/today/WeekCard";
 import {
-  Card,
-  PrimaryButton,
   ScreenColumn,
+  StateCard,
   UndoToast,
   useTabBarInset,
   type SheetHandle,
@@ -239,10 +238,7 @@ export default function TodayScreen() {
     date === today ? todayTotal : (series?.find((r) => r.date === date)?.total ?? 0);
 
   const errorCard = (message: string, onRetry: () => void) => (
-    <Card style={styles.messageCard}>
-      <Text style={[type.body, { color: colors.text }]}>{message}</Text>
-      <PrimaryButton tone="primary" label="Try again" onPress={onRetry} />
-    </Card>
+    <StateCard message={message} actionLabel="Try again" onAction={onRetry} />
   );
 
   let body: React.ReactNode;
@@ -256,15 +252,11 @@ export default function TodayScreen() {
     body = errorCard("Couldn't load your flocks.", retry);
   } else if (!flockId || !flock) {
     body = (
-      <Card style={styles.messageCard}>
-        <Text style={[type.section, { color: colors.primary }]} accessibilityRole="header">
-          Add your first flock
-        </Text>
-        <Text style={[type.body, { color: colors.textMuted }]}>
-          Add a flock to start logging eggs and chores.
-        </Text>
-        <PrimaryButton label="Add a flock" onPress={() => setShowAddFlock(true)} />
-      </Card>
+      <StateCard
+        message="Add your first flock to start logging eggs and chores."
+        actionLabel="Add a flock"
+        onAction={() => setShowAddFlock(true)}
+      />
     );
   } else {
     body = (
@@ -368,5 +360,4 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { paddingHorizontal: 20, gap: 12 },
   center: { paddingVertical: 48, alignItems: "center", justifyContent: "center" },
-  messageCard: { gap: 12 },
 });

@@ -12,8 +12,10 @@ import {
   PrimaryButton,
   Row,
   ScreenColumn,
+  ScreenHeader,
   SegmentedControl,
   Sheet,
+  StateCard,
   StatStrip,
   TabBarView,
   UndoToast,
@@ -82,6 +84,7 @@ function Gallery() {
   const insets = useSafeAreaInsets();
   const [range, setRange] = useState<Range>("7d");
   const [kind, setKind] = useState<Kind>("expense");
+  const [period, setPeriod] = useState<"week" | "month" | "year">("week");
   const [chip, setChip] = useState("Feed");
   const [checked, setChecked] = useState(false);
   const [tabA, setTabA] = useState<string>("index");
@@ -235,6 +238,44 @@ function Gallery() {
             value={kind}
             onChange={setKind}
           />
+
+          {section("SegmentedControl, fit (44 pt target: check in the Accessibility Inspector)")}
+          <SegmentedControl
+            size="fit"
+            accessibilityLabel="Period"
+            options={[
+              { value: "week", label: "Week" },
+              { value: "month", label: "Month" },
+              { value: "year", label: "Year", accessibilityLabel: "This year" },
+            ]}
+            value={period}
+            onChange={setPeriod}
+          />
+
+          {section("ScreenHeader, long title with a control (try 320 pt and large text)")}
+          <ScreenHeader
+            title="Trends for a flock with a very long name"
+            subtitle="Last 30 days"
+            onSubtitlePress={() => {}}
+            subtitleLabel="Change period"
+            right={
+              <SegmentedControl
+                size="fit"
+                accessibilityLabel="Range"
+                options={[
+                  { value: "week", label: "Week" },
+                  { value: "month", label: "Month" },
+                  { value: "year", label: "Year" },
+                ]}
+                value={period}
+                onChange={setPeriod}
+              />
+            }
+          />
+
+          {section("StateCard")}
+          <StateCard message="Couldn't load your flocks." actionLabel="Try again" onAction={() => {}} />
+          <StateCard message="Loading your flocks." loading />
 
           {section("Chip")}
           <View style={styles.wrap}>
