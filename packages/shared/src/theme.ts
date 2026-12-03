@@ -20,6 +20,9 @@ export type Palette = {
   onAction: string;
   warm: string;
   warmText: string;
+  warmMuted: string;
+  chartHighlight: string;
+  chartAlt: string;
   sage: string;
   success: string;
   sheet: string;
@@ -44,6 +47,9 @@ const light: Palette = {
   onAction: "#24353D",
   warm: "#B5553D", // add button, unread dot, target line, expense bars
   warmText: "#A8533F", // expense amounts, due labels, destructive text
+  warmMuted: "#F8E9E3", // expense icon badge
+  chartHighlight: "#385968", // best-day bar
+  chartAlt: "#6F9690", // third breed bar
   sage: "#84A8A3", // chart bars, checkbox outline
   success: "#44706A", // completed checkbox, switch on
   sheet: "#FEF9F6", // bottom sheet background
@@ -68,6 +74,9 @@ const dark: Palette = {
   onAction: "#24353D",
   warm: "#D9836C",
   warmText: "#E39A85",
+  warmMuted: "#40302C",
+  chartHighlight: "#E9C46A",
+  chartAlt: "#6F9690",
   sage: "#6F9690",
   success: "#6FA89F",
   sheet: "#18272E",
@@ -84,6 +93,8 @@ export const palette = {
     text: "#FFFFFF",
     muted: "#D5E3E0",
     inset: "rgba(255,255,255,0.14)",
+    /** Dividers between month-strip cells. */
+    divider: "rgba(255,255,255,0.2)",
     /** Solid fill for the stat strip inside the hero card (the rgba overlay fails 4.5:1 for 12pt labels). */
     strip: "#466573",
     /** The round Add button keeps its warm fill in both themes (dark mockup), with a white icon. */

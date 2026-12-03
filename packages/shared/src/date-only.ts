@@ -66,3 +66,29 @@ export function utcTimestampToDate(ts: string): Date | null {
 export function utcTimestamp(now: Date): string {
   return now.toISOString().replace("T", " ").replace("Z", "");
 }
+
+function parts(d: DateOnly): [number, number] {
+  const date = dateOnlyToLocalDate(d);
+  return [date.getFullYear(), date.getMonth() + 1];
+}
+
+export function firstOfMonthDateOnly(d: DateOnly): DateOnly {
+  const [y, m] = parts(d);
+  return `${pad(y, 4)}-${pad(m)}-01`;
+}
+
+export function firstOfNextMonthDateOnly(d: DateOnly): DateOnly {
+  const [y, m] = parts(d);
+  return m === 12 ? `${pad(y + 1, 4)}-01-01` : `${pad(y, 4)}-${pad(m + 1)}-01`;
+}
+
+/** The Monday on or before `d`. */
+export function startOfWeekDateOnly(d: DateOnly): DateOnly {
+  const day = dateOnlyToLocalDate(d).getDay(); // 0 = Sunday
+  return addDaysDateOnly(d, -((day + 6) % 7));
+}
+
+/** Calendar order (YYYY-MM-DD sorts as a string). */
+export function compareDateOnly(a: DateOnly, b: DateOnly): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
