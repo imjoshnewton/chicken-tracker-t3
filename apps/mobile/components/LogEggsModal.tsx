@@ -15,6 +15,7 @@ import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { dateOnlyToLocalDate, formatDateOnly, toDateOnly, type DateOnly } from "@flocknerd/shared";
 import { useToday } from "../hooks/useToday";
+import { refreshAfterLog } from "../lib/refresh";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
 import { showErrorToast } from "../lib/toast";
@@ -46,7 +47,8 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
   const utils = trpc.useContext();
   const { beginSave } = useCurrentFlock();
   const [saving, setSaving] = React.useState(false);
-  const inFlight = React.useRef(false);
+  // The save in flight, if any. Each save holds its own token, so a finishing save never clears a newer one.
+  const inFlight = React.useRef<object | null>(null);
   const createLog = trpc.logs.createLog.useMutation();
 
   // The form cannot be closed while the request is in flight.
@@ -89,27 +91,30 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
       breedId,
       notes: notes || undefined,
     };
-    inFlight.current = true;
+    const token = {};
+    inFlight.current = token;
     const release = beginSave();
     setSaving(true);
     setShowDatePicker(false);
     try {
       await createLog.mutateAsync(input);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await Promise.all([
-        utils.logs.getLogs.invalidate(),
-        utils.stats.getStats.invalidate(),
-        utils.stats.getDailyTotals.invalidate(),
-        utils.flocks.getFlock.invalidate(),
-      ]);
-      setSaving(false);
+      // Never rejects. The form closes once the day's totals are re-read; the save lock covers the rest.
+      const { rest } = await refreshAfterLog(utils, input.flockId, input.date);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
       onClose();
+      await rest;
     } catch {
       // Keep every value and stay open.
-      setSaving(false);
       showErrorToast("Failed to log eggs");
     } finally {
-      inFlight.current = false;
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
       release();
     }
   };

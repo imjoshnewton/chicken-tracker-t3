@@ -24,9 +24,8 @@ import { EggHero } from "../../../components/today/EggHero";
 import { TodayHeader } from "../../../components/today/TodayHeader";
 import { WeekCard } from "../../../components/today/WeekCard";
 import {
-  Card,
-  PrimaryButton,
   ScreenColumn,
+  StateCard,
   UndoToast,
   useTabBarInset,
   type SheetHandle,
@@ -98,7 +97,8 @@ export default function TodayScreen() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [justLogged, setJustLogged] = useState<JustLogged | null>(null);
   const [logging, setLogging] = useState(false);
-  const inFlight = useRef(false);
+  // The save in flight, if any. Each save holds its own token, so a finishing save never clears a newer one.
+  const inFlight = useRef<object | null>(null);
 
   const todayRow = series?.[series.length - 1] ?? null;
   const held = unrefreshed && unrefreshed.key === key && totalsQuery.dataUpdatedAt <= unrefreshed.at ? unrefreshed : null;
@@ -150,7 +150,8 @@ export default function TodayScreen() {
     if (inFlight.current || !flockId || !key || !series || status.buttonDisabled) return;
     // The target is captured now; the result applies only to it.
     const captured = { key, flockId, date: today, count, totalBefore: todayTotal };
-    inFlight.current = true;
+    const token = {};
+    inFlight.current = token;
     setLogging(true);
     const release = beginSave();
     try {
@@ -160,13 +161,20 @@ export default function TodayScreen() {
         showErrorToast("Couldn't log eggs. Try again.");
         return;
       }
-      // A fresh read of the day's totals (any read started before the save is cancelled first); the other
-      // queries a log changes are invalidated without holding the lock or the hero.
-      const refreshed = await refreshAfterLog(utils, captured.flockId, captured.date);
+      // A fresh read of the day's totals (any read started before the save is cancelled first); success shows
+      // as soon as it is done. The rest of the refresh never rejects and is covered by the save lock only.
+      const { refreshed, rest } = await refreshAfterLog(utils, captured.flockId, captured.date);
       recordLogged(captured, refreshed);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setLogging(false);
+      }
+      await rest;
     } finally {
-      inFlight.current = false;
-      setLogging(false);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setLogging(false);
+      }
       release();
     }
   };
@@ -236,10 +244,7 @@ export default function TodayScreen() {
     date === today ? todayTotal : (series?.find((r) => r.date === date)?.total ?? 0);
 
   const errorCard = (message: string, onRetry: () => void) => (
-    <Card style={styles.messageCard}>
-      <Text style={[type.body, { color: colors.text }]}>{message}</Text>
-      <PrimaryButton tone="primary" label="Try again" onPress={onRetry} />
-    </Card>
+    <StateCard message={message} actionLabel="Try again" onAction={onRetry} />
   );
 
   let body: React.ReactNode;
@@ -253,15 +258,13 @@ export default function TodayScreen() {
     body = errorCard("Couldn't load your flocks.", retry);
   } else if (!flockId || !flock) {
     body = (
-      <Card style={styles.messageCard}>
-        <Text style={[type.section, { color: colors.primary }]} accessibilityRole="header">
-          Add your first flock
-        </Text>
-        <Text style={[type.body, { color: colors.textMuted }]}>
-          Add a flock to start logging eggs and chores.
-        </Text>
-        <PrimaryButton label="Add a flock" onPress={() => setShowAddFlock(true)} />
-      </Card>
+      <StateCard
+        title="Add your first flock"
+        message="Add a flock to start logging eggs and chores."
+        actionLabel="Add a flock"
+        actionTone="action"
+        onAction={() => setShowAddFlock(true)}
+      />
     );
   } else {
     body = (
@@ -365,5 +368,4 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { paddingHorizontal: 20, gap: 12 },
   center: { paddingVertical: 48, alignItems: "center", justifyContent: "center" },
-  messageCard: { gap: 12 },
 });

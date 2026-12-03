@@ -10,7 +10,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fontFamily } from "../../constants/theme";
-import { tabLayoutFor } from "../../lib/tabLayout";
+import { tabLayoutFor, visibleTabRoutes } from "../../lib/tabLayout";
 import { useTheme } from "../../providers/ThemeProvider";
 import { Icon, type IconName } from "./Icon";
 import { IconButton } from "./IconButton";
@@ -156,8 +156,6 @@ const warnedRoutes = new Set<string>();
 
 const TAB_ICONS: Record<string, IconName> = {
   index: "today",
-  logs: "history",
-  expenses: "receipt",
   settings: "settings",
   today: "today",
   trends: "trends",
@@ -172,7 +170,13 @@ export function FloatingTabBar({
 }: BottomTabBarProps & { onAdd?: () => void }) {
   const { width } = useWindowDimensions();
 
-  const items: TabBarItem[] = state.routes.map((route) => {
+  // Expo Router hides a `href: null` tab with display "none" but keeps its route in the state.
+  const visible = visibleTabRoutes(state.routes, (route) => {
+    const style = StyleSheet.flatten(descriptors[route.key]?.options?.tabBarItemStyle);
+    return style?.display === "none";
+  });
+
+  const items: TabBarItem[] = visible.map((route) => {
     const options = descriptors[route.key]?.options;
     const badge = options?.tabBarBadge;
     const known = TAB_ICONS[route.name];

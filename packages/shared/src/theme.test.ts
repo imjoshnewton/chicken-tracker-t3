@@ -17,6 +17,14 @@ describe("palette contrast", () => {
         it(`${scheme} ${fg} on ${bg} is at least 4.5:1`, () => expect(contrastRatio(p[fg], p[bg])).toBeGreaterThanOrEqual(4.5));
     for (const fg of ["text", "textMuted", "textAccent", "primary"] as const)
       it(`${scheme} ${fg} on sheet is at least 4.5:1`, () => expect(contrastRatio(p[fg], p.sheet)).toBeGreaterThanOrEqual(4.5));
+    it(`${scheme} warmText on warmMuted and primary on surfaceMuted (icons, 3:1)`, () => {
+      expect(contrastRatio(p.warmText, p.warmMuted)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(p.primary, p.surfaceMuted)).toBeGreaterThanOrEqual(3);
+    });
+    it(`${scheme} chart tokens`, () => {
+      expect(contrastRatio(p.chartHighlight, p.surface)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(p.chartAlt, p.surface)).toBeGreaterThanOrEqual(3);
+    });
     it(`${scheme} onPrimary on primary`, () => expect(contrastRatio(p.onPrimary, p.primary)).toBeGreaterThanOrEqual(4.5));
     it(`${scheme} onAction on action`, () => expect(contrastRatio(p.onAction, p.action)).toBeGreaterThanOrEqual(4.5));
   }
@@ -27,6 +35,15 @@ describe("palette contrast", () => {
     expect(palette.dark.handle).toBe("#3A525D");
     expect(palette.light.scrim).toBe("rgba(36,53,61,0.5)");
     expect(palette.dark.scrim).toBe("rgba(0,0,0,0.6)");
+  });
+  it("new tokens have the specified values", () => {
+    expect(palette.light.warmMuted).toBe("#F8E9E3");
+    expect(palette.dark.warmMuted).toBe("#40302C");
+    expect(palette.light.chartHighlight).toBe("#385968");
+    expect(palette.dark.chartHighlight).toBe("#E9C46A");
+    expect(palette.light.chartAlt).toBe("#6F9690");
+    expect(palette.dark.chartAlt).toBe("#6F9690");
+    expect(palette.hero.divider).toBe("rgba(255,255,255,0.2)");
   });
   it("hero text and muted text on the hero fill", () => {
     expect(contrastRatio(palette.hero.text, palette.hero.bg)).toBeGreaterThanOrEqual(4.5);

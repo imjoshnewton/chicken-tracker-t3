@@ -166,7 +166,8 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
   const [draft, setDraft] = useState<Draft>({ count: 0, date: today, breedId: null, notes: "" });
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
-  const inFlight = useRef(false);
+  // The save in flight, if any. Each save holds its own token, so a finishing save never clears a newer one.
+  const inFlight = useRef<object | null>(null);
   const countRef = useRef(0);
 
   // Latest values for the imperative handle and the async save.
@@ -221,7 +222,8 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
       notes: draft.notes.trim(),
       totalBefore: latest.current.dayTotal(draft.date),
     };
-    inFlight.current = true;
+    const token = {};
+    inFlight.current = token;
     setSaving(true);
     setShowPicker(false);
     const release = beginSave();
@@ -238,16 +240,24 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
         showErrorToast("Couldn't log eggs. Try again.");
         return;
       }
-      // A fresh read of the logged day's totals; the other queries a log changes are invalidated without waiting.
-      const refreshed = await refreshAfterLog(utils, captured.flockId, captured.date);
+      // A fresh read of the logged day's totals; success shows as soon as it is done. The rest of the refresh
+      // never rejects and is covered by the save lock only.
+      const { refreshed, rest } = await refreshAfterLog(utils, captured.flockId, captured.date);
       latest.current.onLogged(
         { flockId: captured.flockId, date: captured.date, count: captured.count, totalBefore: captured.totalBefore },
         refreshed,
       );
       sheet.current?.dismiss();
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
+      await rest;
     } finally {
-      inFlight.current = false;
-      setSaving(false);
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setSaving(false);
+      }
       release();
     }
   };

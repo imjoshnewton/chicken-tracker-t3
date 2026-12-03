@@ -1,5 +1,5 @@
 import { flock, breed, task, user } from "@lib/db/schema-postgres";
-import { eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@lib/db";
 
 type DBOrTx = typeof db;
@@ -122,4 +122,30 @@ export async function getFlockBasic(dbOrTx: DBOrTx, flockId: string) {
     where: eq(flock.id, flockId),
     with: { breeds: true },
   });
+}
+
+/**
+ * Breeds of a flock ordered by id, optionally including deleted ones.
+ */
+export async function getFlockBreeds(
+  dbOrTx: DBOrTx,
+  flockId: string,
+  includeDeleted: boolean,
+) {
+  return dbOrTx
+    .select({
+      id: breed.id,
+      name: breed.name,
+      breed: breed.breed,
+      count: breed.count,
+      averageProduction: breed.averageProduction,
+      deleted: breed.deleted,
+    })
+    .from(breed)
+    .where(
+      includeDeleted
+        ? eq(breed.flockId, flockId)
+        : and(eq(breed.flockId, flockId), eq(breed.deleted, false)),
+    )
+    .orderBy(asc(breed.id));
 }

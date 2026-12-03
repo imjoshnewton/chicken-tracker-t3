@@ -26,6 +26,30 @@ export const assertFlockOwner = async (flockId: string, userId: string): Promise
   }
 };
 
+export type FlockBreed = {
+  id: string;
+  label: string;
+  count: number;
+  averageProduction: number;
+  deleted: boolean;
+};
+
+export const getFlockBreeds = async (params: {
+  userId: string;
+  flockId: string;
+  includeDeleted: boolean;
+}): Promise<FlockBreed[]> => {
+  await assertFlockOwner(params.flockId, params.userId);
+  const rows = await flocksRepo.getFlockBreeds(db, params.flockId, params.includeDeleted);
+  return rows.map((row) => ({
+    id: row.id,
+    label: row.name ? row.name : row.breed,
+    count: row.count,
+    averageProduction: row.averageProduction,
+    deleted: row.deleted,
+  }));
+};
+
 export const getFlockById = async (flockId: string) => {
   return flocksRepo.getFlockById(db, flockId);
 };

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
   addDaysDateOnly,
+  compareDateOnly,
+  firstOfMonthDateOnly,
+  firstOfNextMonthDateOnly,
+  startOfWeekDateOnly,
   dateOnlyToLocalDate,
   formatDateOnly,
   isDateOnly,
@@ -60,5 +64,29 @@ describe("date-only", () => {
     expect(utcTimestampToDate("2026-12-02T23:30:00")?.getTime()).toBe(Date.UTC(2026, 11, 2, 23, 30, 0));
     expect(utcTimestampToDate("")).toBeNull();
     expect(utcTimestampToDate("2026-12-02")).toBeNull();
+  });
+});
+
+describe("month and week helpers", () => {
+  it("first of month", () => {
+    expect(firstOfMonthDateOnly("2026-12-31")).toBe("2026-12-01");
+    expect(firstOfMonthDateOnly("2026-12-01")).toBe("2026-12-01");
+  });
+  it("first of next month", () => {
+    expect(firstOfNextMonthDateOnly("2026-12-31")).toBe("2027-01-01");
+    expect(firstOfNextMonthDateOnly("2028-02-29")).toBe("2028-03-01");
+    expect(firstOfNextMonthDateOnly("2026-02-28")).toBe("2026-03-01");
+  });
+  it("start of week is Monday", () => {
+    expect(startOfWeekDateOnly("2026-11-30")).toBe("2026-11-30");
+    expect(startOfWeekDateOnly("2026-11-29")).toBe("2026-11-23");
+    expect(startOfWeekDateOnly("2027-01-01")).toBe("2026-12-28");
+    expect(startOfWeekDateOnly("2026-03-09")).toBe("2026-03-09");
+    expect(startOfWeekDateOnly("2026-04-05")).toBe("2026-03-30");
+  });
+  it("compares as strings", () => {
+    expect(compareDateOnly("2026-01-01", "2026-01-02")).toBeLessThan(0);
+    expect(compareDateOnly("2026-01-02", "2026-01-01")).toBeGreaterThan(0);
+    expect(compareDateOnly("2026-01-01", "2026-01-01")).toBe(0);
   });
 });

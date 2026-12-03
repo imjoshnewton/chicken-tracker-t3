@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Egg,
   Home,
   Info,
   List,
@@ -37,6 +38,7 @@ const icons = {
   trash: Trash2,
   calendar: Calendar,
   user: User,
+  egg: Egg,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

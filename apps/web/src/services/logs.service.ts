@@ -3,8 +3,9 @@ import { db } from "@lib/db";
 import { executeWithRetry } from "@lib/db/utils";
 import { createId } from "@paralleldrive/cuid2";
 import { toDbDate } from "@lib/date-input";
-
-const PAGE_SIZE = 25;
+import { TRPCError } from "@trpc/server";
+import { PAGE_SIZE, toPage } from "@lib/page";
+import { assertFlockOwner } from "./flocks.service";
 
 export const getLogs = async (userId: string, page: number, flockId?: string) => {
   let logs;
@@ -35,9 +36,33 @@ export const createLog = async (data: {
   });
 };
 
-export const deleteLog = async (logId: string) => {
-  return executeWithRetry(async () => {
-    const result = await logsRepo.deleteLog(db, logId);
-    return result[0];
-  }, { maxRetries: 2, operation: "Delete log" });
+/**
+ * Deletes an entry only when it is in one of the user's own flocks. A missing
+ * id and another user's entry are both NOT_FOUND. The check is outside the
+ * retry so a NOT_FOUND is never retried.
+ */
+export const deleteLog = async (logId: string, userId: string) => {
+  const result = await executeWithRetry(
+    () => logsRepo.deleteLog(db, logId, userId),
+    { maxRetries: 2, operation: "Delete log" },
+  );
+  const row = result[0];
+  if (!row) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
+  return row;
+};
+
+/**
+ * One page of the flock's History entries for an infinite query: `cursor` is
+ * the page number, `nextCursor` is null on the last page.
+ */
+export const getFlockLogPage = async (p: {
+  userId: string;
+  flockId: string;
+  cursor: number;
+}): Promise<{ items: logsRepo.FlockLogItem[]; nextCursor: number | null }> => {
+  await assertFlockOwner(p.flockId, p.userId);
+  const rows = await logsRepo.getFlockLogPage(db, p.flockId, p.cursor * PAGE_SIZE, PAGE_SIZE + 1);
+  return toPage(rows, p.cursor, PAGE_SIZE);
 };

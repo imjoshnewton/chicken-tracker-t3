@@ -234,7 +234,7 @@ export async function saveFirstEggLog(userId: string, input: FirstEggLogInput) {
     } as FlockOnboardingContext["firstEggLog"];
 
     if (context.firstEggLog?.logId) {
-      await logsRepo.deleteLog(tx, context.firstEggLog.logId);
+      await logsRepo.deleteLog(tx, context.firstEggLog.logId, userId);
     }
 
     if (!validated.skipped) {

@@ -39,7 +39,16 @@ export const logsRouter = router({
         id: z.string(),
       }),
     )
-    .mutation(async ({ input }) => {
-      return logsService.deleteLog(input.id);
+    .mutation(async ({ input, ctx }) => {
+      return logsService.deleteLog(input.id, ctx.session.user.id);
+    }),
+  getFlockLogPage: protectedProcedure
+    .input(z.object({ flockId: z.string(), cursor: z.number().int().min(0).default(0) }))
+    .query(async ({ input, ctx }) => {
+      return logsService.getFlockLogPage({
+        userId: ctx.session.user.id,
+        flockId: input.flockId,
+        cursor: input.cursor,
+      });
     }),
 });
