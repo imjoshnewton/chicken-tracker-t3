@@ -10,7 +10,8 @@ import { pressedStyle } from "../ui/pressed";
 
 type BreedListProps = { rows: FlockBreedRow[]; onPress(row: FlockBreedRow): void };
 
-function BreedAvatar({ row }: { row: FlockBreedRow }) {
+/** A breed's photo, or its initials on the breed's tone (also the wide Breeds table's avatar). */
+export function BreedAvatar({ row }: { row: Pick<FlockBreedRow, "imageUrl" | "initials" | "tone"> }) {
   const { colors } = useTheme();
   // Like FlockPhoto: a photo that fails to load falls back to the initials.
   const [failedUri, setFailedUri] = useState<string | null>(null);

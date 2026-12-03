@@ -123,12 +123,13 @@ export type FontRole = "display" | "displaySemi" | "body" | "bodyMedium" | "body
 export type TypeStyle = { role: FontRole; fontSize: number; lineHeight?: number };
 
 export const typeScale: Record<
-  "heroCount" | "bigNumber" | "screenTitle" | "pushedTitle" | "stat" | "section" | "rowTitle" | "body" | "label" | "meta",
+  "heroCount" | "bigNumber" | "screenTitle" | "wideTitle" | "pushedTitle" | "stat" | "section" | "rowTitle" | "body" | "label" | "meta",
   TypeStyle
 > = {
   heroCount: { role: "display", fontSize: 80, lineHeight: 80 },
   bigNumber: { role: "display", fontSize: 52, lineHeight: 52 },
   screenTitle: { role: "display", fontSize: 28 },
+  wideTitle: { role: "display", fontSize: 36, lineHeight: 40 },
   pushedTitle: { role: "display", fontSize: 24 },
   stat: { role: "display", fontSize: 20 },
   section: { role: "displaySemi", fontSize: 16 },

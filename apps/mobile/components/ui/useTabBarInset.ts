@@ -1,5 +1,6 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useIsWide } from "../../hooks/useIsWide";
 import { useTheme } from "../../providers/ThemeProvider";
 
 /** Gap between the window bottom safe area and the floating tab bar. */
@@ -16,6 +17,16 @@ export function useTabBarInset(): {
 } {
   const { bottom } = useSafeAreaInsets();
   const { size } = useTheme();
+  const wide = useIsWide();
+  if (wide) {
+    // The sidebar replaces the floating bar and the FAB: nothing to clear at the bottom edge.
+    return {
+      barTop: bottom,
+      contentPaddingBottom: bottom + 24,
+      fabBottom: bottom + 16,
+      fabContentPaddingBottom: bottom + 24,
+    };
+  }
   const barTop = bottom + TAB_BAR_GAP + size.tabBar;
   const fabBottom = barTop + 12;
   return {

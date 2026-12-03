@@ -2,13 +2,16 @@ import type { DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useReducer, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import AddFlockModal from "../../../components/AddFlockModal";
 import { HistoryRow } from "../../../components/history/HistoryRow";
+import { HistoryTableHeader, HistoryTableRow } from "../../../components/history/HistoryTableRow";
 import { MonthStrip } from "../../../components/history/MonthStrip";
 import { WeekSection } from "../../../components/history/WeekSection";
+import { waitFor } from "../../../components/wide/waitFor";
+import { WideHeader } from "../../../components/wide/WideHeader";
 import { fontFamily } from "../../../constants/theme";
 import { FlockSwitcherSheet } from "../../../components/sheets/FlockSwitcherSheet";
 import {
@@ -16,11 +19,13 @@ import {
   ScreenHeader,
   SegmentedControl,
   StateCard,
+  StatStrip,
   PrimaryButton,
   useTabBarInset,
   type SheetHandle,
 } from "../../../components/ui";
 import { useHistoryFeed } from "../../../hooks/useHistoryFeed";
+import { useIsWide } from "../../../hooks/useIsWide";
 import { useTodayOnFocus } from "../../../hooks/useToday";
 import {
   entryKey,
@@ -32,9 +37,12 @@ import {
   type WeekGroup,
 } from "../../../lib/history";
 import { createDeleteRunner, isAlreadyDeleted } from "../../../lib/historyFeed";
+import { flatHistoryRows, historyTableLayout } from "../../../lib/historyTable";
+import { SIDEBAR_WIDTH } from "../../../lib/layout";
 import { refreshAfterExpense, refreshAfterLog } from "../../../lib/refresh";
 import { showErrorToast } from "../../../lib/toast";
 import { trpc } from "../../../lib/trpc";
+import { historyEmptyMessage, historyTableRow, monthStripCells } from "../../../lib/wide";
 import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../providers/ThemeProvider";
 
@@ -53,11 +61,19 @@ const EMPTY_COPY: Record<HistoryFilter, string> = {
 /** What a delete acts on, captured when the row is confirmed. */
 type DeleteTarget = { key: string; kind: "egg" | "expense"; id: string; flockId: string; date: DateOnly };
 
+/** The list's items: week sections on phones, flat table rows on wide screens. */
+type ListItem = { type: "week"; group: WeekGroup } | { type: "row"; entry: HistoryEntry; last: boolean };
+
 export default function HistoryScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { top } = useSafeAreaInsets();
   const inset = useTabBarInset();
+  const wide = useIsWide();
+  const { width, fontScale } = useWindowDimensions();
+  // The table's own measured width; until it is measured, a guess from the window (the frame beside the sidebar).
+  const [tableWidth, setTableWidth] = useState<number | null>(null);
+  const tableLayout = historyTableLayout(tableWidth ?? width - SIDEBAR_WIDTH - 64, fontScale);
   const today = useTodayOnFocus();
   const { flockId, flock, flocks, isLoading, error, retry, beginSave } = useCurrentFlock();
   const utils = trpc.useUtils();
@@ -153,17 +169,39 @@ export default function HistoryScreen() {
   // ---------- rows ----------
 
   const breeds = breedsQuery.data ?? [];
+  // Captured at render: the row's own flock and day, whatever the screen shows by the time it is confirmed.
+  const deleteTarget = (e: HistoryEntry): DeleteTarget => ({
+    key: entryKey(e),
+    kind: e.kind,
+    id: e.id,
+    flockId: flockId ?? "",
+    date: e.date,
+  });
   const renderRow = (e: HistoryEntry, last: boolean) => {
     const view = historyRowView(e, breeds);
     const key = entryKey(e);
-    // Captured at render: the row's own flock and day, whatever the screen shows by the time it is confirmed.
-    const target: DeleteTarget = { key, kind: e.kind, id: e.id, flockId: flockId ?? "", date: e.date };
+    const target = deleteTarget(e);
     return (
       <HistoryRow
         key={key}
         view={view}
         divider={!last}
         deleting={runner.current!.inFlight(key)}
+        onDelete={() => {
+          if (target.flockId) void onDelete(target);
+        }}
+      />
+    );
+  };
+
+  const renderTableRow = (e: HistoryEntry, last: boolean) => {
+    const target = deleteTarget(e);
+    return (
+      <HistoryTableRow
+        row={historyTableRow(e, breeds)}
+        layout={tableLayout}
+        last={last}
+        deleting={runner.current!.inFlight(target.key)}
         onDelete={() => {
           if (target.flockId) void onDelete(target);
         }}
@@ -199,7 +237,7 @@ export default function HistoryScreen() {
     } else if (feed.isLoading || breedsPending) {
       state = <StateCard message="Loading history" loading />;
     } else {
-      state = <StateCard message={EMPTY_COPY[filter]} />;
+      state = <StateCard message={wide ? historyEmptyMessage(filter) : EMPTY_COPY[filter]} />;
     }
   } else if (breedsPending) {
     state = <StateCard message="Loading history" loading />;
@@ -208,7 +246,11 @@ export default function HistoryScreen() {
   const groups: WeekGroup[] = hasFlock && !state ? feed.groups : [];
 
   let monthCard: React.ReactNode = null;
-  if (hasFlock) {
+  if (hasFlock && wide) {
+    monthCard = waitFor([monthTotals, monthExpenses], month.label) ?? (
+      <StatStrip variant="card" items={monthStripCells(today, monthTotals.data, monthExpenses.data)} />
+    );
+  } else if (hasFlock) {
     const failed = [monthTotals, monthExpenses].filter((q) => q.data === undefined && q.isError && !q.isFetching);
     monthCard =
       failed.length > 0 ? (
@@ -229,18 +271,29 @@ export default function HistoryScreen() {
       );
   }
 
-  const header = (
+  const filterControl = hasFlock ? (
+    <SegmentedControl size="fit" accessibilityLabel="Show" options={FILTER_OPTIONS} value={filter} onChange={setFilter} />
+  ) : undefined;
+
+  const header = wide ? (
+    <ScreenColumn style={[styles.column, styles.columnWide, { paddingTop: 28 + top }]}>
+      <WideHeader title="History" subtitle={hasFlock ? flock.name : null} actions={filterControl} />
+      {monthCard}
+      {state}
+      {groups.length > 0 ? (
+        <View onLayout={(e) => setTableWidth(e.nativeEvent.layout.width)}>
+          <HistoryTableHeader layout={tableLayout} />
+        </View>
+      ) : null}
+    </ScreenColumn>
+  ) : (
     <ScreenColumn style={[styles.column, { paddingTop: 28 + top }]}>
       <ScreenHeader
         title="History"
         subtitle={hasFlock ? flock.name : null}
         onSubtitlePress={hasFlock ? onFlockPress : undefined}
         subtitleLabel={hasFlock ? flock.name : undefined}
-        right={
-          hasFlock ? (
-            <SegmentedControl size="fit" accessibilityLabel="Show" options={FILTER_OPTIONS} value={filter} onChange={setFilter} />
-          ) : undefined
-        }
+        right={filterControl}
       />
       {monthCard}
       {state}
@@ -249,7 +302,7 @@ export default function HistoryScreen() {
 
   const footer =
     groups.length > 0 ? (
-      <ScreenColumn style={styles.footer}>
+      <ScreenColumn style={[styles.footer, wide && styles.footerWide]}>
         {feed.loadingMore ? <ActivityIndicator color={colors.primary} accessibilityLabel="Loading more" /> : null}
         {feed.error ? (
           <View style={styles.more}>
@@ -257,20 +310,30 @@ export default function HistoryScreen() {
             <PrimaryButton tone="primary" label="Try again" onPress={feed.retry} />
           </View>
         ) : null}
-        <Text style={[styles.note, { color: colors.textMuted }]}>Swipe a row to delete</Text>
+        {wide ? null : <Text style={[styles.note, { color: colors.textMuted }]}>Swipe a row to delete</Text>}
       </ScreenColumn>
     ) : null;
+
+  // Same FlatList on both layouts, so switching keeps its scroll position, the filter and the loaded pages.
+  const rows = wide ? flatHistoryRows(groups) : [];
+  const items: ListItem[] = wide
+    ? rows.map((entry, i) => ({ type: "row", entry, last: i === rows.length - 1 }))
+    : groups.map((group) => ({ type: "week", group }));
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <FlatList
-        data={groups}
-        keyExtractor={(g) => g.weekStart}
-        renderItem={({ item }) => (
-          <ScreenColumn style={styles.item}>
-            <WeekSection group={item} renderRow={renderRow} />
-          </ScreenColumn>
-        )}
+        data={items}
+        keyExtractor={(item) => (item.type === "week" ? item.group.weekStart : entryKey(item.entry))}
+        renderItem={({ item }) =>
+          item.type === "week" ? (
+            <ScreenColumn style={styles.item}>
+              <WeekSection group={item.group} renderRow={renderRow} />
+            </ScreenColumn>
+          ) : (
+            <ScreenColumn style={styles.itemWide}>{renderTableRow(item.entry, item.last)}</ScreenColumn>
+          )
+        }
         ListHeaderComponent={header}
         ListFooterComponent={footer}
         onEndReached={feed.onEndReached}
@@ -291,9 +354,12 @@ export default function HistoryScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { paddingHorizontal: 20, gap: 14, paddingBottom: 14 },
+  columnWide: { paddingBottom: 0 },
   item: { paddingHorizontal: 20, paddingBottom: 14 },
+  itemWide: { paddingBottom: 0 },
   center: { paddingVertical: 48, alignItems: "center", justifyContent: "center" },
   footer: { paddingHorizontal: 20, gap: 12, alignItems: "stretch" },
+  footerWide: { paddingTop: 20 },
   more: { gap: 8 },
   note: { fontFamily: fontFamily.body, fontSize: 12, textAlign: "center" },
 });

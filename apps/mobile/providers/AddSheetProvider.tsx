@@ -1,7 +1,11 @@
-import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Dimensions, useWindowDimensions } from "react-native";
 
+import { AddFormSheet } from "../components/sheets/AddFormSheet";
 import { AddSheet } from "../components/sheets/AddSheet";
+import { useExpenseComposer } from "../hooks/useExpenseComposer";
 import { addButtonAction } from "../lib/addButton";
+import { addPresenterReducer, type AddPresenterEvent, type AddPresenterState } from "../lib/addPresenter";
 import { showErrorToast } from "../lib/toast";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 
@@ -9,10 +13,35 @@ type AddSheetValue = { open(): void };
 
 const AddSheetContext = createContext<AddSheetValue | null>(null);
 
-/** Mount inside CurrentFlockProvider and the BottomSheetModalProvider so the sheet renders where the context is. */
+/**
+ * Mount inside CurrentFlockProvider and the BottomSheetModalProvider so the sheet renders where the context is.
+ * Add opens as a bottom sheet on narrow windows and a form sheet on wide ones; the presenter chosen at open is kept
+ * until it is dismissed, whatever the window does meanwhile.
+ */
 export function AddSheetProvider({ children }: { children: ReactNode }) {
   const { flockId, isLoading, error, retry } = useCurrentFlock();
+  const composer = useExpenseComposer();
   const sheet = useRef<{ present(): void }>(null);
+  const { width } = useWindowDimensions();
+
+  const [presenter, setPresenter] = useState<AddPresenterState>({ open: null });
+  // Mirrors the state so open() can act on the reducer's result in the same call.
+  const presenterRef = useRef(presenter);
+  const dispatch = useCallback((e: AddPresenterEvent) => {
+    const next = addPresenterReducer(presenterRef.current, e);
+    if (next !== presenterRef.current) {
+      presenterRef.current = next;
+      setPresenter(next);
+    }
+    return next;
+  }, []);
+
+  useEffect(() => {
+    dispatch({ type: "resize", width });
+  }, [width, dispatch]);
+
+  const prepare = useRef(composer.prepare);
+  prepare.current = composer.prepare;
 
   const open = useCallback(() => {
     const action = addButtonAction({ flockId, isLoading, error });
@@ -23,15 +52,22 @@ export function AddSheetProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (action === "noFlock") return showErrorToast("Add a flock first");
-    sheet.current?.present();
-  }, [flockId, isLoading, error, retry]);
+    if (!prepare.current()) return;
+    const next = dispatch({ type: "open", width: Dimensions.get("window").width });
+    if (next.open === "sheet") sheet.current?.present();
+  }, [flockId, isLoading, error, retry, dispatch]);
+
+  const dismissed = useCallback(() => {
+    dispatch({ type: "dismissed" });
+  }, [dispatch]);
 
   const value = useMemo(() => ({ open }), [open]);
 
   return (
     <AddSheetContext.Provider value={value}>
       {children}
-      <AddSheet ref={sheet} />
+      <AddSheet ref={sheet} composer={composer} onDismiss={dismissed} />
+      <AddFormSheet composer={composer} visible={presenter.open === "formSheet"} onClose={dismissed} />
     </AddSheetContext.Provider>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { NO_VALUE, formatPerDozen, summaryBreedRows, type BreedInfo, type MonthSummary } from "@flocknerd/shared";
+import { NO_VALUE, formatPerDozen, summaryBreedRows, type BreedInfo, type MonthSummary } from "../index";
 import { shownSummary, summaryChart, summaryMonthFromSearch, summaryTiles } from "./summary";
 
 const nov: MonthSummary = {

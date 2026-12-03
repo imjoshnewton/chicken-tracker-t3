@@ -1,3 +1,4 @@
+import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import {
   addDaysDateOnly,
   addMonthsToMonth,
@@ -47,7 +48,14 @@ import { HistoryRow } from "../../components/history/HistoryRow";
 import { MonthStrip } from "../../components/history/MonthStrip";
 import { WeekSection } from "../../components/history/WeekSection";
 import { BreedRates } from "../../components/trends/BreedRates";
+import { TrendBars } from "../../components/trends/TrendBars";
 import { TrendChart } from "../../components/trends/TrendChart";
+import { Column, Columns } from "../../components/wide/Columns";
+import { SpendingCard } from "../../components/wide/SpendingCard";
+import { StatTiles } from "../../components/wide/StatTiles";
+import { WideHeader } from "../../components/wide/WideHeader";
+import type { TrendBar } from "../../lib/trends";
+import type { SpendingRow as WideSpendingRow, Tile as WideTile } from "../../lib/wide";
 import { TrendStats } from "../../components/trends/TrendStats";
 import { BreedList } from "../../components/flock/BreedList";
 import { ChoreList } from "../../components/flock/ChoreList";
@@ -200,6 +208,8 @@ function Gallery() {
           <FlockSettingsKit section={section} />
 
           <FlockScreensKit section={section} />
+
+          <WideKit section={section} />
 
           {section("IconButton")}
           <View style={styles.wrap}>
@@ -634,6 +644,7 @@ function TodayKit({ section }: { section(title: string): React.ReactNode }) {
           onPatch={(p) => setExpense((d) => ({ ...d, ...p }))}
           onTogglePicker={(open) => setExpensePicker((v) => open ?? !v)}
           onSave={() => addRef.current?.dismiss()}
+          TextInputComponent={BottomSheetTextInput}
         />
       </Sheet>
       <Sheet ref={detailsRef} title="Add details" onDismiss={() => setDetailsPicker(false)}>
@@ -946,6 +957,93 @@ function FlockScreensKit({ section }: { section(title: string): React.ReactNode 
           <SettingsRow title="Appearance" value="System" onPress={noop} divider />
           <SettingsRow title="Privacy policy" onPress={noop} divider />
           <SettingsRow title="Version" value="1.0.0" valueTone="muted" />
+        </Card>
+      </View>
+    </View>
+  );
+}
+
+const WIDE_TILES: WideTile[] = [
+  { key: "perDozen", label: "Per dozen", value: "$4.20", sub: "Last 30 days", variant: "hero" },
+  { key: "spent", label: "Spent", value: "$71", sub: "Last 30 days", variant: "plain", valueTone: "warm" },
+  { key: "layRate", label: "Lay rate", value: "82%", sub: "Per bird a day", variant: "plain", valueTone: "primary" },
+  { key: "bestDay", label: "Best day", value: "11", sub: "Tue 4 Nov", variant: "plain", valueTone: "primary" },
+];
+
+const WIDE_SPENDING: WideSpendingRow[] = [
+  { key: "feed", label: "Feed", value: "$54", ratio: 0.76, tone: "warm" },
+  { key: "supplements", label: "Supplements", value: "$12", ratio: 0.17, tone: "primary" },
+  { key: "bedding", label: "Bedding", value: "$5", ratio: 0.07, tone: "alt" },
+];
+
+const WIDE_BARS: TrendBar[] = Array.from({ length: 30 }, (_, i) => {
+  const value = i % 9 === 4 ? 0 : 5 + ((i * 5) % 7);
+  const day = `2026-11-${String(i + 1).padStart(2, "0")}` as DateOnly;
+  return { start: day, end: day, value, heightRatio: value / 11, best: value === 11 };
+});
+
+/** The wide layout kit: header, columns, stat tiles, spending card and the shared trend bars. */
+function WideKit({ section }: { section(title: string): React.ReactNode }) {
+  return (
+    <View style={styles.kit}>
+      {section("Wide: header with two actions")}
+      <WideHeader
+        title="Today"
+        subtitle="Thursday 3 December"
+        actions={
+          <>
+            <PillButton label="Edit flock" onPress={noop} />
+            <PillButton label="Share" onPress={noop} />
+          </>
+        }
+      />
+
+      {section("Wide: three tiles, 380 pt and 800 pt")}
+      <View style={{ width: 380 }}>
+        <StatTiles tiles={WIDE_TILES.slice(0, 3)} />
+      </View>
+      <View style={{ width: 800 }}>
+        <StatTiles tiles={WIDE_TILES.slice(0, 3)} />
+      </View>
+
+      {section("Wide: four tiles, 380 pt and 800 pt")}
+      <View style={{ width: 380 }}>
+        <StatTiles tiles={WIDE_TILES} />
+      </View>
+      <View style={{ width: 800 }}>
+        <StatTiles tiles={WIDE_TILES} />
+      </View>
+
+      {section("Wide: spending, three rows and none")}
+      <View style={{ width: 380 }}>
+        <SpendingCard rows={WIDE_SPENDING} total="$71 total" />
+      </View>
+      <View style={{ width: 380 }}>
+        <SpendingCard rows={[]} total={null} />
+      </View>
+
+      {section("Wide: columns, 800 pt")}
+      <View style={{ width: 800 }}>
+        <Columns>
+          <Column basis={320}>
+            <SpendingCard rows={WIDE_SPENDING} total="$71 total" />
+          </Column>
+          <Column basis={320}>
+            <SpendingCard rows={[]} total={null} />
+          </Column>
+        </Columns>
+      </View>
+
+      {section("Wide: trend bars at 30 points")}
+      <View style={{ width: 380 }}>
+        <Card>
+          <TrendBars
+            bars={WIDE_BARS}
+            targetRatio={0.6}
+            fromLabel="Nov 1"
+            toLabel="Nov 30"
+            a11y={{ label: "Eggs a day, last 30 days", value: "Best day 11 eggs" }}
+          />
         </Card>
       </View>
     </View>

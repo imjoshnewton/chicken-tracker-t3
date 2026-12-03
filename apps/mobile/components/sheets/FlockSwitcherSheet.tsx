@@ -8,6 +8,8 @@ import { Icon, Row, Sheet, type SheetHandle } from "../ui";
 type FlockSwitcherSheetProps = {
   onOpenFlock(id: string): void;
   onAddFlock(): void;
+  /** Called after a selection took effect (not while a save holds the lock). */
+  onSelected?(id: string): void;
 };
 
 type SwitcherListProps = {
@@ -61,7 +63,7 @@ function SwitcherList({ flocks, currentId, saving, onSelect, onOpen, onAdd, curr
 }
 
 export const FlockSwitcherSheet = forwardRef<SheetHandle, FlockSwitcherSheetProps>(function FlockSwitcherSheet(
-  { onOpenFlock, onAddFlock },
+  { onOpenFlock, onAddFlock, onSelected },
   ref,
 ) {
   const { flocks, flockId, flock, selectFlock, saving } = useCurrentFlock();
@@ -79,7 +81,9 @@ export const FlockSwitcherSheet = forwardRef<SheetHandle, FlockSwitcherSheetProp
         currentName={flock?.name ?? null}
         saving={saving}
         onSelect={(id) => {
-          if (selectFlock(id)) sheet.current?.dismiss();
+          if (!selectFlock(id)) return;
+          sheet.current?.dismiss();
+          onSelected?.(id);
         }}
         onOpen={() => {
           if (!flockId) return;

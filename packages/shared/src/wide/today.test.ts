@@ -6,7 +6,7 @@ import {
   trendsSummary,
   trendsWindow,
   type DateOnly,
-} from "@flocknerd/shared";
+} from "../index";
 import { breedInfoFrom, parseHeroCount, todaySubtitle, todayTiles, weekMeta } from "./today";
 
 describe("todaySubtitle", () => {

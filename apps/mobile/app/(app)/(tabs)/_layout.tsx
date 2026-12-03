@@ -1,16 +1,18 @@
 import { Tabs } from "expo-router";
 
 import { FloatingTabBar } from "../../../components/ui";
+import { useIsWide } from "../../../hooks/useIsWide";
 import { useAddSheet } from "../../../providers/AddSheetProvider";
 import { useTheme } from "../../../providers/ThemeProvider";
 
 export default function TabLayout() {
   const { colors, type } = useTheme();
   const { open } = useAddSheet();
+  const wide = useIsWide();
 
   return (
     <Tabs
-      tabBar={(props) => <FloatingTabBar {...props} onAdd={open} />}
+      tabBar={(props) => (wide ? null : <FloatingTabBar {...props} onAdd={open} />)}
       screenOptions={{
         headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,

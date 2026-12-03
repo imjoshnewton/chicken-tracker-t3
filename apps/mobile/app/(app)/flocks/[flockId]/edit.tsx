@@ -204,7 +204,7 @@ export default function FlockEditScreen() {
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         >
-          <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
+          <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]} wideMaxWidth={640}>
             <PushedHeader title="Edit flock" onBack={busy ? () => {} : goBack} />
             {body}
           </ScreenColumn>

@@ -1,5 +1,5 @@
 import { useUser } from "@clerk/clerk-expo";
-import { dailyTarget, formatDateOnly, type DateOnly } from "@flocknerd/shared";
+import { dailyTarget, flockBirds, formatDateOnly, type DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -22,14 +22,21 @@ import { ChoresCard } from "../../../components/today/ChoresCard";
 import { CountPadSheet } from "../../../components/today/CountPadSheet";
 import { EggHero } from "../../../components/today/EggHero";
 import { TodayHeader } from "../../../components/today/TodayHeader";
+import { BreedRates } from "../../../components/trends/BreedRates";
+import { Column, Columns } from "../../../components/wide/Columns";
+import { StatTiles } from "../../../components/wide/StatTiles";
+import { waitFor } from "../../../components/wide/waitFor";
+import { WideHeader } from "../../../components/wide/WideHeader";
 import { WeekCard } from "../../../components/today/WeekCard";
 import {
+  PillButton,
   ScreenColumn,
   StateCard,
   UndoToast,
   useTabBarInset,
   type SheetHandle,
 } from "../../../components/ui";
+import { useIsWide } from "../../../hooks/useIsWide";
 import { useTodayOnFocus } from "../../../hooks/useToday";
 import { choreToggleAction } from "../../../lib/choreRows";
 import { logStatus, type JustLogged } from "../../../lib/logStatus";
@@ -45,7 +52,10 @@ import {
   withTodayTotal,
   type ChoreTask,
 } from "../../../lib/today";
+import { breedRateRows, trendStats, trendsSummary, trendsWindow } from "../../../lib/trends";
 import { trpc } from "../../../lib/trpc";
+import { todaySubtitle, todayTiles } from "../../../lib/wide";
+import { useAddSheet } from "../../../providers/AddSheetProvider";
 import { useChoreCompletions } from "../../../providers/ChoreCompletionsProvider";
 import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 import { useTheme } from "../../../providers/ThemeProvider";
@@ -61,6 +71,8 @@ export default function TodayScreen() {
   const today = useTodayOnFocus();
   const { flockId, flock, flocks, isLoading, error, retry, beginSave, saving } = useCurrentFlock();
 
+  const wide = useIsWide();
+  const addSheet = useAddSheet();
   const switcher = useRef<SheetHandle>(null);
   const pad = useRef<SheetHandle>(null);
   const details = useRef<SheetHandle>(null);
@@ -73,6 +85,17 @@ export default function TodayScreen() {
     { enabled: !!flockId },
   );
   const flockQuery = trpc.flocks.getFlock.useQuery({ flockId: flockId ?? "" }, { enabled: !!flockId });
+  // Wide only: the 30-day window behind the stat tiles and breed rates (the same reads as Trends).
+  const w = trendsWindow("30d", today);
+  const wideInput = { flockId: flockId ?? "", from: w.from, to: w.to };
+  const wideEnabled = !!flockId && wide;
+  const wideTotalsQuery = trpc.stats.getDailyTotals.useQuery(wideInput, { enabled: wideEnabled });
+  const expensesQuery = trpc.stats.getRangeExpenses.useQuery(wideInput, { enabled: wideEnabled });
+  const ratesQuery = trpc.stats.getBreedRates.useQuery(wideInput, { enabled: wideEnabled });
+  const breedsQuery = trpc.flocks.getFlockBreeds.useQuery(
+    { flockId: flockId ?? "", includeDeleted: true },
+    { enabled: wideEnabled },
+  );
   const unreadQuery = trpc.auth.getUserUnreadNotifications.useQuery(undefined, { refetchInterval: 30000 });
   const createLog = trpc.logs.createLog.useMutation();
 
@@ -215,7 +238,14 @@ export default function TodayScreen() {
         retry();
         return;
       }
-      await Promise.all([totalsQuery.refetch(), flockQuery.refetch(), unreadQuery.refetch()]);
+      await Promise.all([
+        totalsQuery.refetch(),
+        flockQuery.refetch(),
+        unreadQuery.refetch(),
+        ...(wide
+          ? [wideTotalsQuery.refetch(), expensesQuery.refetch(), ratesQuery.refetch(), breedsQuery.refetch()]
+          : []),
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -245,9 +275,13 @@ export default function TodayScreen() {
   const dayTotal = (date: DateOnly) =>
     date === today ? todayTotal : (series?.find((r) => r.date === date)?.total ?? 0);
 
+  const wideBirds = breedsQuery.data ? flockBirds(breedsQuery.data.filter((b) => !b.deleted)) : null;
+
   const errorCard = (message: string, onRetry: () => void) => (
     <StateCard message={message} actionLabel="Try again" onAction={onRetry} />
   );
+
+  const hasWideFlock = !isLoading && !error && !!flockId && !!flock;
 
   let body: React.ReactNode;
   if (isLoading) {
@@ -269,42 +303,88 @@ export default function TodayScreen() {
       />
     );
   } else {
-    body = (
-      <>
-        {series ? (
-          <EggHero
-            count={count}
-            onChange={setCount}
-            onOpenPad={() => pad.current?.present()}
-            readouts={{
-              yesterday: series[series.length - 2]?.total ?? 0,
-              average: sevenDayAverage(series),
-              target,
-            }}
-            status={status}
-            onLog={onLog}
-            logging={logging}
-            // Another save (a chore, an edit, a delete) holds the app-wide lock: disabled, no spinner.
-            locked={saving && !logging}
-            onAddDetails={() => {
-              if (!inFlight.current) details.current?.present();
-            }}
-          />
-        ) : totalsQuery.isError ? (
-          errorCard("Couldn't load today's eggs.", () => void totalsQuery.refetch())
-        ) : (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Loading" />
-          </View>
-        )}
-        {flockQuery.data ? (
-          <ChoresCard items={choreItems} states={choreStates} onToggle={onToggleChore} onOpen={onOpenChore} />
-        ) : flockQuery.isError ? (
-          errorCard("Couldn't load chores.", () => void flockQuery.refetch())
-        ) : null}
-        {weekBars && flockQuery.data ? <WeekCard bars={weekBars} percent={weekPct} /> : null}
-      </>
+    const hero = series ? (
+      <EggHero
+        count={count}
+        onChange={setCount}
+        onOpenPad={() => pad.current?.present()}
+        readouts={{
+          yesterday: series[series.length - 2]?.total ?? 0,
+          average: sevenDayAverage(series),
+          target,
+        }}
+        status={status}
+        onLog={onLog}
+        logging={logging}
+        // Another save (a chore, an edit, a delete) holds the app-wide lock: disabled, no spinner.
+        locked={saving && !logging}
+        onAddDetails={() => {
+          if (!inFlight.current) details.current?.present();
+        }}
+      />
+    ) : totalsQuery.isError ? (
+      errorCard("Couldn't load today's eggs.", () => void totalsQuery.refetch())
+    ) : (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Loading" />
+      </View>
     );
+    if (!wide) {
+      body = (
+        <>
+          {hero}
+          {flockQuery.data ? (
+            <ChoresCard items={choreItems} states={choreStates} onToggle={onToggleChore} onOpen={onOpenChore} />
+          ) : flockQuery.isError ? (
+            errorCard("Couldn't load chores.", () => void flockQuery.refetch())
+          ) : null}
+          {weekBars && flockQuery.data ? <WeekCard bars={weekBars} percent={weekPct} /> : null}
+        </>
+      );
+    } else {
+      const choresCard = waitFor([flockQuery], "chores") ?? (
+        <ChoresCard items={choreItems} states={choreStates} onToggle={onToggleChore} onOpen={onOpenChore} />
+      );
+      const week =
+        waitFor([totalsQuery, flockQuery], "this week") ??
+        (weekBars ? <WeekCard bars={weekBars} percent={weekPct} /> : null);
+
+      const statsWait = waitFor([wideTotalsQuery, expensesQuery, breedsQuery], "stats");
+      const wideTotals = wideTotalsQuery.data as { date: DateOnly; total: number }[] | undefined;
+      const stats =
+        statsWait ??
+        (wideTotals && expensesQuery.data && wideBirds !== null ? (
+          <StatTiles tiles={todayTiles(trendStats(trendsSummary(wideTotals, w), expensesQuery.data, wideBirds))} />
+        ) : null);
+
+      const ratesWait = waitFor([ratesQuery, breedsQuery], "eggs by breed");
+      const rates =
+        ratesWait ??
+        (ratesQuery.data && breedsQuery.data ? (
+          <BreedRates rows={breedRateRows(ratesQuery.data, breedsQuery.data, w.days)} />
+        ) : null);
+
+      body = (
+        <>
+          <WideHeader
+            subtitle={todaySubtitle(today, wideBirds ?? 0)}
+            title={flock.name}
+            actions={<PillButton tone="surface" label="Add expense" onPress={addSheet.open} />}
+          />
+          <Columns>
+            <Column basis={340}>
+              {hero}
+              {choresCard}
+            </Column>
+            <Column basis={440} grow={1.5}>
+              {week}
+              {stats}
+              {rates}
+            </Column>
+          </Columns>
+        </>
+      );
+    }
   }
 
   return (
@@ -315,17 +395,21 @@ export default function TodayScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
-        <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
+        <ScreenColumn style={[styles.column, wide && styles.columnWide, { paddingTop: 24 + top }]}>
           {/* Outside the flock-dependent content, so Settings (and sign out) is reachable with no flock or a failed load. */}
-          <TodayHeader
-            today={today}
-            flockName={!isLoading && !error && flockId && flock ? flock.name : null}
-            unreadCount={unreadQuery.data?.length ?? 0}
-            initial={initial || null}
-            onFlockPress={onFlockPress}
-            onBellPress={() => router.push("/(app)/notifications")}
-            onAvatarPress={() => router.push("/(app)/settings")}
-          />
+          {!wide ? (
+            <TodayHeader
+              today={today}
+              flockName={!isLoading && !error && flockId && flock ? flock.name : null}
+              unreadCount={unreadQuery.data?.length ?? 0}
+              initial={initial || null}
+              onFlockPress={onFlockPress}
+              onBellPress={() => router.push("/(app)/notifications")}
+              onAvatarPress={() => router.push("/(app)/settings")}
+            />
+          ) : hasWideFlock ? null : (
+            <WideHeader title="Today" />
+          )}
           {body}
         </ScreenColumn>
       </ScrollView>
@@ -372,5 +456,6 @@ export default function TodayScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { paddingHorizontal: 20, gap: 12 },
+  columnWide: { gap: 20 },
   center: { paddingVertical: 48, alignItems: "center", justifyContent: "center" },
 });

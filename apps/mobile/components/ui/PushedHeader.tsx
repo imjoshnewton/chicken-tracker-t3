@@ -10,6 +10,8 @@ type PushedHeaderProps = {
   /** Defaults to going back, or to the tabs when there is nothing to go back to (opened from a link). */
   onBack?: () => void;
   right?: ReactNode;
+  /** false hides the back button (the wide sidebar is the way out); the title keeps its left edge. */
+  showBack?: boolean;
 };
 
 function defaultBack() {
@@ -18,11 +20,13 @@ function defaultBack() {
 }
 
 /** Header for pushed screens (no native header): back button, title, optional control on the right. */
-export function PushedHeader({ title, onBack = defaultBack, right }: PushedHeaderProps) {
+export function PushedHeader({ title, onBack = defaultBack, right, showBack = true }: PushedHeaderProps) {
   const { colors, type } = useTheme();
   return (
     <View style={styles.row}>
-      <IconButton icon="back" onPress={onBack} accessibilityLabel="Back" size={44} iconSize={18} iconStrokeWidth={2.5} />
+      {showBack ? (
+        <IconButton icon="back" onPress={onBack} accessibilityLabel="Back" size={44} iconSize={18} iconStrokeWidth={2.5} />
+      ) : null}
       <Text
         accessibilityRole="header"
         numberOfLines={2}

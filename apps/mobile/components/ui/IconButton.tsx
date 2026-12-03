@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
 import { useTheme } from "../../providers/ThemeProvider";
 import { Icon, type IconName } from "./Icon";
@@ -15,6 +15,8 @@ type IconButtonProps = {
   iconStrokeWidth?: number;
   badge?: boolean;
   disabled?: boolean;
+  /** Swaps the icon for a spinner and reads as busy. Still 44 pt, and presses are ignored while it shows. */
+  loading?: boolean;
 };
 
 export function IconButton({
@@ -27,6 +29,7 @@ export function IconButton({
   iconStrokeWidth,
   badge = false,
   disabled = false,
+  loading = false,
 }: IconButtonProps) {
   const { colors, hero } = useTheme();
 
@@ -60,10 +63,10 @@ export function IconButton({
   return (
     <Pressable
       onPress={onPress}
-      disabled={disabled}
+      disabled={disabled || loading}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       style={({ pressed }) => [
         styles.button,
         {
@@ -75,15 +78,19 @@ export function IconButton({
           borderWidth: look.borderWidth,
         },
         disabled && { opacity: 0.4 },
-        pressed && !disabled && pressedStyle.pressed,
+        pressed && !disabled && !loading && pressedStyle.pressed,
       ]}
     >
-      <Icon
-        name={icon}
-        size={iconSize ?? Math.round(size * 0.45)}
-        color={look.color}
-        strokeWidth={iconStrokeWidth}
-      />
+      {loading ? (
+        <ActivityIndicator size="small" color={look.color} />
+      ) : (
+        <Icon
+          name={icon}
+          size={iconSize ?? Math.round(size * 0.45)}
+          color={look.color}
+          strokeWidth={iconStrokeWidth}
+        />
+      )}
       {badge ? (
         <View
           style={[

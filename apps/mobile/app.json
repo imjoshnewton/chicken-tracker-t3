@@ -3,7 +3,7 @@
     "name": "FlockNerd",
     "slug": "flocknerd",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": ["flocknerd", "com.flocknerd.app"],
     "userInterfaceStyle": "automatic",
@@ -16,7 +16,16 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.flocknerd.app",
-      "appleTeamId": "Z499G7FHGQ"
+      "appleTeamId": "Z499G7FHGQ",
+      "infoPlist": {
+        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
