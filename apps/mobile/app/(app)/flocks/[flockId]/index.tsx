@@ -18,6 +18,7 @@ import {
   StateCard,
   StatStrip,
 } from "../../../../components/ui";
+import { useIsWide } from "../../../../hooks/useIsWide";
 import { useTodayOnFocus } from "../../../../hooks/useToday";
 import { taskRowView } from "../../../../lib/choreRows";
 import {
@@ -42,6 +43,7 @@ export default function FlockScreen() {
   const { colors, type } = useTheme();
   const router = useRouter();
   const { top, bottom } = useSafeAreaInsets();
+  const wide = useIsWide();
   const today = useTodayOnFocus();
   const params = useLocalSearchParams<{ flockId: string }>();
   const flockId = typeof params.flockId === "string" ? params.flockId : "";
@@ -201,7 +203,7 @@ export default function FlockScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
         <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
-          <PushedHeader title={title} right={editPill} />
+          <PushedHeader showBack={!wide} title={title} right={editPill} />
           {body}
         </ScreenColumn>
       </ScrollView>

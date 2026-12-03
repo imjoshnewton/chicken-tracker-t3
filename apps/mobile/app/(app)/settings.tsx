@@ -15,6 +15,7 @@ import { SettingsRow } from "../../components/settings/SettingsRow";
 import { Card, PushedHeader, ScreenColumn, SectionHeader, type SheetHandle } from "../../components/ui";
 import { pressedStyle } from "../../components/ui/pressed";
 import { fontFamily } from "../../constants/theme";
+import { useIsWide } from "../../hooks/useIsWide";
 import {
   PRIVACY_POLICY_URL,
   appVersion,
@@ -34,6 +35,7 @@ import { useAppearance, useTheme } from "../../providers/ThemeProvider";
 export default function SettingsScreen() {
   const { colors } = useTheme();
   const { top, bottom } = useSafeAreaInsets();
+  const wide = useIsWide();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useUser();
@@ -129,7 +131,7 @@ export default function SettingsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
         <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
-          <PushedHeader title="Settings" />
+          <PushedHeader showBack={!wide} title="Settings" />
           <ProfileCard name={name} initial={profileInitial(name)} method={method} />
 
           {flocks.length > 0 ? (

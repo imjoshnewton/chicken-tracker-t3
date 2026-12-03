@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NotificationRow } from "../../components/notifications/NotificationRow";
 import { Card, PushedHeader, ScreenColumn, SectionHeader, StateCard } from "../../components/ui";
+import { useIsWide } from "../../hooks/useIsWide";
 import { useTodayOnFocus } from "../../hooks/useToday";
 import { createDeleteRunner, isAlreadyDeleted } from "../../lib/historyFeed";
 import { groupNotifications, type NotificationRowView } from "../../lib/notifications";
@@ -19,6 +20,7 @@ export default function NotificationsScreen() {
   const { colors, type } = useTheme();
   const router = useRouter();
   const { top, bottom } = useSafeAreaInsets();
+  const wide = useIsWide();
   const today = useTodayOnFocus();
   const utils = trpc.useUtils();
 
@@ -136,7 +138,7 @@ export default function NotificationsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
         <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
-          <PushedHeader title="Notifications" />
+          <PushedHeader showBack={!wide} title="Notifications" />
           {body}
         </ScreenColumn>
       </ScrollView>
