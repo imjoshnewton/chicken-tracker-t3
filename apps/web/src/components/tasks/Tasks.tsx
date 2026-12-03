@@ -14,6 +14,7 @@ import { Switch } from "@components/ui/switch";
 import { Label } from "@components/ui/label";
 import { Task } from "@lib/db/schema";
 import { useMutation } from "@tanstack/react-query";
+import { isRecurring } from "@flocknerd/shared";
 
 type TaskListProps = {
   tasks: Task[];
@@ -74,7 +75,7 @@ const TaskItem: React.FC<{
           }
         >
           {new Date(task.dueDate).toLocaleDateString()}{" "}
-          {task.recurrence && task.recurrence !== "" && (
+          {isRecurring(task.recurrence) && (
             <RiLoopRightFill className="-mt-1 inline text-sm font-bold" />
           )}
         </p>

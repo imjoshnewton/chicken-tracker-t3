@@ -1,4 +1,5 @@
 import { db, sql } from "./index";
+import type { Tx } from "./types";
 
 /**
  * Execute a database query with retry logic
@@ -100,4 +101,12 @@ export async function withTransaction<T>(
     ...options,
     operation: options.operation || 'Database transaction'
   });
+}
+
+/**
+ * Run `fn` in one real database transaction: Drizzle checks out a single pool client,
+ * commits when `fn` resolves and rolls back when it throws. No retries.
+ */
+export function runTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(fn);
 }
