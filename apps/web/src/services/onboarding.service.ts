@@ -1,6 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { db } from "@lib/db";
-import { withTransaction } from "@lib/db/utils";
+import { runTransaction, withTransaction } from "@lib/db/utils";
 import {
   breedGroupListSchema,
   firstEggLogSchema,
@@ -18,9 +18,10 @@ import * as flocksRepo from "../data/flocks.repository";
 import * as logsRepo from "../data/logs.repository";
 import * as onboardingRepo from "../data/onboarding.repository";
 import { TRPCError } from "@trpc/server";
-import { clampOnboardingStep } from "@flocknerd/shared";
-
-type DBOrTx = Parameters<typeof flocksRepo.getFlockBasic>[0];
+import { clampOnboardingStep, needsOnboarding } from "@flocknerd/shared";
+import type { DBOrTx } from "@lib/db/types";
+import { getUserFlockStates } from "./flocks.service";
+import { assertBreedOwner } from "./ownership.service";
 
 /**
  * The first candidate that is one of the user's own (not deleted) flocks, or
@@ -54,7 +55,7 @@ export async function findOwnedFlockId(
 }
 
 /** True when the breed is stored in the given flock. */
-async function breedInFlock(dbOrTx: DBOrTx, breedId: string, flockId: string) {
+async function breedInFlock(dbOrTx: typeof db, breedId: string, flockId: string) {
   return (await breedsRepo.getBreedFlockId(dbOrTx, breedId)) === flockId;
 }
 
@@ -126,9 +127,14 @@ export async function saveFirstFlock(userId: string, input: FirstFlockInput) {
   const savedFlockId = await ownedFlockId(db, userId, context.flock?.flockId);
   const ownedDefaultFlock = await ownedFlockId(db, userId, existing.defaultFlock);
   const flockId = savedFlockId || createId();
+  // The context names a flock that is gone (deleted, or not the user's): its breed groups and egg log went with it,
+  // so they are dropped and setup resumes at breed groups, whatever step was reached before.
+  const replacesGoneFlock = Boolean(context.flock?.flockId) && !savedFlockId;
+  const { breedGroups: _staleGroups, firstEggLog: _staleLog, ...flockFreeContext } = context;
+  const baseContext: FlockOnboardingContext = replacesGoneFlock ? flockFreeContext : context;
 
   const nextContext: FlockOnboardingContext = {
-    ...context,
+    ...baseContext,
     flock: {
       flockId,
       name: validated.name,
@@ -159,7 +165,7 @@ export async function saveFirstFlock(userId: string, input: FirstFlockInput) {
     const [updated] = await onboardingRepo.updateUserOnboardingState(tx, userId, {
       defaultFlock: ownedDefaultFlock || flockId,
       onboardingStartedAt: existing.onboardingStartedAt ?? nowIsoString(),
-      onboardingCurrentStep: getNextUnlockedStep(existing.onboardingCurrentStep, 3),
+      onboardingCurrentStep: replacesGoneFlock ? 3 : getNextUnlockedStep(existing.onboardingCurrentStep, 3),
       onboardingContext: nextContext,
     });
 
@@ -353,4 +359,139 @@ export async function completeOnboarding(userId: string) {
     // Setup ends on Today.
     handoffPath: "/app",
   };
+}
+
+/*
+ * The app's onboarding (the `onboarding` router). The web keeps its actions above; these share their writes.
+ */
+
+/**
+ * The onboarding flock is missing when the context names one that is no longer the user's own active flock, or,
+ * with none named, when setup has already passed the flock step (stored step 3 or later).
+ */
+export function isFlockMissing(x: {
+  contextFlockId: string | undefined;
+  ownedActive: boolean;
+  storedStep: number;
+}): boolean {
+  return x.contextFlockId ? !x.ownedActive : x.storedStep >= 3;
+}
+
+/** The stored state with the context flock read through the ownership-checked query. */
+async function readFlockState(dbOrTx: DBOrTx, userId: string) {
+  const existing = await onboardingRepo.getUserOnboardingState(dbOrTx, userId);
+  if (!existing) {
+    throw new Error("User not found");
+  }
+  const context = normalizeFlockOnboardingContext(existing.onboardingContext);
+  const rawFlockId = context.flock?.flockId;
+  const contextFlockId = typeof rawFlockId === "string" && rawFlockId ? rawFlockId : undefined;
+  const contextFlock = contextFlockId
+    ? await onboardingRepo.getOwnedFlockWithBreeds(dbOrTx, contextFlockId, userId)
+    : null;
+  const flockMissing = isFlockMissing({
+    contextFlockId,
+    ownedActive: contextFlock !== null,
+    storedStep: existing.onboardingCurrentStep ?? 1,
+  });
+  return { existing, context, contextFlockId, contextFlock, flockMissing };
+}
+
+/**
+ * Everything the app's onboarding needs on entry. `unlockedStep` is the furthest step reached (the ceiling, not the
+ * screen shown); `needsOnboarding` is the web layout's rule with the same inputs.
+ */
+export async function getOnboardingStatus(userId: string): Promise<{
+  needsOnboarding: boolean;
+  unlockedStep: number;
+  flockMissing: boolean;
+  context: FlockOnboardingContext;
+  flock: onboardingRepo.OwnedOnboardingFlock | null;
+}> {
+  const { existing, context, contextFlockId, contextFlock, flockMissing } = await readFlockState(db, userId);
+  const flock =
+    contextFlock ??
+    (existing.defaultFlock
+      ? await onboardingRepo.getOwnedFlockWithBreeds(db, existing.defaultFlock, userId)
+      : null);
+  const { activeFlockIds } = await getUserFlockStates(userId);
+
+  return {
+    needsOnboarding: needsOnboarding(existing, {
+      activeFlockIds,
+      onboardingFlockId: contextFlockId ?? null,
+    }),
+    unlockedStep: clampOnboardingStep(existing.onboardingCurrentStep ?? 1),
+    flockMissing,
+    context,
+    flock,
+  };
+}
+
+/**
+ * When the onboarding flock is missing, sends setup back to the flock step: the flock, its breed groups and its
+ * egg log leave the context (welcome stays) and the step is set to 2. Otherwise nothing is written.
+ */
+export async function resetOnboardingFlock(userId: string): Promise<{ reset: boolean }> {
+  return runTransaction(async (tx) => {
+    const { context, flockMissing } = await readFlockState(tx, userId);
+    if (!flockMissing) return { reset: false };
+
+    const { flock: _flock, breedGroups: _groups, firstEggLog: _log, ...rest } = context;
+    await onboardingRepo.updateUserOnboardingState(tx, userId, {
+      onboardingCurrentStep: 2,
+      onboardingContext: rest,
+    });
+    return { reset: true };
+  });
+}
+
+/**
+ * The app's finish: completes only with one of the user's own active flocks (the onboarding flock first, then the
+ * default) as the default flock. With none it throws before writing anything. The web keeps `completeOnboarding`.
+ */
+export async function completeOnboardingForUser(userId: string): Promise<{ completedAt: string }> {
+  return runTransaction(async (tx) => {
+    const existing = await onboardingRepo.getUserOnboardingState(tx, userId);
+    if (!existing) {
+      throw new Error("User not found");
+    }
+    const context = normalizeFlockOnboardingContext(existing.onboardingContext);
+    const flockId = await ownedFlockId(tx, userId, context.flock?.flockId, existing.defaultFlock);
+    if (!flockId) {
+      throw new Error("Create a flock before finishing.");
+    }
+
+    const [updated] = await onboardingRepo.updateUserOnboardingState(tx, userId, {
+      defaultFlock: flockId,
+      onboardingStartedAt: existing.onboardingStartedAt ?? nowIsoString(),
+      onboardingCompletedAt: nowIsoString(),
+      onboardingCurrentStep: clampOnboardingStep(5),
+      onboardingContext: context,
+    });
+
+    return { completedAt: updated?.onboardingCompletedAt ?? nowIsoString() };
+  });
+}
+
+/** `saveBreedGroups` after the check that every existing group id is one of the user's own breeds. */
+export async function saveBreedGroupsForUser(userId: string, input: BreedGroupListInput) {
+  // An existing group id is updated in place (and moved into the onboarding flock), so it must be one of the
+  // user's own breeds. Ids are trimmed the way the schema trims them.
+  for (const group of input.groups) {
+    const breedId = group.id?.trim();
+    if (breedId) {
+      await assertBreedOwner(breedId, userId);
+    }
+  }
+  return saveBreedGroups(userId, input);
+}
+
+/** `saveFirstEggLog` after the check that a logged breed is one of the user's own. */
+export async function saveFirstEggLogForUser(userId: string, input: FirstEggLogInput) {
+  const breedId = input.breedId?.trim();
+  if (!input.skipped && breedId) {
+    await assertBreedOwner(breedId, userId);
+  }
+  return saveFirstEggLog(userId, input);
 }

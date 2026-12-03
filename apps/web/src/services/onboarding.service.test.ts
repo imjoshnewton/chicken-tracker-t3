@@ -5,6 +5,8 @@ import { ZodError } from "zod";
 type Flock = { id: string; userId: string; deleted: boolean };
 let flocks: Record<string, Flock> = {};
 let breedFlocks: Record<string, string> = {};
+type BreedRow = { id: string; name: string; breed: string; description: string; count: number; averageProduction: number; deleted: boolean };
+let flockBreeds: Record<string, BreedRow[]> = {};
 let state: Record<string, unknown> | undefined;
 const calls: Array<[string, ...unknown[]]> = [];
 const record = (name: string, result: unknown = []) => async (...args: unknown[]) => {
@@ -16,16 +18,24 @@ mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 // Tracks whether a read happens inside the (retrying) write callback.
 let inTx = false;
 let txRuns = 0;
+let realTxRuns = 0;
 const readsInTx: string[] = [];
+const runInTx = async <T>(fn: (tx: unknown) => Promise<T>) => {
+  inTx = true;
+  try {
+    return await fn({});
+  } finally {
+    inTx = false;
+  }
+};
 mock.module("@lib/db/utils", () => ({
   withTransaction: async <T>(fn: (tx: unknown) => Promise<T>) => {
     txRuns++;
-    inTx = true;
-    try {
-      return await fn({});
-    } finally {
-      inTx = false;
-    }
+    return runInTx(fn);
+  },
+  runTransaction: async <T>(fn: (tx: unknown) => Promise<T>) => {
+    realTxRuns++;
+    return runInTx(fn);
   },
 }));
 const noteRead = (name: string) => {
@@ -39,6 +49,12 @@ mock.module("../data/onboarding.repository", () => ({
   updateUserOnboardingState: async (_db: unknown, _userId: string, values: Record<string, unknown>) => {
     calls.push(["updateState", values]);
     return [{ onboardingCurrentStep: 3, onboardingCompletedAt: "now" }];
+  },
+  // The shape the real query returns: the user's own active flock with every breed, or null.
+  getOwnedFlockWithBreeds: async (_db: unknown, id: string, userId: string) => {
+    const found = flocks[id];
+    if (!found || found.deleted || found.userId !== userId) return null;
+    return { id, name: `Flock ${id}`, type: "chickens", breeds: flockBreeds[id] ?? [] };
   },
 }));
 mock.module("../data/flocks.repository", () => ({
@@ -62,7 +78,16 @@ mock.module("../data/logs.repository", () => ({
   createLog: record("createLog"),
   deleteLog: record("deleteLog"),
 }));
-mock.module("./flocks.service", () => ({ getUserFlockLandingPath: async () => "/app/flocks" }));
+let activeFlockIds: string[] = [];
+mock.module("./flocks.service", () => ({
+  getUserFlockLandingPath: async () => "/app/flocks",
+  getUserFlockStates: async () => ({ flocks: [], activeFlockIds }),
+}));
+const assertBreedOwner = mock(async (id: string, userId: string) => {
+  const flockId = breedFlocks[id];
+  if (!flockId || flocks[flockId]?.userId !== userId) throw new TRPCError({ code: "NOT_FOUND" });
+});
+mock.module("./ownership.service", () => ({ assertBreedOwner }));
 
 const service = await import("./onboarding.service");
 
@@ -75,6 +100,10 @@ beforeEach(() => {
     theirs: { id: "theirs", userId: "u2", deleted: false },
   };
   breedFlocks = { myBreed: "mine", theirBreed: "theirs" };
+  flockBreeds = {};
+  activeFlockIds = [];
+  assertBreedOwner.mockClear();
+  realTxRuns = 0;
   state = { onboardingContext: {}, defaultFlock: null, onboardingCurrentStep: 2 };
   calls.length = 0;
   txRuns = 0;
@@ -240,5 +269,221 @@ describe("validation happens before any write", () => {
     expect(txRuns).toBe(3);
     expect(readsInTx).toEqual([]);
     expect(named("deleteLog").map((c) => c[1])).toEqual(["old"]);
+  });
+});
+
+describe("isFlockMissing", () => {
+  test("a named flock is missing when it isn't owned and active; with none, from step 3 on", () => {
+    expect(service.isFlockMissing({ contextFlockId: "f", ownedActive: false, storedStep: 1 })).toBe(true);
+    expect(service.isFlockMissing({ contextFlockId: "f", ownedActive: true, storedStep: 5 })).toBe(false);
+    expect(service.isFlockMissing({ contextFlockId: undefined, ownedActive: false, storedStep: 3 })).toBe(true);
+    expect(service.isFlockMissing({ contextFlockId: undefined, ownedActive: false, storedStep: 2 })).toBe(false);
+  });
+});
+
+describe("getOnboardingStatus", () => {
+  const started = "2026-12-01 10:00:00.000";
+
+  test("no active flocks: needs onboarding, no flock, nothing missing", async () => {
+    state = { ...state, onboardingCurrentStep: 1 };
+    const status = await service.getOnboardingStatus("u1");
+    expect(status).toMatchObject({ needsOnboarding: true, flock: null, flockMissing: false, unlockedStep: 1 });
+  });
+
+  test("completed: not needed", async () => {
+    activeFlockIds = ["mine"];
+    state = { ...state, onboardingCompletedAt: "2026-12-02 10:00:00.000", onboardingStartedAt: started };
+    expect((await service.getOnboardingStatus("u1")).needsOnboarding).toBe(false);
+  });
+
+  test("started, with the onboarding flock as the only active one: needed, with every breed", async () => {
+    activeFlockIds = ["mine"];
+    const live = { id: "b1", name: "Girls", breed: "Orpington", description: "", count: 3, averageProduction: 250, deleted: false };
+    const gone = { ...live, id: "b2", deleted: true };
+    flockBreeds.mine = [live, gone];
+    state = {
+      ...state,
+      onboardingStartedAt: started,
+      onboardingCurrentStep: 4,
+      onboardingContext: { flock: { flockId: "mine" } },
+    };
+    const status = await service.getOnboardingStatus("u1");
+    expect(status.needsOnboarding).toBe(true);
+    expect(status.flockMissing).toBe(false);
+    expect(status.unlockedStep).toBe(4);
+    expect(status.flock?.id).toBe("mine");
+    expect(status.flock?.breeds).toEqual([live, gone]);
+    expect(status.context).toEqual({ flock: { flockId: "mine" } });
+  });
+
+  test("flocks but never started: not needed", async () => {
+    activeFlockIds = ["mine"];
+    state = { ...state, defaultFlock: "mine", onboardingStartedAt: null };
+    expect((await service.getOnboardingStatus("u1")).needsOnboarding).toBe(false);
+  });
+
+  test("a foreign or deleted context flock: no flock, missing", async () => {
+    flocks.gone = { id: "gone", userId: "u1", deleted: true };
+    for (const flockId of ["theirs", "gone"]) {
+      state = { ...state, onboardingCurrentStep: 3, onboardingContext: { flock: { flockId } } };
+      const status = await service.getOnboardingStatus("u1");
+      expect(status.flock).toBeNull();
+      expect(status.flockMissing).toBe(true);
+    }
+  });
+
+  test("with no context flock, missing from stored step 3 on", async () => {
+    state = { ...state, onboardingCurrentStep: 4 };
+    expect((await service.getOnboardingStatus("u1")).flockMissing).toBe(true);
+    state = { ...state, onboardingCurrentStep: 2 };
+    expect((await service.getOnboardingStatus("u1")).flockMissing).toBe(false);
+  });
+
+  test("the default flock is shown when there is no context flock", async () => {
+    state = { ...state, defaultFlock: "mine", onboardingCurrentStep: 2 };
+    expect((await service.getOnboardingStatus("u1")).flock?.id).toBe("mine");
+  });
+
+  test("the unlocked step is clamped", async () => {
+    state = { ...state, onboardingCurrentStep: 9 };
+    expect((await service.getOnboardingStatus("u1")).unlockedStep).toBe(5);
+  });
+
+  test("an unknown user throws User not found", async () => {
+    state = undefined;
+    await expect(service.getOnboardingStatus("u1")).rejects.toThrow("User not found");
+  });
+});
+
+describe("resetOnboardingFlock", () => {
+  const welcome = { setupIntent: "starting_fresh", primaryGoal: "egg_tracking" };
+
+  test("a missing flock resets to step 2, keeping only welcome", async () => {
+    flocks.gone = { id: "gone", userId: "u1", deleted: true };
+    state = {
+      ...state,
+      onboardingCurrentStep: 5,
+      onboardingContext: {
+        welcome,
+        flock: { flockId: "gone", name: "Old" },
+        breedGroups: [{ id: "b1" }],
+        firstEggLog: { skipped: true },
+      },
+    };
+    expect(await service.resetOnboardingFlock("u1")).toEqual({ reset: true });
+    expect(realTxRuns).toBe(1);
+    const writes = named("updateState");
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.[1]).toEqual({ onboardingCurrentStep: 2, onboardingContext: { welcome } });
+  });
+
+  test("an owned flock: no reset, no write", async () => {
+    state = { ...state, onboardingCurrentStep: 5, onboardingContext: { welcome, flock: { flockId: "mine" } } };
+    expect(await service.resetOnboardingFlock("u1")).toEqual({ reset: false });
+    expect(named("updateState")).toEqual([]);
+  });
+
+  test("the state is re-read inside the transaction", async () => {
+    state = { ...state, onboardingCurrentStep: 4 };
+    await service.resetOnboardingFlock("u1");
+    expect(readsInTx).toContain("state");
+  });
+});
+
+describe("saveFirstFlock after the flock is gone", () => {
+  test("a gone context flock: a new flock, stale groups and log dropped, step 3", async () => {
+    flocks.gone = { id: "gone", userId: "u1", deleted: true };
+    state = {
+      ...state,
+      onboardingCurrentStep: 5,
+      onboardingContext: {
+        welcome: { setupIntent: "starting_fresh", primaryGoal: "egg_tracking" },
+        flock: { flockId: "gone" },
+        breedGroups: [{ id: "b1" }],
+        firstEggLog: { skipped: true },
+      },
+    };
+    const result = await service.saveFirstFlock("u1", { name: "Hens", description: "", type: "chickens" });
+    expect(named("createFlock")).toHaveLength(1);
+    expect(result.flockId).not.toBe("gone");
+    const values = named("updateState")[0]?.[1] as Record<string, unknown>;
+    expect(values.onboardingCurrentStep).toBe(3);
+    expect(values.onboardingContext).toEqual({
+      welcome: { setupIntent: "starting_fresh", primaryGoal: "egg_tracking" },
+      flock: { flockId: result.flockId, name: "Hens", description: "", type: "chickens" },
+    });
+  });
+
+  test("an owned saved flock at step 5 is updated in place and the step stays 5", async () => {
+    state = {
+      ...state,
+      onboardingCurrentStep: 5,
+      onboardingContext: { flock: { flockId: "mine" }, breedGroups: [{ id: "myBreed" }] },
+    };
+    await service.saveFirstFlock("u1", { name: "Hens", description: "", type: "chickens" });
+    expect(named("updateFlock")[0]?.[1]).toBe("mine");
+    const values = named("updateState")[0]?.[1] as Record<string, unknown>;
+    expect(values.onboardingCurrentStep).toBe(5);
+    expect((values.onboardingContext as Record<string, unknown>).breedGroups).toEqual([{ id: "myBreed" }]);
+  });
+});
+
+describe("completeOnboardingForUser", () => {
+  test("an owned context flock completes with it as the default flock", async () => {
+    state = { ...state, defaultFlock: "theirs", onboardingContext: { flock: { flockId: "mine" } } };
+    await expect(service.completeOnboardingForUser("u1")).resolves.toEqual({ completedAt: "now" });
+    expect(realTxRuns).toBe(1);
+    const values = named("updateState")[0]?.[1] as Record<string, unknown>;
+    expect(values.defaultFlock).toBe("mine");
+    expect(values.onboardingCurrentStep).toBe(5);
+    expect(typeof values.onboardingCompletedAt).toBe("string");
+  });
+
+  test("no owned flock throws before any write", async () => {
+    flocks.gone = { id: "gone", userId: "u1", deleted: true };
+    state = { ...state, defaultFlock: "theirs", onboardingContext: { flock: { flockId: "gone" } } };
+    await expect(service.completeOnboardingForUser("u1")).rejects.toThrow("Create a flock before finishing.");
+    expect(named("updateState")).toEqual([]);
+  });
+});
+
+describe("the ownership-checked save wrappers", () => {
+  test("saveBreedGroupsForUser: a foreign breed id is NOT_FOUND and nothing is saved", async () => {
+    state = { ...state, defaultFlock: "mine" };
+    const error = await service
+      .saveBreedGroupsForUser("u1", { groups: [{ ...group, id: "myBreed" }, { ...group, id: " theirBreed " }] })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TRPCError);
+    expect((error as TRPCError).code).toBe("NOT_FOUND");
+    expect(assertBreedOwner.mock.calls).toEqual([
+      ["myBreed", "u1"],
+      ["theirBreed", "u1"],
+    ]);
+    expect(txRuns).toBe(0);
+    expect(named("updateState")).toEqual([]);
+  });
+
+  test("saveBreedGroupsForUser: own and new groups save", async () => {
+    state = { ...state, defaultFlock: "mine" };
+    const result = await service.saveBreedGroupsForUser("u1", { groups: [{ ...group, id: "myBreed" }, group] });
+    expect(result.flockId).toBe("mine");
+    expect(assertBreedOwner.mock.calls).toEqual([["myBreed", "u1"]]);
+  });
+
+  test("saveFirstEggLogForUser: a foreign breed is NOT_FOUND and nothing is logged", async () => {
+    state = { ...state, defaultFlock: "mine" };
+    const error = await service
+      .saveFirstEggLogForUser("u1", { skipped: false, date: "2026-12-01", count: 3, breedId: "theirBreed" })
+      .catch((e: unknown) => e);
+    expect((error as TRPCError).code).toBe("NOT_FOUND");
+    expect(txRuns).toBe(0);
+  });
+
+  test("saveFirstEggLogForUser: no breed, or a skipped log, needs no breed check", async () => {
+    state = { ...state, defaultFlock: "mine" };
+    await service.saveFirstEggLogForUser("u1", { skipped: false, date: "2026-12-01", count: 3, breedId: "" });
+    await service.saveFirstEggLogForUser("u1", { skipped: true, breedId: "theirBreed" });
+    expect(assertBreedOwner).not.toHaveBeenCalled();
+    expect(txRuns).toBe(2);
   });
 });

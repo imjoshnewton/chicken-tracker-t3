@@ -1,8 +1,6 @@
 import { flock, breed, task, user } from "@lib/db/schema-postgres";
 import { and, asc, eq } from "drizzle-orm";
-import { db } from "@lib/db";
-
-type DBOrTx = typeof db;
+import type { DBOrTx } from "@lib/db/types";
 
 /**
  * Get a flock by ID with its active (non-deleted) breeds, ordered by breed ID.
