@@ -400,19 +400,30 @@ describe("hidden deletes", () => {
     expect([...hiddenFor(refreshed, "f1")]).toEqual(["egg:a"]);
   });
 
-  it("another flock sees none, and hiding there starts a fresh set", () => {
+  it("another flock sees none, and hiding there keeps its own set", () => {
     const h = hideDeleted(noHiddenDeletes, "f1", "egg:a");
     expect(hiddenFor(h, "f2").size).toBe(0);
     expect(hiddenFor(h, null).size).toBe(0);
     expect(hiddenFor(noHiddenDeletes, null).size).toBe(0);
     const other = hideDeleted(h, "f2", "egg:b");
     expect([...hiddenFor(other, "f2")]).toEqual(["egg:b"]);
-    expect(hiddenFor(other, "f1").size).toBe(0);
+    expect([...hiddenFor(other, "f1")]).toEqual(["egg:a"]);
   });
 
-  it("a refresh for another flock changes nothing", () => {
-    const h = hideDeleted(noHiddenDeletes, "f1", "egg:a");
+  it("hide in A, hide in B: A's key is still hidden when A comes back", () => {
+    let h = hideDeleted(noHiddenDeletes, "A", "egg:a");
+    h = hideDeleted(h, "B", "expense:b");
+    expect([...hiddenFor(h, "A")]).toEqual(["egg:a"]);
+    expect([...hiddenFor(h, "B")]).toEqual(["expense:b"]);
+  });
+
+  it("a refresh for one flock leaves the other flock's keys alone", () => {
+    let h = hideDeleted(noHiddenDeletes, "f1", "egg:a");
     expect(releaseHidden(h, "f2", { ok: true, loadedKeys: new Set() })).toBe(h);
+    h = hideDeleted(h, "f2", "egg:b");
+    const released = releaseHidden(h, "f2", { ok: true, loadedKeys: new Set() });
+    expect(hiddenFor(released, "f2").size).toBe(0);
+    expect([...hiddenFor(released, "f1")]).toEqual(["egg:a"]);
   });
 });
 

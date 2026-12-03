@@ -110,20 +110,23 @@ export function feedStep(state: FeedState, e: FeedEvent): StepResult {
 
 // ---------- deletes ----------
 
-export type HiddenDeletes = { flockId: string | null; keys: ReadonlySet<string> };
+/** Confirmed deletes still hidden, per flock: switching flocks never drops another flock's keys. */
+export type HiddenDeletes = ReadonlyMap<string, ReadonlySet<string>>;
 
 const none: ReadonlySet<string> = new Set();
 
-export const noHiddenDeletes: HiddenDeletes = { flockId: null, keys: none };
+export const noHiddenDeletes: HiddenDeletes = new Map();
 
 export function hideDeleted(h: HiddenDeletes, flockId: string, key: string): HiddenDeletes {
-  const keys = new Set(h.flockId === flockId ? h.keys : []);
+  const keys = new Set(h.get(flockId) ?? []);
   keys.add(key);
-  return { flockId, keys };
+  const next = new Map(h);
+  next.set(flockId, keys);
+  return next;
 }
 
 export function hiddenFor(h: HiddenDeletes, flockId: string | null): ReadonlySet<string> {
-  return flockId !== null && h.flockId === flockId ? h.keys : none;
+  return (flockId !== null && h.get(flockId)) || none;
 }
 
 /** After a successful refresh, keys the server no longer returns are dropped; a failed refresh keeps them hidden. */
@@ -132,9 +135,14 @@ export function releaseHidden(
   flockId: string,
   refresh: { ok: boolean; loadedKeys: ReadonlySet<string> },
 ): HiddenDeletes {
-  if (!refresh.ok || h.flockId !== flockId) return h;
-  const keys = new Set([...h.keys].filter(k => refresh.loadedKeys.has(k)));
-  return keys.size === h.keys.size ? h : { flockId, keys };
+  const cur = h.get(flockId);
+  if (!refresh.ok || !cur) return h;
+  const keys = new Set([...cur].filter(k => refresh.loadedKeys.has(k)));
+  if (keys.size === cur.size) return h;
+  const next = new Map(h);
+  if (keys.size === 0) next.delete(flockId);
+  else next.set(flockId, keys);
+  return next;
 }
 
 /** Applied to the merge's output, never its input: coverage needs each source's real last loaded row. */
