@@ -36,9 +36,12 @@ function initialsFromName(name?: string | null, email?: string | null) {
 export function AccountMenu({
   align = "end",
   showName = false,
+  inShell = false,
 }: {
   align?: "start" | "center" | "end";
   showName?: boolean;
+  /** Inside the app shell: 44 px trigger and items, no popover animation under reduced motion. */
+  inShell?: boolean;
 }) {
   const router = useRouter();
   const { signOut } = useClerk();
@@ -54,7 +57,11 @@ export function AccountMenu({
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          className="h-auto rounded-full px-1 py-1 text-white hover:bg-slate-400/10 hover:text-white"
+          className={
+            inShell
+              ? "h-11 w-11 shrink-0 rounded-full p-0 text-white hover:bg-slate-400/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hs-primary"
+              : "h-auto rounded-full px-1 py-1 text-white hover:bg-slate-400/10 hover:text-white"
+          }
           aria-label="Open account menu"
         >
           <span className="flex items-center gap-3">
@@ -75,7 +82,12 @@ export function AccountMenu({
           </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align={align} className="w-72 rounded-2xl border-none bg-[#FEF9F6] p-2 text-primary shadow-2xl">
+      <PopoverContent
+        align={align}
+        className={`w-72 rounded-2xl border-none bg-hs-bg p-2 text-primary shadow-2xl${
+          inShell ? " motion-reduce:!animate-none motion-reduce:!transition-none" : ""
+        }`}
+      >
         <div className="rounded-xl px-3 py-3">
           <p className="text-sm font-semibold">{fullName}</p>
           {email ? <p className="mt-1 text-xs text-primary/70">{email}</p> : null}
@@ -84,7 +96,9 @@ export function AccountMenu({
         <Button
           asChild
           variant="ghost"
-          className="h-auto w-full justify-start rounded-xl px-3 py-2 text-sm font-medium text-primary hover:bg-primary/5 hover:text-primary"
+          className={`h-auto w-full justify-start rounded-xl px-3 py-2 text-sm font-medium text-primary hover:bg-primary/5 hover:text-primary${
+            inShell ? " min-h-11" : ""
+          }`}
         >
           <Link href="/app/settings">
             <MdManageAccounts className="text-lg" />
@@ -94,7 +108,9 @@ export function AccountMenu({
         <Button
           type="button"
           variant="ghost"
-          className="h-auto w-full justify-start rounded-xl px-3 py-2 text-left text-sm font-medium text-primary hover:bg-primary/5 hover:text-primary"
+          className={`h-auto w-full justify-start rounded-xl px-3 py-2 text-left text-sm font-medium text-primary hover:bg-primary/5 hover:text-primary${
+            inShell ? " min-h-11" : ""
+          }`}
           disabled={isSigningOut}
           onClick={async () => {
             setIsSigningOut(true);
