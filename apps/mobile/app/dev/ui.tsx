@@ -1,3 +1,4 @@
+import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import {
   addDaysDateOnly,
   addMonthsToMonth,
@@ -634,6 +635,7 @@ function TodayKit({ section }: { section(title: string): React.ReactNode }) {
           onPatch={(p) => setExpense((d) => ({ ...d, ...p }))}
           onTogglePicker={(open) => setExpensePicker((v) => open ?? !v)}
           onSave={() => addRef.current?.dismiss()}
+          TextInputComponent={BottomSheetTextInput}
         />
       </Sheet>
       <Sheet ref={detailsRef} title="Add details" onDismiss={() => setDetailsPicker(false)}>
