@@ -31,7 +31,8 @@ export default function ProductionChart({ logs, range, thisWeekAvg, lastWeekAvg,
 
   const logMap = new Map<string, number>();
   logs.forEach((log) => {
-    const key = format(new Date(log.date), "yyyy-MM-dd");
+    // `date` is already a calendar day (YYYY-MM-DD); parsing it with `new Date` would shift it west of UTC.
+    const key = log.date;
     logMap.set(key, (logMap.get(key) || 0) + log.count);
   });
 

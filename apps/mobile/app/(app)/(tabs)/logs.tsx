@@ -3,6 +3,7 @@ import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl, To
 import * as Haptics from "expo-haptics";
 import { Swipeable } from "react-native-gesture-handler";
 import { Icon, useTabBarInset } from "../../../components/ui";
+import { dateOnlyToLocalDate } from "@flocknerd/shared";
 import { format } from "date-fns";
 import { trpc } from "../../../lib/trpc";
 import { colors } from "../../../constants/Colors";
@@ -12,13 +13,15 @@ import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 
 function SwipeableLogRow({ item, onDelete }: { item: any; onDelete: (id: string) => void }) {
   const swipeableRef = React.useRef<Swipeable>(null);
+  // `date` is a calendar day (YYYY-MM-DD); parse it as local, not UTC.
+  const logDate = dateOnlyToLocalDate(item.date);
 
   const renderRightActions = () => (
     <TouchableOpacity
       style={styles.deleteAction}
       onPress={() => {
         swipeableRef.current?.close();
-        Alert.alert("Delete Log", `Delete ${item.count} egg log from ${format(new Date(item.date), "MMM d")}?`, [
+        Alert.alert("Delete Log", `Delete ${item.count} egg log from ${format(logDate, "MMM d")}?`, [
           { text: "Cancel", style: "cancel" },
           { text: "Delete", style: "destructive", onPress: () => onDelete(item.id) },
         ]);
@@ -27,8 +30,6 @@ function SwipeableLogRow({ item, onDelete }: { item: any; onDelete: (id: string)
       <Icon name="trash" size={22} color={colors.white} />
     </TouchableOpacity>
   );
-
-  const logDate = new Date(item.date);
 
   return (
     <Swipeable ref={swipeableRef} renderRightActions={renderRightActions} overshootRight={false}>

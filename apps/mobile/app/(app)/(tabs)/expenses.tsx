@@ -3,6 +3,7 @@ import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl, To
 import * as Haptics from "expo-haptics";
 import { Swipeable } from "react-native-gesture-handler";
 import { Icon, useTabBarInset } from "../../../components/ui";
+import { dateOnlyToLocalDate } from "@flocknerd/shared";
 import { format } from "date-fns";
 import { trpc } from "../../../lib/trpc";
 import { colors } from "../../../constants/Colors";
@@ -34,7 +35,8 @@ function SwipeableExpenseRow({ item, onDelete }: { item: any; onDelete: (id: str
     </TouchableOpacity>
   );
 
-  const expDate = new Date(item.date);
+  // `date` is a calendar day (YYYY-MM-DD); parse it as local, not UTC.
+  const expDate = dateOnlyToLocalDate(item.date);
 
   return (
     <Swipeable ref={swipeableRef} renderRightActions={renderRightActions} overshootRight={false}>

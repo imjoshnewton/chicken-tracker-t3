@@ -7,6 +7,7 @@ import {
   toDateOnly,
   todayDateOnly,
   utcTimestamp,
+  utcTimestampToDate,
   utcTimestampToDateOnly,
 } from "./date-only";
 
@@ -53,5 +54,11 @@ describe("date-only", () => {
     expect(utcTimestampToDateOnly(utcTimestamp(early))).toBe("2026-12-02");
     const late = new Date(2026, 11, 2, 23, 30);
     expect(utcTimestampToDateOnly(utcTimestamp(late))).toBe("2026-12-02");
+  });
+  it("parses a UTC timestamp string to the instant", () => {
+    expect(utcTimestampToDate("2026-12-02 23:30:00.005")?.getTime()).toBe(Date.UTC(2026, 11, 2, 23, 30, 0, 5));
+    expect(utcTimestampToDate("2026-12-02T23:30:00")?.getTime()).toBe(Date.UTC(2026, 11, 2, 23, 30, 0));
+    expect(utcTimestampToDate("")).toBeNull();
+    expect(utcTimestampToDate("2026-12-02")).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity, RefreshControl, Animated } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { Image } from "expo-image";
+import { dateOnlyToLocalDate, toDateOnly, utcTimestampToDateOnly } from "@flocknerd/shared";
 import { subDays, startOfDay } from "date-fns";
 import * as Haptics from "expo-haptics";
 import { trpc } from "../../../../lib/trpc";
@@ -93,10 +94,9 @@ export default function FlockDetailScreen() {
 
   // Calculate basic stats from the stats response
   const logs = stats?.getLogs ?? [];
-  const todayCount = logs.filter((l: any) => {
-    const logDate = new Date(l.date);
-    return logDate.toDateString() === today.toDateString();
-  }).reduce((sum: number, l: any) => sum + l.count, 0);
+  // Log dates are calendar days (YYYY-MM-DD); compare them as strings, never via `new Date`.
+  const todayKey = toDateOnly(today);
+  const todayCount = logs.filter((l: any) => l.date === todayKey).reduce((sum: number, l: any) => sum + l.count, 0);
 
   const totalEggs = logs.reduce((sum: number, l: any) => sum + l.count, 0);
 
@@ -174,8 +174,10 @@ export default function FlockDetailScreen() {
                 </View>
                 <View style={styles.taskInfo}>
                   <Text style={[styles.taskTitle, task.completed && styles.taskTitleCompleted]}>{task.title}</Text>
-                  {task.dueDate ? (
-                    <Text style={styles.taskDue}>Due: {new Date(task.dueDate).toLocaleDateString()}</Text>
+                  {task.dueDate && utcTimestampToDateOnly(task.dueDate) ? (
+                    <Text style={styles.taskDue}>
+                      Due: {dateOnlyToLocalDate(utcTimestampToDateOnly(task.dueDate)!).toLocaleDateString()}
+                    </Text>
                   ) : null}
                 </View>
               </TouchableOpacity>

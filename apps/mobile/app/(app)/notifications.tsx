@@ -9,6 +9,7 @@ import {
   RefreshControl,
 } from "react-native";
 import { Stack } from "expo-router";
+import { utcTimestampToDate } from "@flocknerd/shared";
 import { formatDistanceToNow } from "date-fns";
 import { trpc } from "../../lib/trpc";
 import { colors } from "../../constants/Colors";
@@ -39,14 +40,18 @@ export default function NotificationsScreen() {
           keyExtractor={(item) => item.id}
           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => (
+          renderItem={({ item }) => {
+            // `date` is a UTC timestamp string from the server.
+            const sent = utcTimestampToDate(item.date);
+            const ago = sent ? formatDistanceToNow(sent, { addSuffix: true }) : "";
+            return (
             <TouchableOpacity
               style={[styles.row, !item.read && styles.rowUnread]}
               onPress={() => {
                 if (!item.read) markAsRead.mutate({ id: item.id });
               }}
               activeOpacity={item.read ? 1 : 0.7}
-              accessibilityLabel={`${item.message}, ${formatDistanceToNow(new Date(item.date), { addSuffix: true })}${!item.read ? ", unread" : ""}`}
+              accessibilityLabel={`${item.message}${ago ? `, ${ago}` : ""}${!item.read ? ", unread" : ""}`}
               accessibilityRole="button"
             >
               <View style={styles.rowContent}>
@@ -54,12 +59,13 @@ export default function NotificationsScreen() {
                 <View style={styles.textContent}>
                   <Text style={[styles.message, !item.read && styles.messageUnread]}>{item.message}</Text>
                   <Text style={styles.time}>
-                    {formatDistanceToNow(new Date(item.date), { addSuffix: true })}
+                    {ago}
                   </Text>
                 </View>
               </View>
             </TouchableOpacity>
-          )}
+            );
+          }}
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyText}>No notifications</Text>
