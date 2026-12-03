@@ -409,11 +409,13 @@ export async function getOnboardingStatus(userId: string): Promise<{
   flock: onboardingRepo.OwnedOnboardingFlock | null;
 }> {
   const { existing, context, contextFlockId, contextFlock, flockMissing } = await readFlockState(db, userId);
-  const flock =
-    contextFlock ??
-    (existing.defaultFlock
+  // The default flock stands in only when the context names no flock: a named flock that is gone is reported
+  // missing with no flock, never replaced by another one.
+  const flock = contextFlockId
+    ? contextFlock
+    : existing.defaultFlock
       ? await onboardingRepo.getOwnedFlockWithBreeds(db, existing.defaultFlock, userId)
-      : null);
+      : null;
   const { activeFlockIds } = await getUserFlockStates(userId);
 
   return {

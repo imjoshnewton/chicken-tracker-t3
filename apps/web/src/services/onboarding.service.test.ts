@@ -332,6 +332,14 @@ describe("getOnboardingStatus", () => {
     }
   });
 
+  test("a gone context flock is not replaced by the owned default flock", async () => {
+    flocks.gone = { id: "gone", userId: "u1", deleted: true };
+    state = { ...state, defaultFlock: "mine", onboardingCurrentStep: 4, onboardingContext: { flock: { flockId: "gone" } } };
+    const status = await service.getOnboardingStatus("u1");
+    expect(status.flock).toBeNull();
+    expect(status.flockMissing).toBe(true);
+  });
+
   test("with no context flock, missing from stored step 3 on", async () => {
     state = { ...state, onboardingCurrentStep: 4 };
     expect((await service.getOnboardingStatus("u1")).flockMissing).toBe(true);

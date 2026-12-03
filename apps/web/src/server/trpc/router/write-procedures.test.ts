@@ -376,6 +376,7 @@ describe("onboarding", () => {
     await call("clerk_u1", name, input === undefined ? { userId: "u2" } : { ...input, userId: "u2" });
     expect(service.mock.calls[0]?.[0]).toBe("u1");
     if (input !== undefined) expect(service.mock.calls[0]?.[1]).toEqual(input);
+    else expect(service.mock.calls[0]).toEqual(["u1"]);
   });
 
   test("a schema violation is BAD_REQUEST and the service is never called", async () => {
