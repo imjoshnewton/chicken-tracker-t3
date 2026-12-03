@@ -1,22 +1,28 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { useClerk, useSignIn } from "@clerk/nextjs";
 
-import { Button } from "@components/ui/button";
-import { Input } from "@components/ui/input";
-import { Label } from "@components/ui/label";
-
+import { createSubmitGuard } from "../../lib/screens/flock-forms";
+import { FIELD_LABEL, FieldError, TEXT_INPUT } from "../homestead/flock/fields";
+import { PrimaryButton } from "../homestead/ui/Buttons";
+import { FOCUS_RING } from "../shell/NavPill";
 import { getClerkErrorMessage } from "./clerk-errors";
+
+export const AUTH_TITLE = "mb-2 font-display text-[2.25rem] font-extrabold leading-10 text-hs-primary";
+export const AUTH_FOOTER = "text-sm text-hs-text-muted";
+export const AUTH_LINK = `inline-flex min-h-11 items-center font-semibold text-hs-primary underline ${FOCUS_RING}`;
+export const AUTH_FIELD = "flex min-w-0 flex-col gap-1.5";
 
 export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
   const router = useRouter();
   const { isLoaded, signIn } = useSignIn();
   const { setActive } = useClerk();
+  const [guard] = useState(createSubmitGuard);
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -25,98 +31,100 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!isLoaded) {
+    if (!isLoaded || guard.busy()) {
       return;
     }
 
-    setError(null);
-    setIsSubmitting(true);
+    await guard.run(async () => {
+      setError(null);
+      setIsSubmitting(true);
 
-    try {
-      const result = await signIn.create({
-        strategy: "password",
-        identifier: emailAddress,
-        password,
-      });
+      try {
+        const result = await signIn.create({
+          strategy: "password",
+          identifier: emailAddress,
+          password,
+        });
 
-      if (result.status !== "complete" || !result.createdSessionId) {
-        setError("This sign-in flow needs an extra step that is not yet supported here.");
-        return;
+        if (result.status !== "complete" || !result.createdSessionId) {
+          setError("This sign-in flow needs an extra step that is not yet supported here.");
+          return;
+        }
+
+        await setActive({
+          session: result.createdSessionId,
+          navigate: async () => {
+            router.replace(redirectUrl);
+          },
+        });
+      } catch (err) {
+        setError(getClerkErrorMessage(err));
+      } finally {
+        setIsSubmitting(false);
       }
-
-      await setActive({
-        session: result.createdSessionId,
-        navigate: async () => {
-          router.replace(redirectUrl);
-        },
-      });
-    } catch (err) {
-      setError(getClerkErrorMessage(err));
-    } finally {
-      setIsSubmitting(false);
-    }
+    });
   };
 
-  return (
-    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-[#FEF9F6] p-6 shadow-sm sm:p-8">
-      <div className="mb-6">
-        <h2 className="text-2xl font-semibold tracking-tight text-primary">Sign in</h2>
-        <p className="mt-2 text-sm text-primary/70">
-          Welcome back. Use your email and password to continue.
-        </p>
-      </div>
+  const errorProps = error ? { "aria-describedby": "auth-error", "aria-invalid": true } : {};
+  const unavailable = !isLoaded || isSubmitting;
 
-      <form className="space-y-4" onSubmit={handleSubmit}>
-        <div className="space-y-2">
-          <Label htmlFor="email">Email address</Label>
-          <Input
+  return (
+    <>
+      <h1 id="auth-title" className={AUTH_TITLE}>
+        Sign in
+      </h1>
+
+      <form className="flex min-w-0 flex-col gap-3" onSubmit={(event) => void handleSubmit(event)}>
+        <div className={AUTH_FIELD}>
+          <label htmlFor="email" className={FIELD_LABEL}>
+            Email address
+          </label>
+          <input
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="you@example.com"
+            className={TEXT_INPUT}
             value={emailAddress}
             onChange={(event) => setEmailAddress(event.target.value)}
             required
+            {...errorProps}
           />
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
-          <Input
+        <div className={AUTH_FIELD}>
+          <label htmlFor="password" className={FIELD_LABEL}>
+            Password
+          </label>
+          <input
             id="password"
             type="password"
             autoComplete="current-password"
-            placeholder="Enter your password"
+            className={TEXT_INPUT}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
+            {...errorProps}
           />
         </div>
 
-        {error ? (
-          <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </p>
-        ) : null}
+        {error ? <FieldError id="auth-error">{error}</FieldError> : null}
 
-        <Button
+        <PrimaryButton
           type="submit"
-          className="h-11 w-full bg-primary text-white hover:bg-primary/90"
-          disabled={!isLoaded || isSubmitting}
+          className="mt-1 w-full"
+          aria-disabled={unavailable || undefined}
+          aria-busy={isSubmitting || undefined}
         >
-          {isSubmitting ? "Signing in..." : "Continue"}
-        </Button>
+          {isSubmitting ? "Signing in…" : "Sign in"}
+        </PrimaryButton>
       </form>
 
-      <p className="mt-6 text-sm text-primary/70">
-        Don&apos;t have an account?{" "}
-        <Link
-          href="/auth/sign-up"
-          className="font-semibold text-primary underline-offset-4 hover:underline"
-        >
-          Sign up
+      <p className={AUTH_FOOTER}>
+        New to FlockNerd?{" "}
+        <Link href="/auth/sign-up" className={AUTH_LINK}>
+          Create an account
         </Link>
       </p>
-    </div>
+    </>
   );
 }

@@ -5,6 +5,11 @@ function firstValue(value?: string | string[]) {
   return typeof value === "string" ? value : value?.[0];
 }
 
+/** A result must be a path on this site: not another host (`//…`) and no backslash, which a browser could read as a slash. */
+function onSite(path: string, fallback: string) {
+  return !path.startsWith("/") || path.startsWith("//") || path.includes("\\") ? fallback : path;
+}
+
 export function normalizeAuthRedirectUrl(
   value?: string | string[],
   fallback = DEFAULT_APP_REDIRECT,
@@ -25,7 +30,7 @@ export function normalizeAuthRedirectUrl(
       return fallback;
     }
 
-    return `${url.pathname}${url.search}${url.hash}`;
+    return onSite(`${url.pathname}${url.search}${url.hash}`, fallback);
   } catch {
     if (
       redirectUrl.startsWith("/auth/sign-in") ||
@@ -34,11 +39,7 @@ export function normalizeAuthRedirectUrl(
       return fallback;
     }
 
-    if (!redirectUrl.startsWith("/")) {
-      return fallback;
-    }
-
-    return redirectUrl;
+    return onSite(redirectUrl, fallback);
   }
 }
 

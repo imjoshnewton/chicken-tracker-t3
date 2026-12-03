@@ -1,51 +1,32 @@
 import type { ReactNode } from "react";
 
-import Image from "next/image";
 import Link from "next/link";
 
-import logo from "../../../public/FlockNerd-logo-v2.png";
+import { FOCUS_RING_ON_HERO } from "../homestead/ui/Buttons";
+import { ChickenMark } from "../shell/ChickenMark";
 
-export function AuthShell({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: ReactNode;
-}) {
+/**
+ * Sign in and sign up: the teal brand panel beside (or, on a narrow window, above) the form column.
+ * The panel keeps its hero fill in Light and Dark. The form supplies the page's one `h1`, `id="auth-title"`.
+ */
+export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen bg-primary/5 px-4 py-10 text-primary sm:px-6 lg:px-8">
-      <div className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-5xl items-center justify-center">
-        <div className="grid w-full gap-8 rounded-3xl bg-white p-6 shadow-xl shadow-primary/10 lg:grid-cols-[1.1fr_0.9fr] lg:p-8">
-          <section className="flex flex-col justify-between rounded-2xl bg-primary px-6 py-8 text-[#FEF9F6]">
-            <div>
-              <Link href="/" className="inline-flex items-center" aria-label="Go home">
-                <Image
-                  src={logo}
-                  height={56}
-                  alt="FlockNerd logo"
-                  priority
-                />
-              </Link>
-              <p className="mt-6 text-sm font-semibold uppercase tracking-[0.22em] text-white/70">
-                FlockNerd account
-              </p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-                {title}
-              </h1>
-              <p className="mt-4 max-w-md text-sm leading-6 text-white/80 sm:text-base">
-                {description}
-              </p>
-            </div>
-            <div className="mt-10 rounded-2xl border border-white/15 bg-white/10 p-4 text-sm text-white/80">
-              Product-owned auth UI, Clerk-backed sessions, and deterministic app redirects.
-            </div>
-          </section>
-          <section className="flex items-center justify-center">{children}</section>
-        </div>
-      </div>
-    </main>
+    <div className="flex min-h-dvh flex-wrap">
+      <header className="flex min-w-0 flex-[1_1_420px] flex-col items-center justify-center gap-[18px] rounded-b-[36px] bg-hs-hero px-6 py-10 text-center text-hs-hero-text wide:rounded-none wide:p-12">
+        <Link href="/" aria-label="FlockNerd home" className={`rounded-2xl ${FOCUS_RING_ON_HERO}`}>
+          <ChickenMark width={170} height={220} className="h-[142px] w-[110px] wide:h-[220px] wide:w-[170px]" />
+        </Link>
+        <p className="min-w-0 font-display text-[2.75rem] font-extrabold leading-[2.75rem] wide:text-[4rem] wide:leading-[4rem]">
+          FlockNerd
+        </p>
+        <p className="min-w-0 text-base text-hs-hero-muted wide:text-xl">Flock stats for nerds</p>
+      </header>
+      <main
+        aria-labelledby="auth-title"
+        className="flex min-w-0 flex-[1_1_420px] items-center justify-center px-8 py-12"
+      >
+        <div className="flex w-full min-w-0 max-w-[400px] flex-col gap-3">{children}</div>
+      </main>
+    </div>
   );
 }
-

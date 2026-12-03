@@ -1,17 +1,18 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { useClerk, useSignUp } from "@clerk/nextjs";
 
-import { Button } from "@components/ui/button";
-import { Input } from "@components/ui/input";
-import { Label } from "@components/ui/label";
-
+import { createSubmitGuard } from "../../lib/screens/flock-forms";
+import { FIELD_HINT, FIELD_LABEL, FieldError, TEXT_INPUT } from "../homestead/flock/fields";
+import { ARIA_DISABLED, PrimaryButton } from "../homestead/ui/Buttons";
+import { COLOR_TRANSITION, FOCUS_RING } from "../shell/NavPill";
 import { getClerkErrorMessage } from "./clerk-errors";
+import { AUTH_FIELD, AUTH_FOOTER, AUTH_LINK, AUTH_TITLE } from "./SignInForm";
 
 type VerificationState = "details" | "verify-email";
 
@@ -19,6 +20,8 @@ export function SignUpForm({ redirectUrl }: { redirectUrl: string }) {
   const router = useRouter();
   const { isLoaded, signUp } = useSignUp();
   const { setActive } = useClerk();
+  const [submitGuard] = useState(createSubmitGuard);
+  const [resendGuard] = useState(createSubmitGuard);
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
@@ -27,10 +30,17 @@ export function SignUpForm({ redirectUrl }: { redirectUrl: string }) {
   const [step, setStep] = useState<VerificationState>("details");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const codeRef = useRef<HTMLInputElement>(null);
 
   const fullNamePreview = useMemo(() => {
     return [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
   }, [firstName, lastName]);
+
+  // The code field takes focus when the verify step appears.
+  useEffect(() => {
+    if (step === "verify-email") codeRef.current?.focus();
+  }, [step]);
 
   const completeSignUp = async (sessionId: string | null) => {
     if (!sessionId) {
@@ -49,208 +59,234 @@ export function SignUpForm({ redirectUrl }: { redirectUrl: string }) {
   const handleCreateAccount = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!isLoaded) {
+    if (!isLoaded || submitGuard.busy()) {
       return;
     }
 
-    setError(null);
-    setIsSubmitting(true);
+    await submitGuard.run(async () => {
+      setError(null);
+      setIsSubmitting(true);
 
-    try {
-      const result = await signUp.create({
-        emailAddress,
-        password,
-        firstName: firstName.trim() || undefined,
-        lastName: lastName.trim() || undefined,
-      });
+      try {
+        const result = await signUp.create({
+          emailAddress,
+          password,
+          firstName: firstName.trim() || undefined,
+          lastName: lastName.trim() || undefined,
+        });
 
-      if (result.status === "complete") {
-        await completeSignUp(result.createdSessionId);
-        return;
+        if (result.status === "complete") {
+          await completeSignUp(result.createdSessionId);
+          return;
+        }
+
+        await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+        setStep("verify-email");
+      } catch (err) {
+        setError(getClerkErrorMessage(err));
+      } finally {
+        setIsSubmitting(false);
       }
-
-      await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
-      setStep("verify-email");
-    } catch (err) {
-      setError(getClerkErrorMessage(err));
-    } finally {
-      setIsSubmitting(false);
-    }
+    });
   };
 
   const handleVerifyEmail = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!isLoaded) {
+    if (!isLoaded || submitGuard.busy()) {
       return;
     }
 
-    setError(null);
-    setIsSubmitting(true);
+    await submitGuard.run(async () => {
+      setError(null);
+      setIsSubmitting(true);
 
-    try {
-      const result = await signUp.attemptEmailAddressVerification({
-        code: verificationCode,
-      });
+      try {
+        const result = await signUp.attemptEmailAddressVerification({
+          code: verificationCode,
+        });
 
-      if (result.status !== "complete") {
-        setError("Verification is not complete yet. Double-check the code and try again.");
-        return;
+        if (result.status !== "complete") {
+          setError("Verification is not complete yet. Double-check the code and try again.");
+          return;
+        }
+
+        await completeSignUp(result.createdSessionId);
+      } catch (err) {
+        setError(getClerkErrorMessage(err));
+      } finally {
+        setIsSubmitting(false);
       }
-
-      await completeSignUp(result.createdSessionId);
-    } catch (err) {
-      setError(getClerkErrorMessage(err));
-    } finally {
-      setIsSubmitting(false);
-    }
+    });
   };
 
+  const handleResend = async () => {
+    if (!isLoaded || resendGuard.busy()) {
+      return;
+    }
+
+    await resendGuard.run(async () => {
+      setError(null);
+      setIsResending(true);
+
+      try {
+        await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
+      } catch (err) {
+        setError(getClerkErrorMessage(err));
+      } finally {
+        setIsResending(false);
+      }
+    });
+  };
+
+  const errorProps = error ? { "aria-describedby": "auth-error", "aria-invalid": true } : {};
+  const errorMessage = error ? <FieldError id="auth-error">{error}</FieldError> : null;
+  const unavailable = !isLoaded || isSubmitting;
+
   return (
-    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-[#FEF9F6] p-6 shadow-sm sm:p-8">
-      <div className="mb-6">
-        <h2 className="text-2xl font-semibold tracking-tight text-primary">Create your account</h2>
-        <p className="mt-2 text-sm text-primary/70">
-          Sign up in FlockNerd, then hand off directly into onboarding.
-        </p>
-      </div>
-
+    <>
       {step === "details" ? (
-        <form className="space-y-4" onSubmit={handleCreateAccount}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="firstName">First name</Label>
-              <Input
-                id="firstName"
-                autoComplete="given-name"
-                value={firstName}
-                onChange={(event) => setFirstName(event.target.value)}
-                placeholder="Josh"
+        <>
+          <h1 id="auth-title" className={AUTH_TITLE}>
+            Create your account
+          </h1>
+
+          <form className="flex min-w-0 flex-col gap-3" onSubmit={(event) => void handleCreateAccount(event)}>
+            <div className="flex min-w-0 flex-wrap gap-3">
+              <div className={`${AUTH_FIELD} flex-[1_1_160px]`}>
+                <label htmlFor="firstName" className={FIELD_LABEL}>
+                  First name
+                </label>
+                <input
+                  id="firstName"
+                  autoComplete="given-name"
+                  className={TEXT_INPUT}
+                  value={firstName}
+                  onChange={(event) => setFirstName(event.target.value)}
+                />
+              </div>
+              <div className={`${AUTH_FIELD} flex-[1_1_160px]`}>
+                <label htmlFor="lastName" className={FIELD_LABEL}>
+                  Last name
+                </label>
+                <input
+                  id="lastName"
+                  autoComplete="family-name"
+                  className={TEXT_INPUT}
+                  value={lastName}
+                  onChange={(event) => setLastName(event.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className={AUTH_FIELD}>
+              <label htmlFor="email" className={FIELD_LABEL}>
+                Email address
+              </label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                className={TEXT_INPUT}
+                value={emailAddress}
+                onChange={(event) => setEmailAddress(event.target.value)}
+                required
+                {...errorProps}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="lastName">Last name</Label>
-              <Input
-                id="lastName"
-                autoComplete="family-name"
-                value={lastName}
-                onChange={(event) => setLastName(event.target.value)}
-                placeholder="Newton"
+
+            <div className={AUTH_FIELD}>
+              <label htmlFor="password" className={FIELD_LABEL}>
+                Password
+              </label>
+              <input
+                id="password"
+                type="password"
+                autoComplete="new-password"
+                className={TEXT_INPUT}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                {...errorProps}
               />
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="email">Email address</Label>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              value={emailAddress}
-              onChange={(event) => setEmailAddress(event.target.value)}
-              placeholder="you@example.com"
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Create a password"
-              required
-            />
-          </div>
-
-          {error ? (
-            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
+            <p className={FIELD_HINT}>
+              {fullNamePreview
+                ? `This account will be created for ${fullNamePreview}.`
+                : "You can add your name now or update it later in account settings."}
             </p>
-          ) : null}
 
-          <Button
-            type="submit"
-            className="h-11 w-full bg-primary text-white hover:bg-primary/90"
-            disabled={!isLoaded || isSubmitting}
-          >
-            {isSubmitting ? "Creating account..." : "Continue"}
-          </Button>
+            {errorMessage}
 
-          <p className="text-xs leading-5 text-primary/60">
-            {fullNamePreview
-              ? `This account will be created for ${fullNamePreview}.`
-              : "You can add your name now or update it later in account settings."}
-          </p>
-        </form>
+            <PrimaryButton
+              type="submit"
+              className="mt-1 w-full"
+              aria-disabled={unavailable || undefined}
+              aria-busy={isSubmitting || undefined}
+            >
+              {isSubmitting ? "Creating account…" : "Create account"}
+            </PrimaryButton>
+          </form>
+        </>
       ) : (
-        <form className="space-y-4" onSubmit={handleVerifyEmail}>
-          <div className="rounded-xl border border-primary/10 bg-white px-4 py-3 text-sm text-primary/75">
-            Enter the verification code sent to <span className="font-semibold">{emailAddress}</span>.
-          </div>
+        <>
+          <h1 id="auth-title" className={AUTH_TITLE}>
+            Check your email
+          </h1>
 
-          <div className="space-y-2">
-            <Label htmlFor="verificationCode">Email verification code</Label>
-            <Input
-              id="verificationCode"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={verificationCode}
-              onChange={(event) => setVerificationCode(event.target.value)}
-              placeholder="123456"
-              required
-            />
-          </div>
-
-          {error ? (
-            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
+          <form className="flex min-w-0 flex-col gap-3" onSubmit={(event) => void handleVerifyEmail(event)}>
+            <p className={`${FIELD_HINT} break-words`}>
+              Enter the code we sent to <span className="font-semibold">{emailAddress}</span>.
             </p>
-          ) : null}
 
-          <Button
-            type="submit"
-            className="h-11 w-full bg-primary text-white hover:bg-primary/90"
-            disabled={!isLoaded || isSubmitting}
-          >
-            {isSubmitting ? "Verifying..." : "Verify email and continue"}
-          </Button>
+            <div className={AUTH_FIELD}>
+              <label htmlFor="verificationCode" className={FIELD_LABEL}>
+                Code
+              </label>
+              <input
+                ref={codeRef}
+                id="verificationCode"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                className={TEXT_INPUT}
+                value={verificationCode}
+                onChange={(event) => setVerificationCode(event.target.value)}
+                required
+                {...errorProps}
+              />
+            </div>
 
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto w-full px-0 text-sm font-medium text-primary"
-            onClick={async () => {
-              if (!isLoaded) {
-                return;
-              }
+            {errorMessage}
 
-              setError(null);
+            <PrimaryButton
+              type="submit"
+              className="mt-1 w-full"
+              aria-disabled={unavailable || undefined}
+              aria-busy={isSubmitting || undefined}
+            >
+              {isSubmitting ? "Verifying…" : "Verify and continue"}
+            </PrimaryButton>
 
-              try {
-                await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
-              } catch (err) {
-                setError(getClerkErrorMessage(err));
-              }
-            }}
-          >
-            Resend code
-          </Button>
-        </form>
+            <button
+              type="button"
+              className={`inline-flex min-h-11 items-center self-start rounded-md text-sm font-semibold text-hs-primary underline ${FOCUS_RING} ${ARIA_DISABLED} ${COLOR_TRANSITION}`}
+              aria-disabled={!isLoaded || isResending || undefined}
+              aria-busy={isResending || undefined}
+              onClick={() => void handleResend()}
+            >
+              Send a new code
+            </button>
+          </form>
+        </>
       )}
 
-      <p className="mt-6 text-sm text-primary/70">
+      <p className={AUTH_FOOTER}>
         Already have an account?{" "}
-        <Link
-          href="/auth/sign-in"
-          className="font-semibold text-primary underline-offset-4 hover:underline"
-        >
+        <Link href="/auth/sign-in" className={AUTH_LINK}>
           Sign in
         </Link>
       </p>
-    </div>
+    </>
   );
 }
