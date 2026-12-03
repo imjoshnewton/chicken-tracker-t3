@@ -104,7 +104,7 @@ function ExpenseForm({ draft, today, saving, showPicker, onPatch, onTogglePicker
         today={today}
         disabled={saving}
         showPicker={showPicker}
-        onDate={(date) => onPatch({ date })}
+        onDate={(date) => onPatch({ date: date === today ? null : date })}
         onTogglePicker={onTogglePicker}
       />
 
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
   form: { gap: 14 },
   field: { gap: 6 },
   amountRow: { flexDirection: "row", alignItems: "center", gap: 6, borderBottomWidth: 2, paddingBottom: 4 },
-  dollar: { fontFamily: "BricolageGrotesque_800ExtraBold", fontSize: 32, fontWeight: "800" },
+  dollar: { fontFamily: "BricolageGrotesque_800ExtraBold", fontSize: 32 },
   amountInput: { flex: 1, fontVariant: ["tabular-nums"], paddingVertical: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   memo: { height: 48, borderWidth: 1, paddingHorizontal: 14 },

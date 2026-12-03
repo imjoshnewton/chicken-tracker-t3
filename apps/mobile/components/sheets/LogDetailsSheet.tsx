@@ -7,8 +7,8 @@ import { showErrorToast } from "../../lib/toast";
 import { trpc } from "../../lib/trpc";
 import { useCurrentFlock } from "../../providers/CurrentFlockProvider";
 import { useTheme } from "../../providers/ThemeProvider";
-import { DateRow } from "./DateRow";
 import { Chip, IconButton, PrimaryButton, Sheet, type SheetHandle } from "../ui";
+import { DateRow } from "./DateRow";
 
 export type LoggedDetails = { flockId: string; date: DateOnly; count: number; totalBefore: number };
 
