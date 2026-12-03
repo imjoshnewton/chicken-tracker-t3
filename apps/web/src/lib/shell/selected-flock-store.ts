@@ -1,6 +1,8 @@
 export type SelectedFlockStore = {
   get(): string | null;
   set(id: string): void;
+  /** Back to no selection (sign out); notifies only if one was set. */
+  clear(): void;
   subscribe(fn: () => void): () => void;
 };
 
@@ -13,6 +15,11 @@ export function createSelectedFlockStore(): SelectedFlockStore {
     set(id) {
       if (id === value) return;
       value = id;
+      for (const fn of [...listeners]) fn();
+    },
+    clear() {
+      if (value === null) return;
+      value = null;
       for (const fn of [...listeners]) fn();
     },
     subscribe(fn) {

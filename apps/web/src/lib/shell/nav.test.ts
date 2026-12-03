@@ -178,6 +178,8 @@ describe("isHomesteadPath", () => {
     "/app/flocks/a/",
     "/app/flocks/a/summary",
     "/app/flocks/a/summary/",
+    "/app/settings",
+    "/app/settings/",
   ])("%s -> true", (path) => {
     expect(isHomesteadPath(path)).toBe(true);
   });
@@ -194,7 +196,8 @@ describe("isHomesteadPath", () => {
     "/app/trendsx",
     "/app/notificationsx",
     "/app/notifications/x",
-    "/app/settings",
+    "/app/settings/x",
+    "/app/settingsx",
     "/app//",
     "/",
     "",

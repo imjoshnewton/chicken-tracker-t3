@@ -22,6 +22,7 @@ import {
 } from "../../lib/shell/current-flock";
 import { flockIdFromLocation } from "../../lib/shell/nav";
 import { selectedFlockSnapshot, selectedFlockStore } from "../../lib/shell/selected-flock-store";
+import { reconcileUnlessSigningOut, signOutLatch } from "../../lib/shell/sign-out-latch";
 
 type CurrentFlockContextValue = {
   flocks: ShellFlock[];
@@ -74,15 +75,19 @@ export function CurrentFlockProvider({
   }, [pending, pendingId]);
 
   // Store and live cookie follow the resolved flock (route flock included), whatever the cached
-  // cookie prop says, so leaving a flock page keeps that flock.
+  // cookie prop says, so leaving a flock page keeps that flock. Not while a sign out clears them.
   useEffect(() => {
-    const next = reconcileFlockSelection(currentId, selectedFlockStore.get(), readCookie(FLOCK_COOKIE));
+    const next = reconcileUnlessSigningOut(
+      signOutLatch.engaged(),
+      reconcileFlockSelection(currentId, selectedFlockStore.get(), readCookie(FLOCK_COOKIE)),
+    );
     if (next.cookie !== null) writeCookie(FLOCK_COOKIE, next.cookie);
     if (next.store !== null) selectedFlockStore.set(next.store);
   }, [currentId, selectedId]);
 
   const select = useCallback(
     (id: string, href: string | null) => {
+      if (signOutLatch.engaged()) return;
       selectedFlockStore.set(id);
       writeCookie(FLOCK_COOKIE, id);
       if (href !== null) {

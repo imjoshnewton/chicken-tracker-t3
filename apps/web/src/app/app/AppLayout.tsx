@@ -21,6 +21,7 @@ import { TabBar } from "../../components/shell/TabBar";
 import { TopBar } from "../../components/shell/TopBar";
 import { activeNavKey, isHomesteadPath } from "../../lib/shell/nav";
 import type { ShellFlock } from "../../lib/shell/current-flock";
+import type { ShellProfile } from "../../lib/shell/profile";
 
 type RouterOutput = inferRouterOutputs<AppRouter>;
 
@@ -39,6 +40,7 @@ export default function AppLayout({
   initialNotifications,
   onboardingActive = false,
   flocks,
+  profile,
   defaultFlockId,
   initialCookieFlockId,
   initialAppearance,
@@ -47,6 +49,7 @@ export default function AppLayout({
   initialNotifications: GetUserNotifications;
   onboardingActive?: boolean;
   flocks: ShellFlock[];
+  profile: ShellProfile;
   defaultFlockId: string | null;
   initialCookieFlockId: string | null;
   initialAppearance: Appearance;
@@ -102,7 +105,7 @@ export default function AppLayout({
                   <div className="wide:flex">
                     <Sidebar active={active} />
                     <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
-                      <TopBar />
+                      <TopBar profile={profile} />
                       {/* Grid so the light island stretches to the bottom of short pages. */}
                       <div
                         id="main-content"

@@ -32,6 +32,24 @@ describe("createSelectedFlockStore", () => {
     store.set("a");
     expect(listener).not.toHaveBeenCalled();
   });
+
+  test("clear empties a set store and notifies (two calls in all)", () => {
+    const store = createSelectedFlockStore();
+    const listener = mock(() => {});
+    store.subscribe(listener);
+    store.set("a");
+    store.clear();
+    expect(store.get()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  test("clear on an empty store does not notify", () => {
+    const store = createSelectedFlockStore();
+    const listener = mock(() => {});
+    store.subscribe(listener);
+    store.clear();
+    expect(listener).not.toHaveBeenCalled();
+  });
 });
 
 describe("selectedFlockSnapshot", () => {

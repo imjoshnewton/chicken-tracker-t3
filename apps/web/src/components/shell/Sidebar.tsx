@@ -11,10 +11,10 @@ import { useCurrentFlock } from "./CurrentFlockProvider";
 import { FlockSwitcher } from "./FlockSwitcher";
 import { LogoMark } from "./LogoMark";
 import { PRIMARY_ICONS } from "./nav-icons";
-import { COLOR_TRANSITION, FOCUS_RING, NavPill, sidebarItemClass } from "./NavPill";
+import { COLOR_TRANSITION, FOCUS_RING, NavPill } from "./NavPill";
 import { NotificationsLink } from "./NotificationsLink";
 
-/** Clerk sign-out with a pending state; the look comes from the caller. */
+/** Clerk sign-out with a pending state, for onboarding (the shell signs out from Settings); the look comes from the caller. */
 export function SignOutButton({ className }: { className: string }) {
   const router = useRouter();
   const { signOut } = useClerk();
@@ -99,9 +99,6 @@ export function Sidebar({ active }: { active: NavKey | null }) {
             label={settings.label}
             active={active === "settings"}
           />
-        </li>
-        <li>
-          <SignOutButton className={sidebarItemClass(false)} />
         </li>
       </ul>
     </nav>

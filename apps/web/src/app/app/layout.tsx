@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 
 import { APPEARANCE_COOKIE, FLOCK_COOKIE } from "../../lib/shell/cookies";
 import { toShellFlocks } from "../../lib/shell/current-flock";
+import { shellProfile } from "../../lib/shell/profile";
 import * as flocksService from "../../services/flocks.service";
 import { getServerClient } from "../_trpc/serverClient";
 import AppLayout from "./AppLayout";
@@ -47,6 +48,11 @@ export default async function RootLayout({
     ? []
     : toShellFlocks(await flocksService.getUserFlocks(user.id));
   const jar = await cookies();
+  // The app's own profile (DB name and photo), so an Edit profile change shows in the shell.
+  const profile = shellProfile(
+    { name: user.name ?? null, image: user.image ?? null, email: user.email ?? user.primaryEmailAddress?.emailAddress ?? null },
+    user.fullName,
+  );
 
   return (
     <TrpcProvider>
@@ -54,6 +60,7 @@ export default async function RootLayout({
         initialNotifications={notifications}
         onboardingActive={isOnboardingRoute && !onboardingComplete}
         flocks={flocks}
+        profile={profile}
         defaultFlockId={user.defaultFlock ?? null}
         initialCookieFlockId={jar.get(FLOCK_COOKIE)?.value ?? null}
         initialAppearance={parseAppearance(jar.get(APPEARANCE_COOKIE)?.value)}

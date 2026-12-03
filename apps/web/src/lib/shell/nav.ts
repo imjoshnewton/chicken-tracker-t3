@@ -65,6 +65,7 @@ export const HOMESTEAD_ROUTES: readonly RegExp[] = [
   /^\/app\/trends\/?$/,
   /^\/app\/history\/?$/,
   /^\/app\/notifications\/?$/,
+  /^\/app\/settings\/?$/,
   // The Flock screen and its monthly summary: the list, /edit and /breeding stay legacy.
   /^\/app\/flocks\/[^/]+\/?$/,
   /^\/app\/flocks\/[^/]+\/summary\/?$/,
