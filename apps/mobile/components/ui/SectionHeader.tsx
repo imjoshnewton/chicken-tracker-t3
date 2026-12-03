@@ -11,8 +11,11 @@ type SectionHeaderProps = {
   action?: { label: string; onPress: () => void; accessibilityLabel?: string };
 };
 
-// A 13 pt line is about 18 pt high: 13 pt of slop above and below takes the target to 44.
-const ACTION_SLOP = { top: 13, bottom: 13, left: 10, right: 10 };
+// A 13 pt line is about 18 pt high. The action gets a real 44 pt frame from 13 pt of padding above and below, and an
+// equal negative margin keeps the header's height. The row sits above the next sibling (zIndex) so the card below
+// can't take the overlap.
+const ACTION_PAD_Y = 13;
+const ACTION_PAD_X = 8;
 
 export function SectionHeader({ title, note, action }: SectionHeaderProps) {
   const { colors, type } = useTheme();
@@ -30,7 +33,6 @@ export function SectionHeader({ title, note, action }: SectionHeaderProps) {
           onPress={action.onPress}
           accessibilityRole="button"
           accessibilityLabel={action.accessibilityLabel ?? action.label}
-          hitSlop={ACTION_SLOP}
           style={({ pressed }) => [styles.action, pressed && pressedStyle.pressed]}
         >
           <Text
@@ -61,9 +63,18 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
     paddingHorizontal: 4,
+    zIndex: 1,
   },
   title: { flexShrink: 1 },
-  action: { flexShrink: 0 },
+  action: {
+    flexShrink: 0,
+    minWidth: 44,
+    alignItems: "center",
+    paddingVertical: ACTION_PAD_Y,
+    marginVertical: -ACTION_PAD_Y,
+    paddingHorizontal: ACTION_PAD_X,
+    marginHorizontal: -ACTION_PAD_X,
+  },
   note: { flexShrink: 0, fontFamily: fontFamily.body },
   underline: { textDecorationLine: "underline" },
 });

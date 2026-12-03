@@ -9,7 +9,7 @@ export type ChoiceOption = { value: string; label: string; meta?: string };
 type ChoiceListProps = {
   options: ChoiceOption[];
   selected: string | null;
-  /** The option being saved: it shows a spinner and "Saving…", and every row is disabled until it clears. */
+  /** The option being saved: it shows a spinner and "Saving…" at full opacity, and every row is disabled until it clears. */
   busyValue?: string | null;
   disabled?: boolean;
   onSelect(value: string): void;
@@ -35,9 +35,14 @@ export function ChoiceList({ options, selected, busyValue = null, disabled = fal
             meta={meta}
             metaTone="muted"
             selected={isSelected}
+            busy={isBusy}
             disabled={disabled || busy}
             divider={index < options.length - 1}
-            onPress={() => onSelect(option.value)}
+            onPress={() => {
+              // Choosing the current option again is a no-op, so a save is never re-sent.
+              if (option.value === selected) return;
+              onSelect(option.value);
+            }}
             trailing={
               isBusy ? (
                 <ActivityIndicator size="small" color={colors.primary} />
