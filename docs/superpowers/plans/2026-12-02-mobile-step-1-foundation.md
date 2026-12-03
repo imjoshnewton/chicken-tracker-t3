@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- **Working directories:** every command in this plan states its directory. `<repo>` = `/Users/joshnewton/Development/chicken-tracker-t3-worktrees/flock-nerd-redesign`. Grep checks are written as `! grep … ` so a match makes the command fail and "no matches" exits 0; they always exclude `node_modules` and `logs`.
+- **Working directories:** every command in this plan states its directory. `<repo>` = `/Users/joshnewton/Development/chicken-tracker-t3-worktrees/flock-nerd-redesign`. Forbidden-pattern checks use this shell function, defined once per shell: `nomatch() { grep "$@"; local s=$?; [ "$s" -eq 1 ]; }`. It prints any matches and succeeds only when grep exits 1 (no match); a match (0) or a search error such as a missing path (2) fails. Never pipe its output. Searches name explicit directories so `node_modules` and `logs` are never scanned.
 
 - Use `bun` / `bunx` for everything. Native deps go in with `bunx expo install <pkg>` from `apps/mobile`.
 - Styling with `StyleSheet` only. NativeWind is removed in this step.
@@ -188,7 +188,7 @@ describe("resolveScheme", () => {
 - [ ] **Step 1: Install / remove packages** as listed. If `lucide-react-native` fails to install or bundle on SDK 54, use `Ionicons` outline glyphs from `@expo/vector-icons` behind the same `Icon` API and say so in the commit message.
 - [ ] **Step 2: Create `Icon.tsx`.**
 - [ ] **Step 3: Delete the leftovers** listed above (`git rm`) and rewrite `+not-found.tsx`.
-- [ ] **Step 4: Verify** — in `<repo>/apps/mobile`: `bunx tsc --noEmit` exit 0; `! grep -rnE "nativewind|SpaceMono|EditScreenInfo|StyledText|Themed|useClientOnlyValue|components/useColorScheme" app components lib providers constants package.json babel.config.js metro.config.js` exits 0; `bunx expo export --platform ios --output-dir "$TMPDIR/fn-export" --clear` succeeds.
+- [ ] **Step 4: Verify** — in `<repo>/apps/mobile`: `bunx tsc --noEmit` exit 0; `nomatch -rnE "nativewind|SpaceMono|EditScreenInfo|StyledText|Themed|useClientOnlyValue|components/useColorScheme" app components lib providers constants package.json babel.config.js metro.config.js` succeeds; `bunx expo export --platform ios --output-dir "$TMPDIR/fn-export" --clear` succeeds.
 - [ ] **Step 5: Commit** (in `<repo>`) — explicit `git add`/`git rm` paths; message `chore(mobile): stroke icons; remove NativeWind and template leftovers`.
 
 ### Task 5: Component kit
@@ -211,7 +211,7 @@ All components live in `apps/mobile/components/ui/`, take colours only from `use
 
 - [ ] **Step 1: Implement the components** per Interfaces.
 - [ ] **Step 2: Build `app/dev/ui.tsx`**: a ScrollView showing every component and variant, in both a light and dark section is not needed (it follows the theme); include a row of three appearance chips (System / Light / Dark) wired to `useAppearance()` so the gallery can be screenshotted in each theme.
-- [ ] **Step 3: Verify** — in `<repo>/apps/mobile`: `bunx tsc --noEmit` exit 0; `! grep -rnE "#[0-9A-Fa-f]{6}\b" components/ui app/dev` exits 0 (no hex colours outside the tokens; the documented `rgba(...)` separator/shadow literals are allowed).
+- [ ] **Step 3: Verify** — in `<repo>/apps/mobile`: `bunx tsc --noEmit` exit 0; `nomatch -rnE "#[0-9A-Fa-f]{6}\b" components/ui app/dev` succeeds (no hex colours outside the tokens; the documented `rgba(...)` separator/shadow literals are allowed).
 - [ ] **Step 4: Commit** (in `<repo>`) — `git add apps/mobile/components/ui apps/mobile/app/dev apps/mobile/app/_layout.tsx && git commit -m "feat(mobile): Homestead component kit and dev gallery"`
 
 ### Task 6: Floating tab bar
@@ -257,7 +257,7 @@ describe("tabLayoutFor", () => {
 - [ ] **Step 3: Implement `tabLayout.ts`**, then run — Expected: PASS.
 - [ ] **Step 4: Implement `TabBarView`/`FloatingTabBar`, `useTabBarInset`, and wire the tabs layout and screens** as listed. Tab labels use `maxFontSizeMultiplier={1.3}`.
 - [ ] **Step 5: Gallery previews** — in `app/dev/ui.tsx` add inline `TabBarView`s (no sign-in needed): (a) the four step-1 tabs, (b) three tabs Today/Trends/History + Add, each rendered at `windowWidth` 390 inside a 390-wide box and at 320 inside a 320-wide box.
-- [ ] **Step 6: Verify** — in `<repo>/apps/mobile`: `bunx tsc --noEmit` exit 0; `bun test lib` all pass; `! grep -rn "FontAwesome" app components` exits 0; `! grep -rn "Ionicons" app components | grep -v "logo-google"` exits 0; `bunx expo export --platform ios --output-dir "$TMPDIR/fn-export" --clear` succeeds.
+- [ ] **Step 6: Verify** — in `<repo>/apps/mobile`: `bunx tsc --noEmit` exit 0; `bun test lib` all pass; `nomatch -rn "FontAwesome" app components` succeeds; `nomatch -rln "Ionicons" app components --exclude=Icon.tsx --exclude=sign-in.tsx` succeeds (Ionicons allowed only in `Icon.tsx`, if Task 4 used the fallback, and for the sign-in logo); `[ "$(grep -o 'Ionicons name="[^"]*"' 'app/(auth)/sign-in.tsx' | sort -u)" = 'Ionicons name="logo-google"' ]` succeeds (sign-in uses only the Google glyph); `bunx expo export --platform ios --output-dir "$TMPDIR/fn-export" --clear` succeeds.
 - [ ] **Step 7: Commit** (in `<repo>`) — explicit paths; message `feat(mobile): floating tab bar`.
 
 ### Task 7: Simulator check against the mockups
