@@ -69,7 +69,11 @@ export default function LogsScreen() {
   const allLogs = data?.pages.flatMap((page) => page) ?? [];
 
   const defaultFlock = flocks?.[0];
-  const breeds = defaultFlock?.breeds?.filter((b: any) => !b.deleted) ?? [];
+  const { data: defaultFlockDetail } = trpc.flocks.getFlock.useQuery(
+    { flockId: defaultFlock?.id ?? "" },
+    { enabled: !!defaultFlock },
+  );
+  const breeds = defaultFlockDetail?.breeds?.filter((b) => !b.deleted) ?? [];
 
   const deleteLog = trpc.logs.deleteLog.useMutation({
     onSuccess: () => {

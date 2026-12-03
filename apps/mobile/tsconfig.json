@@ -8,7 +8,11 @@
       ],
       "@flocknerd/api": [
         "../../packages/api/src/index"
-      ]
+      ],
+      "@lib/*": ["../web/src/lib/*"],
+      "@components/*": ["../web/src/components/*"],
+      "@utils/*": ["../web/src/utils/*"],
+      "@layouts/*": ["../web/src/layouts/*"]
     }
   },
   "include": [

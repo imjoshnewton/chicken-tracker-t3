@@ -86,7 +86,7 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
     ]);
   };
 
-  const isSaving = updateTask.isLoading || deleteTask.isLoading;
+  const isSaving = updateTask.isPending || deleteTask.isPending;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
