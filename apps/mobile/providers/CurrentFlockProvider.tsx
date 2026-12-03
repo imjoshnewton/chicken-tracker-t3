@@ -36,8 +36,10 @@ export function CurrentFlockProvider({ children }: { children: ReactNode }) {
   const state = currentFlockState({
     flocks,
     flocksStatus: flocksQuery.status,
+    flocksHasData: flocksQuery.data !== undefined,
     defaultFlockId,
     userStatus: userQuery.status,
+    userHasData: userQuery.data !== undefined,
     selectedId,
   });
   const flockId = state.flockId;

@@ -72,4 +72,14 @@ describe("currentFlockState", () => {
     expect(currentFlockState({ ...base, selectedId: "a" }).flockId).toBe("a");
     expect(currentFlockState({ ...base, flocks: [] })).toEqual({ flockId: null, isLoading: false, error: false });
   });
+  it("a failed background refetch of flocks keeps the data it has", () => {
+    expect(currentFlockState({ ...base, flocksStatus: "error", flocksHasData: true })).toEqual({ flockId: "b", isLoading: false, error: false });
+  });
+  it("a failed background refetch of the user keeps the data it has", () => {
+    expect(currentFlockState({ ...base, userStatus: "error", userHasData: true })).toEqual({ flockId: "b", isLoading: false, error: false });
+  });
+  it("an error with no data is still an error", () => {
+    expect(currentFlockState({ ...base, flocksStatus: "error", flocksHasData: false, userHasData: true })).toEqual({ flockId: null, isLoading: false, error: true });
+    expect(currentFlockState({ ...base, userStatus: "error", userHasData: false, flocksHasData: true })).toEqual({ flockId: null, isLoading: false, error: true });
+  });
 });

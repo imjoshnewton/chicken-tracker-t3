@@ -32,19 +32,27 @@ export type QueryStatus = "pending" | "error" | "success";
 
 /**
  * The current flock is only known once both the flock list and the user's default are known; on error it stays
- * null (never guess a flock, so a user with a default is not silently moved to another one).
+ * null (never guess a flock, so a user with a default is not silently moved to another one). A query that already
+ * has data (`*HasData`, i.e. `data !== undefined`) counts as loaded even if a background refetch failed, so a
+ * failed refresh never blanks the app. `*HasData` defaults to `status === "success"`.
  */
 export function currentFlockState(input: {
   flocks: { id: string }[];
   flocksStatus: QueryStatus;
+  flocksHasData?: boolean;
   defaultFlockId: string | null | undefined;
   userStatus: QueryStatus;
+  userHasData?: boolean;
   selectedId: string | null;
 }): { flockId: string | null; isLoading: boolean; error: boolean } {
-  if (input.flocksStatus === "error" || input.userStatus === "error") {
+  const effective = (status: QueryStatus, hasData: boolean | undefined): QueryStatus =>
+    (hasData ?? status === "success") ? "success" : status === "error" ? "error" : "pending";
+  const flocksStatus = effective(input.flocksStatus, input.flocksHasData);
+  const userStatus = effective(input.userStatus, input.userHasData);
+  if (flocksStatus === "error" || userStatus === "error") {
     return { flockId: null, isLoading: false, error: true };
   }
-  if (input.flocksStatus !== "success" || input.userStatus !== "success") {
+  if (flocksStatus !== "success" || userStatus !== "success") {
     return { flockId: null, isLoading: true, error: false };
   }
   return {
