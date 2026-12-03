@@ -13,17 +13,13 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { startOfDay } from "date-fns";
+import { dateOnlyToLocalDate, expenseCategoryOptions, formatDateOnly, toDateOnly, type DateOnly } from "@flocknerd/shared";
+import { useToday } from "../hooks/useToday";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
+import { parseAmount } from "../lib/amount";
 import { showErrorToast } from "../lib/toast";
-
-const EXPENSE_CATEGORIES = [
-  { value: "feed", label: "Feed" },
-  { value: "suplements", label: "Supplements" },
-  { value: "medication", label: "Medication" },
-  { value: "other", label: "Other" },
-];
+import { useCurrentFlock } from "../providers/CurrentFlockProvider";
 
 interface LogExpenseModalProps {
   visible: boolean;
@@ -32,23 +28,27 @@ interface LogExpenseModalProps {
 }
 
 export default function LogExpenseModal({ visible, onClose, flockId }: LogExpenseModalProps) {
-  const [date, setDate] = React.useState(new Date());
+  const today = useToday();
+  // A calendar day. The modal stays mounted while hidden, so each opening starts again from today.
+  const [date, setDate] = React.useState<DateOnly>(today);
   const [amount, setAmount] = React.useState("");
   const [category, setCategory] = React.useState("feed");
   const [memo, setMemo] = React.useState("");
   const [showDatePicker, setShowDatePicker] = React.useState(false);
 
   const utils = trpc.useContext();
-  const createExpense = trpc.expenses.createExpense.useMutation({
-    onSuccess: () => {
-      utils.expenses.getExpenses.invalidate();
-      utils.stats.getExpenseStats.invalidate();
-    },
-    onError: () => showErrorToast("Failed to log expense"),
-  });
+  const { beginSave } = useCurrentFlock();
+  const [saving, setSaving] = React.useState(false);
+  const inFlight = React.useRef(false);
+  const createExpense = trpc.expenses.createExpense.useMutation();
+
+  // The form cannot be closed while the request is in flight.
+  const close = () => {
+    if (saving) return;
+    onClose();
+  };
 
   const resetForm = () => {
-    setDate(new Date());
     setAmount("");
     setCategory("feed");
     setMemo("");
@@ -59,55 +59,88 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
     if (!visible) resetForm();
   }, [visible]);
 
-  const handleSubmit = () => {
-    const numAmount = parseFloat(amount);
-    if (!numAmount || numAmount <= 0) { showErrorToast("Enter a valid amount"); return; }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    createExpense.mutate({
+  // Opening (hidden -> visible) defaults the date to today's date at that moment; a day picked while the form
+  // is open is kept until it closes.
+  const wasVisible = React.useRef(false);
+  React.useEffect(() => {
+    if (visible && !wasVisible.current) setDate(today);
+    wasVisible.current = visible;
+  }, [visible, today]);
+
+  // Every edit is ignored while the save is in flight (checked synchronously), so nothing typed then is lost.
+  const editable = <A extends unknown[]>(fn: (...args: A) => void) => (...args: A) => {
+    if (!inFlight.current) fn(...args);
+  };
+
+  const handleSubmit = async () => {
+    if (inFlight.current) return;
+    const numAmount = parseAmount(amount);
+    if (numAmount === null) { showErrorToast("Enter a valid amount"); return; }
+    const input = {
       flockId,
-      date: startOfDay(date),
+      date,
       amount: numAmount,
       category,
       memo: memo || undefined,
-    });
-    onClose();
+    };
+    inFlight.current = true;
+    const release = beginSave();
+    setSaving(true);
+    setShowDatePicker(false);
+    try {
+      await createExpense.mutateAsync(input);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await Promise.all([
+        utils.expenses.getExpenses.invalidate(),
+        utils.stats.getExpenseStats.invalidate(),
+      ]);
+      setSaving(false);
+      onClose();
+    } catch {
+      setSaving(false);
+      showErrorToast("Failed to log expense");
+    } finally {
+      inFlight.current = false;
+      release();
+    }
   };
 
-  const isValid = amount && parseFloat(amount) > 0;
+  const isValid = parseAmount(amount) !== null;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Cancel" accessibilityRole="button">
+          <TouchableOpacity onPress={close} disabled={saving} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Cancel" accessibilityRole="button">
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Log Expense</Text>
-          <TouchableOpacity onPress={handleSubmit} disabled={!isValid || createExpense.isPending} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Log expense" accessibilityRole="button" accessibilityState={{ disabled: !isValid || createExpense.isPending }}>
-            <Text style={[styles.headerAction, (!isValid || createExpense.isPending) && { opacity: 0.4 }]}>Log</Text>
+          <TouchableOpacity onPress={handleSubmit} disabled={!isValid || saving} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Log expense" accessibilityRole="button" accessibilityState={{ disabled: !isValid || saving, busy: saving }}>
+            {saving ? <ActivityIndicator color={colors.tertiary} /> : <Text style={[styles.headerAction, !isValid && { opacity: 0.4 }]}>Log</Text>}
           </TouchableOpacity>
         </View>
 
         <ScrollView style={styles.form} contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
           {/* Date */}
           <Text style={styles.label}>Date</Text>
-          <TouchableOpacity style={styles.dateButton} onPress={() => setShowDatePicker(true)} accessibilityLabel="Select date" accessibilityRole="button">
-            <Text style={styles.dateButtonText}>{date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</Text>
+          <TouchableOpacity style={[styles.dateButton, saving && styles.disabled]} onPress={editable(() => setShowDatePicker(true))} disabled={saving} accessibilityLabel="Select date" accessibilityRole="button" accessibilityState={{ disabled: saving }}>
+            <Text style={styles.dateButtonText}>{formatDateOnly(date, "MMMM d, yyyy")}</Text>
           </TouchableOpacity>
-          {showDatePicker && (
+          {showDatePicker && !saving && (
             <DateTimePicker
-              value={date}
+              value={dateOnlyToLocalDate(date)}
               mode="date"
-              maximumDate={new Date()}
+              maximumDate={dateOnlyToLocalDate(today)}
               onChange={(_, selectedDate) => {
                 setShowDatePicker(Platform.OS !== "ios");
-                if (selectedDate) setDate(selectedDate);
+                if (inFlight.current) return;
+                if (selectedDate) setDate(toDateOnly(selectedDate));
               }}
               display={Platform.OS === "ios" ? "inline" : "default"}
             />
           )}
-          {showDatePicker && Platform.OS === "ios" && (
-            <TouchableOpacity style={styles.doneButton} onPress={() => setShowDatePicker(false)}>
+          {showDatePicker && !saving && Platform.OS === "ios" && (
+            <TouchableOpacity style={styles.doneButton} onPress={() => setShowDatePicker(false)} accessibilityLabel="Done choosing date" accessibilityRole="button">
               <Text style={styles.doneButtonText}>Done</Text>
             </TouchableOpacity>
           )}
@@ -121,7 +154,8 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
               keyboardType="decimal-pad"
               placeholder="0.00"
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={editable(setAmount)}
+              editable={!saving}
               placeholderTextColor={colors.gray[400]}
               accessibilityLabel="Expense amount"
             />
@@ -130,13 +164,14 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
           {/* Category */}
           <Text style={styles.label}>Category</Text>
           <View style={styles.categorySelector}>
-            {EXPENSE_CATEGORIES.map((cat) => (
+            {expenseCategoryOptions.map((cat) => (
               <TouchableOpacity
                 key={cat.value}
                 style={[styles.categoryChip, category === cat.value && styles.categoryChipActive]}
-                onPress={() => { Haptics.selectionAsync(); setCategory(cat.value); }}
+                onPress={editable(() => { Haptics.selectionAsync(); setCategory(cat.value); })}
+                disabled={saving}
                 accessibilityRole="button"
-                accessibilityState={{ selected: category === cat.value }}
+                accessibilityState={{ selected: category === cat.value, disabled: saving }}
               >
                 <Text style={[styles.categoryChipText, category === cat.value && styles.categoryChipTextActive]}>
                   {cat.label}
@@ -153,7 +188,8 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
             numberOfLines={3}
             placeholder="What was this expense for?"
             value={memo}
-            onChangeText={setMemo}
+            onChangeText={editable(setMemo)}
+            editable={!saving}
             placeholderTextColor={colors.gray[400]}
             accessibilityLabel="Memo"
           />
@@ -175,6 +211,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: "500", color: colors.gray[700], marginTop: 8 },
   dateButton: { backgroundColor: colors.white, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: colors.gray[200] },
   dateButtonText: { fontSize: 16, color: colors.gray[800] },
+  disabled: { opacity: 0.5 },
   doneButton: { alignSelf: "flex-end", paddingVertical: 8, paddingHorizontal: 16 },
   doneButtonText: { fontSize: 16, color: colors.tertiary, fontWeight: "500" },
   amountContainer: { flexDirection: "row", alignItems: "center", backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.gray[200], paddingHorizontal: 16 },

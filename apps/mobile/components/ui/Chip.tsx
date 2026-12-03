@@ -7,22 +7,25 @@ type ChipProps = {
   label: string;
   selected: boolean;
   onPress: () => void;
+  disabled?: boolean;
 };
 
-export function Chip({ label, selected, onPress }: ChipProps) {
+export function Chip({ label, selected, onPress, disabled = false }: ChipProps) {
   const { colors, hero, type } = useTheme();
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       style={({ pressed }) => [
         styles.chip,
         selected
           ? { backgroundColor: hero.bg, borderColor: hero.bg }
           : { backgroundColor: colors.surface, borderColor: colors.border },
-        pressed && pressedStyle.pressed,
+        disabled && { opacity: 0.5 },
+        pressed && !disabled && pressedStyle.pressed,
       ]}
     >
       <Text

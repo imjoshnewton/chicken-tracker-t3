@@ -1,9 +1,42 @@
+import { addDaysDateOnly, dateOnlyToLocalDate, utcTimestamp, type DateOnly } from "@flocknerd/shared";
 import { Redirect } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Card, Chip, IconButton, PrimaryButton, Row, SegmentedControl, StatStrip, TabBarView } from "../../components/ui";
+import {
+  Card,
+  Chip,
+  ChoreCheckbox,
+  IconButton,
+  PrimaryButton,
+  Row,
+  ScreenColumn,
+  SegmentedControl,
+  Sheet,
+  StatStrip,
+  TabBarView,
+  UndoToast,
+  type SheetHandle,
+} from "../../components/ui";
+import { ExpenseForm } from "../../components/sheets/AddSheet";
+import { DetailsForm, type Draft as DetailsDraft } from "../../components/sheets/LogDetailsSheet";
+import { ChoresCard } from "../../components/today/ChoresCard";
+import { CountPadSheet } from "../../components/today/CountPadSheet";
+import { EggHero } from "../../components/today/EggHero";
+import { TodayHeader } from "../../components/today/TodayHeader";
+import { WeekCard } from "../../components/today/WeekCard";
+import { useToday } from "../../hooks/useToday";
+import { emptyExpenseDraft, type ExpenseDraft } from "../../lib/addDraft";
+import type { CompletionState } from "../../lib/choreCompletions";
+import { logStatus } from "../../lib/logStatus";
+import {
+  buildDailySeries,
+  buildWeekChart,
+  choresForToday,
+  weekPercent,
+  type ChoreTask,
+} from "../../lib/today";
 import { useAppearance, useTheme } from "../../providers/ThemeProvider";
 
 type Range = "7d" | "30d" | "90d" | "1y";
@@ -29,7 +62,13 @@ export default function UiGallery() {
   return <Gallery />;
 }
 
-function Preview({ width, children }: { width: number; children: React.ReactNode }) {
+function Preview({
+  width,
+  children,
+}: {
+  width: number;
+  children: React.ReactNode;
+}) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
       <View style={{ width, paddingHorizontal: 16 }}>{children}</View>
@@ -49,151 +88,465 @@ function Gallery() {
   const [tabB, setTabB] = useState<string>("today");
   const [tabD, setTabD] = useState<string>("expenses");
   const [tabC, setTabC] = useState<string>("trends");
+  const sheetRef = useRef<SheetHandle>(null);
+  const [busy, setBusy] = useState(false);
+  const [toastVisible, setToastVisible] = useState(false);
+  const [chore, setChore] = useState(false);
 
-  const section = (title: string) => <Text style={[type.section, { color: colors.primary }]}>{title}</Text>;
+  const section = (title: string) => (
+    <Text style={[type.section, { color: colors.primary }]}>{title}</Text>
+  );
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.bg }}
-      contentContainerStyle={{
-        paddingTop: insets.top + 16,
-        paddingBottom: insets.bottom + 40,
-        paddingHorizontal: space.screenX,
-        gap: space.gap * 1.5,
-      }}
-    >
-      <Text style={[type.screenTitle, { color: colors.primary }]}>Component kit</Text>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: colors.bg }}
+        contentContainerStyle={{
+          paddingTop: insets.top + 16,
+          paddingBottom: insets.bottom + 40,
+          paddingHorizontal: space.screenX,
+          gap: space.gap * 1.5,
+        }}
+      >
+        <ScreenColumn style={{ gap: space.gap * 1.5 }}>
+          <Text style={[type.screenTitle, { color: colors.primary }]}>
+            Component kit
+          </Text>
 
-      {section("Appearance")}
-      <View style={styles.wrap}>
-        {(["system", "light", "dark"] as const).map((a) => (
-          <Chip
-            key={a}
-            label={a === "system" ? "System" : a === "light" ? "Light" : "Dark"}
-            selected={appearance === a}
-            onPress={() => void setAppearance(a)}
+          {section("Appearance")}
+          <View style={styles.wrap}>
+            {(["system", "light", "dark"] as const).map((a) => (
+              <Chip
+                key={a}
+                label={
+                  a === "system" ? "System" : a === "light" ? "Light" : "Dark"
+                }
+                selected={appearance === a}
+                onPress={() => void setAppearance(a)}
+              />
+            ))}
+          </View>
+
+          <TodayKit section={section} />
+
+          {section("IconButton")}
+          <View style={styles.wrap}>
+            <IconButton
+              icon="bell"
+              onPress={noop}
+              accessibilityLabel="Notifications, unread"
+              badge
+            />
+            <IconButton
+              icon="settings"
+              onPress={noop}
+              accessibilityLabel="Settings"
+            />
+            <IconButton
+              icon="plus"
+              onPress={noop}
+              accessibilityLabel="Add"
+              variant="primary"
+            />
+            <IconButton
+              icon="plus"
+              onPress={noop}
+              accessibilityLabel="Add"
+              variant="warm"
+              size={48}
+            />
+            <IconButton
+              icon="calendar"
+              onPress={noop}
+              accessibilityLabel="Calendar"
+            />
+            <IconButton
+              icon="user"
+              onPress={noop}
+              accessibilityLabel="Account"
+            />
+            <IconButton
+              icon="trash"
+              onPress={noop}
+              accessibilityLabel="Delete, disabled"
+              disabled
+            />
+            <View style={[styles.heroSwatch, { backgroundColor: hero.bg }]}>
+              <IconButton
+                icon="minus"
+                onPress={noop}
+                accessibilityLabel="One fewer"
+                variant="heroInset"
+                size={56}
+              />
+            </View>
+          </View>
+
+          {section("StatStrip, hero")}
+          <View
+            style={[
+              styles.heroSwatch,
+              styles.heroBlock,
+              { backgroundColor: hero.bg },
+            ]}
+          >
+            <StatStrip
+              variant="hero"
+              items={[
+                { label: "Yesterday", value: "0" },
+                { label: "Average", value: "0.0" },
+                { label: "Target", value: "0", tone: "action" },
+              ]}
+            />
+          </View>
+
+          {section("StatStrip, surface")}
+          <StatStrip
+            variant="surface"
+            items={[
+              { label: "Week", value: "0" },
+              { label: "Month", value: "0" },
+              { label: "Total", value: "0" },
+            ]}
           />
-        ))}
-      </View>
 
-      {section("IconButton")}
-      <View style={styles.wrap}>
-        <IconButton icon="bell" onPress={noop} accessibilityLabel="Notifications, unread" badge />
-        <IconButton icon="settings" onPress={noop} accessibilityLabel="Settings" />
-        <IconButton icon="plus" onPress={noop} accessibilityLabel="Add" variant="primary" />
-        <IconButton icon="plus" onPress={noop} accessibilityLabel="Add" variant="warm" size={48} />
-        <View style={[styles.heroSwatch, { backgroundColor: hero.bg }]}>
-          <IconButton icon="minus" onPress={noop} accessibilityLabel="One fewer" variant="heroInset" size={56} />
-        </View>
-      </View>
+          {section("SegmentedControl, compact")}
+          <SegmentedControl
+            accessibilityLabel="Date range"
+            options={[
+              { value: "7d", label: "7d" },
+              { value: "30d", label: "30d" },
+              { value: "90d", label: "90d" },
+              { value: "1y", label: "1y" },
+            ]}
+            value={range}
+            onChange={setRange}
+          />
 
-      {section("StatStrip, hero")}
-      <View style={[styles.heroSwatch, styles.heroBlock, { backgroundColor: hero.bg }]}>
-        <StatStrip
-          variant="hero"
-          items={[
-            { label: "Yesterday", value: "0" },
-            { label: "Average", value: "0.0" },
-            { label: "Target", value: "0", tone: "action" },
-          ]}
+          {section("SegmentedControl, full")}
+          <SegmentedControl
+            size="full"
+            accessibilityLabel="Entry type"
+            options={[
+              { value: "expense", label: "Expense" },
+              { value: "chore", label: "Chore" },
+              { value: "note", label: "Note" },
+            ]}
+            value={kind}
+            onChange={setKind}
+          />
+
+          {section("Chip")}
+          <View style={styles.wrap}>
+            {["Feed", "Bedding", "Health", "Other"].map((c) => (
+              <Chip
+                key={c}
+                label={c}
+                selected={chip === c}
+                onPress={() => setChip(c)}
+              />
+            ))}
+          </View>
+
+          {section("Card and Row")}
+          <Card style={styles.rows}>
+            <Row
+              title="Sample task"
+              meta="Morning"
+              metaTone="warm"
+              onPress={() => setChecked((v) => !v)}
+              done={checked}
+              toggle
+              accessibilityLabel="Toggle sample task"
+            />
+            <Row title="Accent meta" meta="Evening" />
+            <Row title="Muted meta" meta="Weekly" metaTone="muted" />
+            <Row title="Done row" meta="Weekly" done divider={false} />
+          </Card>
+          <Card padded={false}>
+            <View style={styles.unpadded}>
+              <Text style={[type.body, { color: colors.text }]}>
+                Unpadded card
+              </Text>
+            </View>
+          </Card>
+
+          {section("Tab bar, four tabs (step 1), 390 pt")}
+          <Preview width={390}>
+            <TabBarView
+              items={[...STEP1_TABS]}
+              activeKey={tabA}
+              onSelect={setTabA}
+              windowWidth={390}
+              floating={false}
+            />
+          </Preview>
+
+          {section("Tab bar, four tabs (step 1), 320 pt")}
+          <Preview width={320}>
+            <TabBarView
+              items={[...STEP1_TABS]}
+              activeKey={tabD}
+              onSelect={setTabD}
+              windowWidth={320}
+              floating={false}
+            />
+          </Preview>
+
+          {section("Tab bar, three tabs + Add, 390 pt")}
+          <Preview width={390}>
+            <TabBarView
+              items={[...STEP2_TABS]}
+              activeKey={tabB}
+              onSelect={setTabB}
+              onAdd={noop}
+              windowWidth={390}
+              floating={false}
+            />
+          </Preview>
+
+          {section("Tab bar, three tabs + Add, 320 pt")}
+          <Preview width={320}>
+            <TabBarView
+              items={[...STEP2_TABS]}
+              activeKey={tabC}
+              onSelect={setTabC}
+              onAdd={noop}
+              windowWidth={320}
+              floating={false}
+            />
+          </Preview>
+
+          {section("PrimaryButton")}
+          <PrimaryButton label="Action (one per screen)" onPress={noop} />
+          <PrimaryButton label="Primary tone" tone="primary" onPress={noop} />
+          <PrimaryButton label="Disabled" onPress={noop} disabled />
+          <PrimaryButton label="Loading" onPress={noop} loading />
+
+          {section("ChoreCheckbox")}
+          <View style={styles.wrap}>
+            <ChoreCheckbox
+              checked={chore}
+              onPress={() => setChore((v) => !v)}
+              accessibilityLabel="Open chore, tap to toggle"
+            />
+            <ChoreCheckbox
+              checked
+              onPress={noop}
+              accessibilityLabel="Checked chore"
+            />
+            <ChoreCheckbox
+              checked={false}
+              onPress={noop}
+              accessibilityLabel="Disabled open chore"
+              disabled
+            />
+            <ChoreCheckbox
+              checked
+              onPress={noop}
+              accessibilityLabel="Disabled checked chore"
+              disabled
+            />
+          </View>
+
+          {section("Sheet and UndoToast")}
+          <PrimaryButton
+            label="Sheet"
+            tone="primary"
+            onPress={() => sheetRef.current?.present()}
+          />
+          <Chip
+            label={toastVisible ? "Hide undo toast" : "Show undo toast"}
+            selected={toastVisible}
+            onPress={() => setToastVisible((v) => !v)}
+          />
+        </ScreenColumn>
+      </ScrollView>
+      <UndoToast
+        message="Marked done"
+        visible={toastVisible}
+        onUndo={() => setToastVisible(false)}
+      />
+      <Sheet
+        ref={sheetRef}
+        title="Demo sheet"
+        busy={busy}
+        onDismiss={() => setBusy(false)}
+      >
+        <Text style={[type.body, { color: colors.text }]}>
+          While Busy is on, the close button, backdrop, swipe down and Android
+          back are all blocked.
+        </Text>
+        <Chip
+          label={busy ? "Busy: on" : "Busy: off"}
+          selected={busy}
+          onPress={() => setBusy((v) => !v)}
         />
-      </View>
-
-      {section("StatStrip, surface")}
-      <StatStrip
-        variant="surface"
-        items={[
-          { label: "Week", value: "0" },
-          { label: "Month", value: "0" },
-          { label: "Total", value: "0" },
-        ]}
-      />
-
-      {section("SegmentedControl, compact")}
-      <SegmentedControl
-        accessibilityLabel="Date range"
-        options={[
-          { value: "7d", label: "7d" },
-          { value: "30d", label: "30d" },
-          { value: "90d", label: "90d" },
-          { value: "1y", label: "1y" },
-        ]}
-        value={range}
-        onChange={setRange}
-      />
-
-      {section("SegmentedControl, full")}
-      <SegmentedControl
-        size="full"
-        accessibilityLabel="Entry type"
-        options={[
-          { value: "expense", label: "Expense" },
-          { value: "chore", label: "Chore" },
-          { value: "note", label: "Note" },
-        ]}
-        value={kind}
-        onChange={setKind}
-      />
-
-      {section("Chip")}
-      <View style={styles.wrap}>
-        {["Feed", "Bedding", "Health", "Other"].map((c) => (
-          <Chip key={c} label={c} selected={chip === c} onPress={() => setChip(c)} />
-        ))}
-      </View>
-
-      {section("Card and Row")}
-      <Card style={styles.rows}>
-        <Row
-          title="Sample task"
-          meta="Morning"
-          metaTone="warm"
-          onPress={() => setChecked((v) => !v)}
-          done={checked}
-          toggle
-          accessibilityLabel="Toggle sample task"
+        <PrimaryButton
+          label="Dismiss from code"
+          tone="primary"
+          onPress={() => sheetRef.current?.dismiss()}
         />
-        <Row title="Accent meta" meta="Evening" />
-        <Row title="Muted meta" meta="Weekly" metaTone="muted" />
-        <Row title="Done row" meta="Weekly" done divider={false} />
-      </Card>
-      <Card padded={false}>
-        <View style={styles.unpadded}>
-          <Text style={[type.body, { color: colors.text }]}>Unpadded card</Text>
-        </View>
-      </Card>
+      </Sheet>
+    </View>
+  );
+}
 
-      {section("Tab bar, four tabs (step 1), 390 pt")}
-      <Preview width={390}>
-        <TabBarView items={[...STEP1_TABS]} activeKey={tabA} onSelect={setTabA} windowWidth={390} floating={false} />
-      </Preview>
+/** A UTC timestamp for local noon on `day`, the shape chores arrive in from the server. */
+const noonOn = (day: DateOnly) => {
+  const d = dateOnlyToLocalDate(day);
+  d.setHours(12);
+  return utcTimestamp(d);
+};
 
-      {section("Tab bar, four tabs (step 1), 320 pt")}
-      <Preview width={320}>
-        <TabBarView items={[...STEP1_TABS]} activeKey={tabD} onSelect={setTabD} windowWidth={320} floating={false} />
-      </Preview>
+/**
+ * The Today screen's pieces and the Add / details / count sheets' forms with fixture props.
+ * Nothing here touches the network or the current-flock context.
+ */
+function TodayKit({ section }: { section(title: string): React.ReactNode }) {
+  const today = useToday();
+  const [narrow, setNarrow] = useState(false);
+  const [count, setCount] = useState(6);
+  const [choreStates, setChoreStates] = useState<Record<string, CompletionState>>({ k3: "undoable" });
+  const pad = useRef<SheetHandle>(null);
+  const addRef = useRef<SheetHandle>(null);
+  const detailsRef = useRef<SheetHandle>(null);
+  const [expense, setExpense] = useState<ExpenseDraft>(() => emptyExpenseDraft("gallery"));
+  const [expensePicker, setExpensePicker] = useState(false);
+  const [details, setDetails] = useState<DetailsDraft>({ count: 6, date: today, breedId: null, notes: "" });
+  const [detailsPicker, setDetailsPicker] = useState(false);
 
-      {section("Tab bar, three tabs + Add, 390 pt")}
-      <Preview width={390}>
-        <TabBarView items={[...STEP2_TABS]} activeKey={tabB} onSelect={setTabB} onAdd={noop} windowWidth={390} floating={false} />
-      </Preview>
+  const tasks: ChoreTask[] = [
+    { id: "k1", title: "Overdue chore", dueDate: noonOn(addDaysDateOnly(today, -2)), recurrence: null, completed: false, completedAt: null },
+    { id: "k2", title: "Daily chore", dueDate: noonOn(today), recurrence: "daily", completed: false, completedAt: null },
+    { id: "k3", title: "Ticked, can undo", dueDate: noonOn(today), recurrence: "weekly", completed: false, completedAt: null },
+    { id: "k4", title: "Done chore", dueDate: noonOn(today), recurrence: null, completed: true, completedAt: noonOn(today) },
+  ];
+  const series = buildDailySeries(
+    [5, 7, 6, 8, 7, 6, 0].flatMap((total, i) => (i === 2 ? [] : [{ date: addDaysDateOnly(today, i - 7), total }])),
+    today,
+    8,
+  );
+  const base = { flockId: "gallery", today, count, justLogged: null };
+  const readouts = { yesterday: 6, average: 5.6, target: 8 };
+  const breeds = [
+    { id: "b1", name: null, breed: "Breed one" },
+    { id: "b2", name: "Named breed", breed: "Breed two" },
+  ];
 
-      {section("Tab bar, three tabs + Add, 320 pt")}
-      <Preview width={320}>
-        <TabBarView items={[...STEP2_TABS]} activeKey={tabC} onSelect={setTabC} onAdd={noop} windowWidth={320} floating={false} />
-      </Preview>
+  return (
+    <View style={[styles.kit, narrow && styles.narrow]}>
+      {section("Today (fixtures)")}
+      <View style={styles.wrap}>
+        <Chip label={narrow ? "320 pt: on" : "320 pt: off"} selected={narrow} onPress={() => setNarrow((v) => !v)} />
+      </View>
+      <TodayHeader
+        today={today}
+        flockName="Sample flock"
+        unreadCount={2}
+        initial="S"
+        onFlockPress={noop}
+        onBellPress={noop}
+        onAvatarPress={noop}
+      />
+      <EggHero
+        count={count}
+        onChange={setCount}
+        onOpenPad={() => pad.current?.present()}
+        readouts={readouts}
+        status={logStatus({ ...base, todayTotal: 0, todayHasLogs: false })}
+        onLog={noop}
+        logging={false}
+        onAddDetails={() => {
+          setDetails({ count, date: today, breedId: null, notes: "" });
+          detailsRef.current?.present();
+        }}
+      />
+      <ChoresCard
+        items={choresForToday(tasks, today)}
+        states={choreStates}
+        onToggle={(t) =>
+          setChoreStates((s) => {
+            const next = { ...s };
+            if (next[t.id]) delete next[t.id];
+            else next[t.id] = "undoable";
+            return next;
+          })
+        }
+        onOpen={noop}
+      />
+      <WeekCard bars={buildWeekChart(series, count, 8)} percent={weekPercent(series, 8)} />
+      <PrimaryButton label="Add sheet (expense form)" tone="primary" onPress={() => addRef.current?.present()} />
 
-      {section("PrimaryButton")}
-      <PrimaryButton label="Action (one per screen)" onPress={noop} />
-      <PrimaryButton label="Primary tone" tone="primary" onPress={noop} />
-      <PrimaryButton label="Disabled" onPress={noop} disabled />
-      <PrimaryButton label="Loading" onPress={noop} loading />
-    </ScrollView>
+      {section("EggHero, logged just now")}
+      <EggHero
+        count={0}
+        onChange={noop}
+        onOpenPad={noop}
+        readouts={readouts}
+        status={logStatus({
+          ...base,
+          count: 0,
+          todayTotal: 7,
+          todayHasLogs: true,
+          justLogged: { flockId: "gallery", date: today, count: 7, totalAfter: 7 },
+        })}
+        onLog={noop}
+        logging={false}
+        onAddDetails={noop}
+      />
+      {section("EggHero, saving")}
+      <EggHero
+        count={count}
+        onChange={noop}
+        onOpenPad={noop}
+        readouts={{ ...readouts, target: null }}
+        status={logStatus({ ...base, todayTotal: 0, todayHasLogs: false })}
+        onLog={noop}
+        logging
+        onAddDetails={noop}
+      />
+
+      <CountPadSheet ref={pad} value={count} onSubmit={setCount} />
+      <Sheet ref={addRef} title="Add to Sample flock" onDismiss={() => setExpensePicker(false)}>
+        <ExpenseForm
+          draft={expense}
+          today={today}
+          saving={false}
+          showPicker={expensePicker}
+          onPatch={(p) => setExpense((d) => ({ ...d, ...p }))}
+          onTogglePicker={(open) => setExpensePicker((v) => open ?? !v)}
+          onSave={() => addRef.current?.dismiss()}
+        />
+      </Sheet>
+      <Sheet ref={detailsRef} title="Add details" onDismiss={() => setDetailsPicker(false)}>
+        <DetailsForm
+          draft={details}
+          today={today}
+          breeds={breeds}
+          saving={false}
+          showPicker={detailsPicker}
+          onCount={(n) => setDetails((d) => ({ ...d, count: Math.max(0, Math.min(999, n)) }))}
+          onDate={(date) => setDetails((d) => ({ ...d, date }))}
+          onTogglePicker={(open) => setDetailsPicker((v) => open ?? !v)}
+          onBreed={(breedId) => setDetails((d) => ({ ...d, breedId }))}
+          onNotes={(notes) => setDetails((d) => ({ ...d, notes }))}
+          onSave={() => detailsRef.current?.dismiss()}
+        />
+      </Sheet>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
+  kit: { gap: 12 },
+  narrow: { width: 280, alignSelf: "center" },
+  wrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    alignItems: "center",
+  },
   heroSwatch: { borderRadius: 28, padding: 8 },
   heroBlock: { padding: 20 },
   rows: { paddingVertical: 0 },

@@ -4,15 +4,15 @@ import {
   Text,
   Modal,
   StyleSheet,
-  TouchableOpacity,
   TextInput,
   ScrollView,
   Platform,
   KeyboardAvoidingView,
 } from "react-native";
 import { trpc } from "../lib/trpc";
-import { colors } from "../constants/Colors";
 import { showErrorToast } from "../lib/toast";
+import { useTheme } from "../providers/ThemeProvider";
+import { Chip, IconButton, PrimaryButton } from "./ui";
 
 const FLOCK_TYPES = [
   { value: "chickens", label: "Chickens" },
@@ -27,9 +27,10 @@ interface AddFlockModalProps {
 }
 
 export default function AddFlockModal({ visible, onClose }: AddFlockModalProps) {
+  const { colors, type, radius } = useTheme();
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [type, setType] = React.useState("chickens");
+  const [flockType, setFlockType] = React.useState("chickens");
 
   const utils = trpc.useContext();
   const createFlock = trpc.flocks.createFlock.useMutation({
@@ -42,7 +43,7 @@ export default function AddFlockModal({ visible, onClose }: AddFlockModalProps) 
   const resetForm = () => {
     setName("");
     setDescription("");
-    setType("chickens");
+    setFlockType("chickens");
   };
 
   React.useEffect(() => {
@@ -54,86 +55,84 @@ export default function AddFlockModal({ visible, onClose }: AddFlockModalProps) 
     createFlock.mutate({
       name: name.trim(),
       description: description.trim(),
-      type,
+      type: flockType,
       imageUrl: null,
     });
     onClose();
   };
 
+  const inputStyle = [
+    type.body,
+    styles.input,
+    { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.input, color: colors.text },
+  ];
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Cancel" accessibilityRole="button">
-            <Text style={styles.cancelText}>Cancel</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>New Flock</Text>
-          <TouchableOpacity onPress={handleSubmit} disabled={!name.trim() || createFlock.isPending} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Create flock" accessibilityRole="button" accessibilityState={{ disabled: !name.trim() || createFlock.isPending }}>
-            <Text style={[styles.headerAction, (!name.trim() || createFlock.isPending) && { opacity: 0.4 }]}>Create</Text>
-          </TouchableOpacity>
+      <KeyboardAvoidingView
+        style={[styles.container, { backgroundColor: colors.bg }]}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <View style={[styles.header, { borderBottomColor: colors.divider }]}>
+          <Text accessibilityRole="header" style={[type.pushedTitle, styles.title, { color: colors.primary }]}>
+            New Flock
+          </Text>
+          <IconButton icon="close" onPress={onClose} accessibilityLabel="Cancel" />
         </View>
 
         <ScrollView style={styles.form} contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
-          <Text style={styles.label}>Flock Name</Text>
+          <Text style={[type.label, { color: colors.textAccent }]}>Flock name</Text>
           <TextInput
-            style={styles.input}
+            style={inputStyle}
             placeholder="e.g. Backyard Flock"
             value={name}
             onChangeText={setName}
-            placeholderTextColor={colors.gray[400]}
+            placeholderTextColor={colors.textMuted}
             autoFocus
             accessibilityLabel="Flock name"
           />
 
-          <Text style={styles.label}>Description</Text>
+          <Text style={[type.label, styles.gap, { color: colors.textAccent }]}>Description</Text>
           <TextInput
-            style={[styles.input, styles.textArea]}
+            style={[inputStyle, styles.textArea]}
             multiline
             numberOfLines={3}
             placeholder="Describe your flock..."
             value={description}
             onChangeText={setDescription}
-            placeholderTextColor={colors.gray[400]}
+            placeholderTextColor={colors.textMuted}
             accessibilityLabel="Description"
           />
 
-          <Text style={styles.label}>Type</Text>
+          <Text style={[type.label, styles.gap, { color: colors.textAccent }]}>Type</Text>
           <View style={styles.typeSelector}>
             {FLOCK_TYPES.map((t) => (
-              <TouchableOpacity
-                key={t.value}
-                style={[styles.typeChip, type === t.value && styles.typeChipActive]}
-                onPress={() => setType(t.value)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: type === t.value }}
-              >
-                <Text style={[styles.typeChipText, type === t.value && styles.typeChipTextActive]}>
-                  {t.label}
-                </Text>
-              </TouchableOpacity>
+              <Chip key={t.value} label={t.label} selected={flockType === t.value} onPress={() => setFlockType(t.value)} />
             ))}
           </View>
-        </ScrollView>
 
+          <View style={styles.gap}>
+            <PrimaryButton
+              label="Create flock"
+              onPress={handleSubmit}
+              disabled={!name.trim()}
+              loading={createFlock.isPending}
+            />
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 1, borderBottomColor: colors.gray[200] },
-  cancelText: { fontSize: 16, color: colors.primary },
-  headerTitle: { fontSize: 18, fontWeight: "600", color: colors.gray[900] },
-  headerAction: { fontSize: 16, fontWeight: "600", color: colors.primary },
+  container: { flex: 1 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1 },
+  title: { flex: 1 },
   form: { flex: 1 },
-  formContent: { padding: 16, gap: 8 },
-  label: { fontSize: 14, fontWeight: "500", color: colors.gray[700], marginTop: 8 },
-  input: { backgroundColor: colors.white, borderRadius: 12, padding: 16, fontSize: 16, borderWidth: 1, borderColor: colors.gray[200], color: colors.gray[900] },
+  formContent: { padding: 20, gap: 8 },
+  gap: { marginTop: 12 },
+  input: { padding: 16, borderWidth: 1 },
   textArea: { minHeight: 80, textAlignVertical: "top" },
   typeSelector: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  typeChip: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[200] },
-  typeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  typeChipText: { fontSize: 14, color: colors.gray[700] },
-  typeChipTextActive: { color: colors.white },
 });

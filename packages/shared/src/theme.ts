@@ -22,6 +22,9 @@ export type Palette = {
   warmText: string;
   sage: string;
   success: string;
+  sheet: string;
+  handle: string;
+  scrim: string; // rgba; not for contrastRatio
 };
 
 const light: Palette = {
@@ -43,6 +46,9 @@ const light: Palette = {
   warmText: "#A8533F", // expense amounts, due labels, destructive text
   sage: "#84A8A3", // chart bars, checkbox outline
   success: "#44706A", // completed checkbox, switch on
+  sheet: "#FEF9F6", // bottom sheet background
+  handle: "#D9CEC6", // sheet grab handle
+  scrim: "rgba(36,53,61,0.5)", // behind sheets
 };
 
 const dark: Palette = {
@@ -64,6 +70,9 @@ const dark: Palette = {
   warmText: "#E39A85",
   sage: "#6F9690",
   success: "#6FA89F",
+  sheet: "#18272E",
+  handle: "#3A525D",
+  scrim: "rgba(0,0,0,0.6)",
 };
 
 export const palette = {

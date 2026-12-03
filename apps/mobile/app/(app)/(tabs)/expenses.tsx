@@ -3,11 +3,13 @@ import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl, To
 import * as Haptics from "expo-haptics";
 import { Swipeable } from "react-native-gesture-handler";
 import { Icon, useTabBarInset } from "../../../components/ui";
+import { dateOnlyToLocalDate } from "@flocknerd/shared";
 import { format } from "date-fns";
 import { trpc } from "../../../lib/trpc";
 import { colors } from "../../../constants/Colors";
 import { showErrorToast } from "../../../lib/toast";
 import LogExpenseModal from "../../../components/LogExpenseModal";
+import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 
 function formatCurrency(amount: string | number): string {
   const num = typeof amount === "string" ? parseFloat(amount) : amount;
@@ -33,7 +35,8 @@ function SwipeableExpenseRow({ item, onDelete }: { item: any; onDelete: (id: str
     </TouchableOpacity>
   );
 
-  const expDate = new Date(item.date);
+  // `date` is a calendar day (YYYY-MM-DD); parse it as local, not UTC.
+  const expDate = dateOnlyToLocalDate(item.date);
 
   return (
     <Swipeable ref={swipeableRef} renderRightActions={renderRightActions} overshootRight={false}>
@@ -63,7 +66,7 @@ function SwipeableExpenseRow({ item, onDelete }: { item: any; onDelete: (id: str
 export default function ExpensesScreen() {
   const inset = useTabBarInset();
   const [showLogExpense, setShowLogExpense] = React.useState(false);
-  const { data: flocks } = trpc.flocks.getFlocks.useQuery();
+  const { flock: currentFlock, beginSave } = useCurrentFlock();
   const utils = trpc.useContext();
 
   const {
@@ -85,20 +88,30 @@ export default function ExpensesScreen() {
 
   const allExpenses = data?.pages.flatMap((page) => page) ?? [];
 
-  const defaultFlock = flocks?.[0];
+  const defaultFlock = currentFlock;
 
-  const deleteExpense = trpc.expenses.deleteExpense.useMutation({
-    onSuccess: () => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      utils.expenses.getExpenses.invalidate();
-      utils.stats.getExpenseStats.invalidate();
-    },
-    onError: () => showErrorToast("Failed to delete expense"),
-  });
+  const deleteExpense = trpc.expenses.deleteExpense.useMutation();
+  // Ids with a delete in flight, so a second swipe on the same row sends nothing.
+  const deletingIds = React.useRef(new Set<string>());
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
+    if (deletingIds.current.has(id)) return;
+    deletingIds.current.add(id);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    deleteExpense.mutate({ id });
+    const release = beginSave();
+    try {
+      await deleteExpense.mutateAsync({ id });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await Promise.all([
+        utils.expenses.getExpenses.invalidate(),
+        utils.stats.getExpenseStats.invalidate(),
+      ]);
+    } catch {
+      showErrorToast("Failed to delete expense");
+    } finally {
+      deletingIds.current.delete(id);
+      release();
+    }
   };
 
   if (isLoading) {
@@ -118,9 +131,11 @@ export default function ExpensesScreen() {
         onEndReachedThreshold={0.5}
         ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ paddingVertical: 16 }} color={colors.primary} /> : null}
       />
-      <TouchableOpacity style={[styles.fab, { bottom: inset.fabBottom }]} onPress={() => setShowLogExpense(true)} activeOpacity={0.8} accessibilityLabel="Log expense" accessibilityRole="button">
-        <Text style={styles.fabPlus}>+</Text>
-      </TouchableOpacity>
+      {defaultFlock && (
+        <TouchableOpacity style={[styles.fab, { bottom: inset.fabBottom }]} onPress={() => setShowLogExpense(true)} activeOpacity={0.8} accessibilityLabel="Log expense" accessibilityRole="button">
+          <Text style={styles.fabPlus}>+</Text>
+        </TouchableOpacity>
+      )}
       {defaultFlock && (
         <LogExpenseModal
           visible={showLogExpense}

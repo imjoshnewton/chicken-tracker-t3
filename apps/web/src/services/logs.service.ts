@@ -2,13 +2,9 @@ import * as logsRepo from "../data/logs.repository";
 import { db } from "@lib/db";
 import { executeWithRetry } from "@lib/db/utils";
 import { createId } from "@paralleldrive/cuid2";
-import { format } from "date-fns";
+import { toDbDate } from "@lib/date-input";
 
 const PAGE_SIZE = 25;
-
-const formatDateForDB = (dateObj: Date) => {
-  return format(dateObj, "yyyy-MM-dd HH:mm:ss.SSS");
-};
 
 export const getLogs = async (userId: string, page: number, flockId?: string) => {
   let logs;
@@ -26,7 +22,7 @@ export const getLogs = async (userId: string, page: number, flockId?: string) =>
 
 export const createLog = async (data: {
   flockId: string;
-  date: Date;
+  date: Date | string;
   count: number;
   breedId?: string;
   notes?: string;
@@ -35,7 +31,7 @@ export const createLog = async (data: {
   return logsRepo.createLog(db, {
     id,
     ...data,
-    date: formatDateForDB(data.date),
+    date: toDbDate(data.date),
   });
 };
 

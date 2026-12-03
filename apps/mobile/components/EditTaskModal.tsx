@@ -4,7 +4,7 @@ import {
   Text,
   Modal,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   TextInput,
   ScrollView,
   ActivityIndicator,
@@ -14,9 +14,21 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import {
+  dateOnlyToLocalDate,
+  toDateOnly,
+  todayDateOnly,
+  utcTimestampToDateOnly,
+  type DateOnly,
+} from "@flocknerd/shared";
 import { trpc } from "../lib/trpc";
-import { colors } from "../constants/Colors";
+import { nextDueDate } from "../lib/taskDue";
 import { showErrorToast } from "../lib/toast";
+import { useChoreCompletions } from "../providers/ChoreCompletionsProvider";
+import { useCurrentFlock } from "../providers/CurrentFlockProvider";
+import { useTheme } from "../providers/ThemeProvider";
+import { Chip } from "./ui";
+import { pressedStyle } from "./ui/pressed";
 
 const RECURRENCE_OPTIONS = [
   { value: "", label: "None" },
@@ -32,44 +44,80 @@ interface EditTaskModalProps {
 }
 
 export default function EditTaskModal({ visible, onClose, task }: EditTaskModalProps) {
+  const { colors, type, radius, scheme } = useTheme();
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [dueDate, setDueDate] = React.useState(new Date());
+  // The due day is a local calendar day; the server stores timestamps in UTC.
+  const [dueDay, setDueDay] = React.useState<DateOnly>(() => todayDateOnly());
   const [recurrence, setRecurrence] = React.useState("");
-  const utils = trpc.useContext();
+  const [busy, setBusy] = React.useState(false);
+  const inFlight = React.useRef(false);
+  const utils = trpc.useUtils();
+  const { beginSave } = useCurrentFlock();
+  const { controller: chores } = useChoreCompletions();
+  // A chore with a pending completion (undo window or saving) can't be edited: the form's `completed` value
+  // would overwrite it. The form doesn't open for one, and refuses to save or delete one.
+  const isPending = () => !!task?.id && chores.state(task.id) !== null;
+
+  React.useEffect(() => {
+    if (visible && task?.id && chores.state(task.id) !== null) {
+      showErrorToast("That chore is still saving. Try again in a moment.");
+      onClose();
+    }
+  }, [visible, task, chores, onClose]);
 
   React.useEffect(() => {
     if (task) {
       setTitle(task.title ?? "");
       setDescription(task.description ?? "");
-      setDueDate(task.dueDate ? new Date(task.dueDate) : new Date());
+      setDueDay((task.dueDate && utcTimestampToDateOnly(task.dueDate)) || todayDateOnly());
       setRecurrence(task.recurrence ?? "");
     }
   }, [task]);
 
-  const updateTask = trpc.tasks.updateTask.useMutation({
-    onSuccess: () => { utils.flocks.getFlock.invalidate(); },
-    onError: () => showErrorToast("Failed to update task"),
-  });
+  const updateTask = trpc.tasks.updateTask.useMutation();
+  const deleteTask = trpc.tasks.deleteTask.useMutation();
 
-  const deleteTask = trpc.tasks.deleteTask.useMutation({
-    onSuccess: () => { utils.flocks.getFlock.invalidate(); },
-    onError: () => showErrorToast("Failed to delete task"),
-  });
+  // One request at a time; the form keeps its values and stays open until the server confirms.
+  const run = async (request: () => Promise<unknown>, failure: string) => {
+    if (inFlight.current) return;
+    if (isPending()) {
+      showErrorToast("That chore is still saving. Try again in a moment.");
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    const release = beginSave();
+    try {
+      try {
+        await request();
+      } catch {
+        showErrorToast(failure);
+        return;
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void utils.flocks.getFlock.invalidate().catch(() => {});
+      onClose();
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+      release();
+    }
+  };
 
   const handleSave = () => {
     if (!title.trim()) { showErrorToast("Enter a task title"); return; }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    updateTask.mutate({
+    const payload = {
       id: task.id,
       title: title.trim(),
       description: description.trim(),
-      dueDate,
+      // Same day: the stored instant goes back unchanged. New day: same local time of day on it.
+      dueDate: nextDueDate(task.dueDate, dueDay),
       recurrence,
       status: task.completed ? "Complete" : "Incomplete",
       completed: task.completed ?? false,
-    });
-    onClose();
+    };
+    void run(() => updateTask.mutateAsync(payload), "Failed to update task");
   };
 
   const handleDelete = () => {
@@ -80,80 +128,139 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
         style: "destructive",
         onPress: () => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          deleteTask.mutate({ id: task.id });
+          const id = task.id;
+          void run(() => deleteTask.mutateAsync({ id }), "Failed to delete task");
         },
       },
     ]);
   };
 
-  const isSaving = updateTask.isPending || deleteTask.isPending;
+  const isSaving = busy;
+  const saveDisabled = isSaving || !title.trim();
+  const inputStyle = [
+    type.body,
+    styles.input,
+    {
+      fontSize: 16,
+      color: colors.text,
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.input,
+    },
+  ];
+  const label = (text: string) => (
+    <Text style={[type.label, styles.label, { color: colors.textAccent }]}>{text}</Text>
+  );
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Cancel" accessibilityRole="button">
-            <Text style={styles.cancelText}>Cancel</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Edit Task</Text>
-          <TouchableOpacity onPress={handleSave} disabled={isSaving || !title.trim()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Save task" accessibilityRole="button" accessibilityState={{ disabled: isSaving || !title.trim() }}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={() => {
+        if (!inFlight.current) onClose();
+      }}
+    >
+      <KeyboardAvoidingView
+        style={[styles.flex, { backgroundColor: colors.bg }]}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <View style={[styles.header, { borderBottomColor: colors.divider }]}>
+          <Pressable
+            onPress={onClose}
+            disabled={isSaving}
+            accessibilityLabel="Cancel"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isSaving }}
+            style={({ pressed }) => [styles.headerButton, pressed && pressedStyle.pressed, isSaving && styles.dim]}
+          >
+            <Text style={[type.body, { fontSize: 16, color: colors.textMuted }]}>Cancel</Text>
+          </Pressable>
+          <Text style={[type.section, { color: colors.text }]} accessibilityRole="header">
+            Edit Task
+          </Text>
+          <Pressable
+            onPress={handleSave}
+            disabled={saveDisabled}
+            accessibilityLabel="Save task"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: saveDisabled, busy: isSaving }}
+            style={({ pressed }) => [styles.headerButton, styles.headerEnd, pressed && pressedStyle.pressed]}
+          >
             {isSaving ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
-              <Text style={[styles.saveText, !title.trim() && { opacity: 0.4 }]}>Save</Text>
+              <Text style={[type.label, { fontSize: 16, color: colors.primary }, !title.trim() && styles.dim]}>
+                Save
+              </Text>
             )}
-          </TouchableOpacity>
+          </Pressable>
         </View>
-        <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} keyboardShouldPersistTaps="handled">
-          <Text style={styles.label}>Title</Text>
+        <ScrollView style={styles.flex} contentContainerStyle={styles.bodyContent} keyboardShouldPersistTaps="handled">
+          {label("Title")}
           <TextInput
-            style={styles.input}
+            style={inputStyle}
             value={title}
             onChangeText={setTitle}
+            editable={!isSaving}
             placeholder="Task title"
-            placeholderTextColor={colors.gray[400]}
+            placeholderTextColor={colors.textMuted}
             accessibilityLabel="Task title"
           />
 
-          <Text style={styles.label}>Description</Text>
+          {label("Description")}
           <TextInput
-            style={[styles.input, styles.textArea]}
+            style={[inputStyle, styles.textArea]}
             value={description}
             onChangeText={setDescription}
+            editable={!isSaving}
             placeholder="Optional description"
-            placeholderTextColor={colors.gray[400]}
+            placeholderTextColor={colors.textMuted}
             multiline
             numberOfLines={3}
             accessibilityLabel="Task description"
           />
 
-          <Text style={styles.label}>Due Date</Text>
+          {label("Due Date")}
           <DateTimePicker
-            value={dueDate}
+            value={dateOnlyToLocalDate(dueDay)}
             mode="date"
             display="default"
-            onChange={(_, date) => date && setDueDate(date)}
+            disabled={isSaving}
+            onChange={(_, date) => date && setDueDay(toDateOnly(date))}
+            themeVariant={scheme}
+            accentColor={colors.primary}
             style={styles.datePicker}
           />
 
-          <Text style={styles.label}>Recurrence</Text>
+          {label("Recurrence")}
           <View style={styles.chips}>
             {RECURRENCE_OPTIONS.map((opt) => (
-              <TouchableOpacity
+              <Chip
                 key={opt.value}
-                style={[styles.chip, recurrence === opt.value && styles.chipActive]}
+                label={opt.label}
+                selected={recurrence === opt.value}
+                disabled={isSaving}
                 onPress={() => setRecurrence(opt.value)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: recurrence === opt.value }}
-              >
-                <Text style={[styles.chipText, recurrence === opt.value && styles.chipTextActive]}>{opt.label}</Text>
-              </TouchableOpacity>
+              />
             ))}
           </View>
 
-          <TouchableOpacity style={styles.deleteButton} onPress={handleDelete} accessibilityLabel="Delete task" accessibilityRole="button">
-            <Text style={styles.deleteButtonText}>Delete Task</Text>
-          </TouchableOpacity>
+          <Pressable
+            onPress={handleDelete}
+            disabled={isSaving}
+            accessibilityLabel="Delete task"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isSaving }}
+            style={({ pressed }) => [
+              isSaving && styles.dim,
+              styles.deleteButton,
+              { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.input },
+              pressed && pressedStyle.pressed,
+            ]}
+          >
+            <Text style={[type.label, { fontSize: 16, color: colors.warmText }]}>Delete Task</Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
@@ -161,21 +268,23 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 1, borderBottomColor: colors.gray[200] },
-  headerTitle: { fontSize: 17, fontWeight: "600", color: colors.gray[900] },
-  cancelText: { fontSize: 16, color: colors.gray[500] },
-  saveText: { fontSize: 16, fontWeight: "600", color: colors.primary },
-  body: { flex: 1, backgroundColor: colors.background },
-  bodyContent: { padding: 16 },
-  label: { fontSize: 14, fontWeight: "500", color: colors.gray[700], marginBottom: 6, marginTop: 16 },
-  input: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[200], borderRadius: 10, padding: 14, fontSize: 16, color: colors.gray[900] },
-  textArea: { height: 80, textAlignVertical: "top" },
+  flex: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderBottomWidth: 1,
+  },
+  headerButton: { minWidth: 64, minHeight: 44, paddingHorizontal: 8, justifyContent: "center" },
+  headerEnd: { alignItems: "flex-end" },
+  dim: { opacity: 0.4 },
+  bodyContent: { padding: 20 },
+  label: { marginBottom: 6, marginTop: 16 },
+  input: { minHeight: 48, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 13 },
+  textArea: { height: 88, textAlignVertical: "top" },
   datePicker: { alignSelf: "flex-start" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.gray[100] },
-  chipActive: { backgroundColor: colors.primary },
-  chipText: { fontSize: 14, color: colors.gray[600] },
-  chipTextActive: { color: colors.white, fontWeight: "500" },
-  deleteButton: { marginTop: 32, padding: 16, borderRadius: 12, backgroundColor: "#fef2f2", alignItems: "center" },
-  deleteButtonText: { fontSize: 16, fontWeight: "500", color: "#dc2626" },
+  deleteButton: { marginTop: 32, minHeight: 52, borderWidth: 1, alignItems: "center", justifyContent: "center" },
 });

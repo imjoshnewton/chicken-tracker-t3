@@ -10,7 +10,11 @@ type IconButtonProps = {
   accessibilityLabel: string;
   variant?: "surface" | "primary" | "warm" | "heroInset";
   size?: number;
+  /** Defaults to 45% of `size`. */
+  iconSize?: number;
+  iconStrokeWidth?: number;
   badge?: boolean;
+  disabled?: boolean;
 };
 
 export function IconButton({
@@ -19,22 +23,47 @@ export function IconButton({
   accessibilityLabel,
   variant = "surface",
   size = 44,
+  iconSize,
+  iconStrokeWidth,
   badge = false,
+  disabled = false,
 }: IconButtonProps) {
   const { colors, hero } = useTheme();
 
   const look = {
-    surface: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, color: colors.primary },
-    primary: { backgroundColor: colors.primary, borderColor: colors.primary, borderWidth: 0, color: colors.onPrimary },
-    warm: { backgroundColor: hero.warm, borderColor: hero.warm, borderWidth: 0, color: hero.onWarm },
-    heroInset: { backgroundColor: hero.inset, borderColor: hero.inset, borderWidth: 0, color: hero.text },
+    surface: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderWidth: 1,
+      color: colors.primary,
+    },
+    primary: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+      borderWidth: 0,
+      color: colors.onPrimary,
+    },
+    warm: {
+      backgroundColor: hero.warm,
+      borderColor: hero.warm,
+      borderWidth: 0,
+      color: hero.onWarm,
+    },
+    heroInset: {
+      backgroundColor: hero.inset,
+      borderColor: hero.inset,
+      borderWidth: 0,
+      color: hero.text,
+    },
   }[variant];
 
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.button,
         {
@@ -45,13 +74,22 @@ export function IconButton({
           borderColor: look.borderColor,
           borderWidth: look.borderWidth,
         },
-        pressed && pressedStyle.pressed,
+        disabled && { opacity: 0.4 },
+        pressed && !disabled && pressedStyle.pressed,
       ]}
     >
-      <Icon name={icon} size={Math.round(size * 0.45)} color={look.color} />
+      <Icon
+        name={icon}
+        size={iconSize ?? Math.round(size * 0.45)}
+        color={look.color}
+        strokeWidth={iconStrokeWidth}
+      />
       {badge ? (
         <View
-          style={[styles.badge, { backgroundColor: hero.warm, borderColor: colors.surface }]}
+          style={[
+            styles.badge,
+            { backgroundColor: hero.warm, borderColor: colors.surface },
+          ]}
           accessible={false}
         />
       ) : null}

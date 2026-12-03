@@ -1,85 +1,369 @@
-import React from "react";
+import { useUser } from "@clerk/clerk-expo";
+import { dailyTarget, formatDateOnly, type DateOnly } from "@flocknerd/shared";
+import * as Haptics from "expo-haptics";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
+  AccessibilityInfo,
   ActivityIndicator,
   RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
-import { useRouter } from "expo-router";
-import { useTabBarInset } from "../../../components/ui";
-import { Image } from "expo-image";
-import { trpc } from "../../../lib/trpc";
-import { colors } from "../../../constants/Colors";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import AddFlockModal from "../../../components/AddFlockModal";
+import EditTaskModal from "../../../components/EditTaskModal";
+import { FlockSwitcherSheet } from "../../../components/sheets/FlockSwitcherSheet";
+import { LogDetailsSheet } from "../../../components/sheets/LogDetailsSheet";
+import { ChoresCard } from "../../../components/today/ChoresCard";
+import { CountPadSheet } from "../../../components/today/CountPadSheet";
+import { EggHero } from "../../../components/today/EggHero";
+import { TodayHeader } from "../../../components/today/TodayHeader";
+import { WeekCard } from "../../../components/today/WeekCard";
+import {
+  Card,
+  PrimaryButton,
+  ScreenColumn,
+  UndoToast,
+  useTabBarInset,
+  type SheetHandle,
+} from "../../../components/ui";
+import { useTodayOnFocus } from "../../../hooks/useToday";
+import { choreToggleAction } from "../../../lib/choreRows";
+import { logStatus, type JustLogged } from "../../../lib/logStatus";
+import { refreshAfterLog, totalsRangeFor } from "../../../lib/refresh";
+import { showErrorToast } from "../../../lib/toast";
+import {
+  buildDailySeries,
+  buildWeekChart,
+  choresForToday,
+  prefillCount,
+  sevenDayAverage,
+  weekPercent,
+  withTodayTotal,
+  type ChoreTask,
+} from "../../../lib/today";
+import { trpc } from "../../../lib/trpc";
+import { useChoreCompletions } from "../../../providers/ChoreCompletionsProvider";
+import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
+import { useTheme } from "../../../providers/ThemeProvider";
 
-export default function FlocksScreen() {
-  const inset = useTabBarInset();
+type Draft = { key: string; count: number };
+
+export default function TodayScreen() {
+  const { colors, type } = useTheme();
   const router = useRouter();
-  const [showAddFlock, setShowAddFlock] = React.useState(false);
-  const { data: flocks, isLoading, refetch, isRefetching } = trpc.flocks.getFlocks.useQuery();
+  const { top } = useSafeAreaInsets();
+  const inset = useTabBarInset();
+  const { user } = useUser();
+  const today = useTodayOnFocus();
+  const { flockId, flock, flocks, isLoading, error, retry, beginSave, saving } = useCurrentFlock();
 
+  const switcher = useRef<SheetHandle>(null);
+  const pad = useRef<SheetHandle>(null);
+  const details = useRef<SheetHandle>(null);
+  const [showAddFlock, setShowAddFlock] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const utils = trpc.useUtils();
+  const totalsQuery = trpc.stats.getDailyTotals.useQuery(
+    totalsRangeFor(flockId ?? "", today),
+    { enabled: !!flockId },
+  );
+  const flockQuery = trpc.flocks.getFlock.useQuery({ flockId: flockId ?? "" }, { enabled: !!flockId });
+  const unreadQuery = trpc.auth.getUserUnreadNotifications.useQuery(undefined, { refetchInterval: 30000 });
+  const createLog = trpc.logs.createLog.useMutation();
+
+  // Chores: a tick shows as done at once and commits after the 4-second undo window. The controller is app-wide
+  // (ChoreCompletionsProvider), so a pending tick survives navigation; this screen still commits its pending ticks
+  // as soon as it loses focus, because the undo toast lives here.
+  const { states: choreStates, controller: chores } = useChoreCompletions();
+  const [undoFor, setUndoFor] = useState<{ id: string; title: string } | null>(null);
+  const [editingTask, setEditingTask] = useState<ChoreTask | null>(null);
+  useFocusEffect(useCallback(() => () => chores.flush(), [chores]));
+
+  const series = useMemo(
+    () => (totalsQuery.data ? buildDailySeries(totalsQuery.data as { date: DateOnly; total: number }[], today, 8) : null),
+    [totalsQuery.data, today],
+  );
+  // A log the server confirmed but whose refresh failed: the hero keeps showing it as logged until a later
+  // successful fetch of the daily totals (dataUpdatedAt past `at`) supersedes it.
+  const [unrefreshed, setUnrefreshed] = useState<{ key: string; totalAfter: number; at: number } | null>(null);
+
+  // The hero draft belongs to one flock and one day. It is filled once per key, when that key's totals arrive.
+  const key = flockId ? `${flockId}|${today}` : null;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [justLogged, setJustLogged] = useState<JustLogged | null>(null);
+  const [logging, setLogging] = useState(false);
+  const inFlight = useRef(false);
+
+  const todayRow = series?.[series.length - 1] ?? null;
+  const held = unrefreshed && unrefreshed.key === key && totalsQuery.dataUpdatedAt <= unrefreshed.at ? unrefreshed : null;
+  const todayTotal = Math.max(todayRow?.total ?? 0, held?.totalAfter ?? 0);
+  const todayHasLogs = (todayRow?.hasLogs ?? false) || !!held;
+
+  if (key && series && draft?.key !== key) {
+    setDraft({ key, count: todayHasLogs ? 0 : prefillCount(series) });
+    // A "Logged just now" from an earlier visit to this flock or day must not come back.
+    setJustLogged(null);
+  }
+  const count = draft && draft.key === key ? draft.count : 0;
+
+  const setCount = useCallback(
+    (n: number) => {
+      if (!key || inFlight.current) return;
+      const next = Math.max(0, Math.min(999, Math.round(n)));
+      setDraft({ key, count: next });
+      setJustLogged(null);
+      AccessibilityInfo.announceForAccessibility(`${next} ${next === 1 ? "egg" : "eggs"}`);
+    },
+    [key],
+  );
+
+  const status = logStatus({
+    flockId: flockId ?? "",
+    today,
+    todayTotal,
+    todayHasLogs,
+    count,
+    justLogged,
+  });
+
+  // Shared by the hero's Log button and the details sheet once the server has confirmed a log for `c`.
+  const recordLogged = (c: { flockId: string; date: DateOnly; count: number; totalBefore: number }, refreshed: boolean) => {
+    const totalAfter = c.totalBefore + c.count;
+    const loggedKey = `${c.flockId}|${c.date}`;
+    if (!refreshed) setUnrefreshed({ key: loggedKey, totalAfter, at: Date.now() });
+    setJustLogged({ flockId: c.flockId, date: c.date, count: c.count, totalAfter });
+    // The draft starts again from 0, so one + after "Logged 7 eggs" means "Add 1 more", not "Add 8 more". The
+    // hero shows the logged count (status.heroCount) while "Logged just now" is up.
+    setDraft((d) => (d && d.key === loggedKey ? { key: loggedKey, count: 0 } : d));
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    AccessibilityInfo.announceForAccessibility(`Logged ${c.count} ${c.count === 1 ? "egg" : "eggs"}`);
+    if (!refreshed) showErrorToast("Saved. Couldn't refresh.");
+  };
+
+  const onLog = async () => {
+    if (inFlight.current || !flockId || !key || !series || status.buttonDisabled) return;
+    // The target is captured now; the result applies only to it.
+    const captured = { key, flockId, date: today, count, totalBefore: todayTotal };
+    inFlight.current = true;
+    setLogging(true);
+    const release = beginSave();
+    try {
+      try {
+        await createLog.mutateAsync({ flockId: captured.flockId, date: captured.date, count: captured.count });
+      } catch {
+        showErrorToast("Couldn't log eggs. Try again.");
+        return;
+      }
+      // A fresh read of the day's totals (any read started before the save is cancelled first); the other
+      // queries a log changes are invalidated without holding the lock or the hero.
+      const refreshed = await refreshAfterLog(utils, captured.flockId, captured.date);
+      recordLogged(captured, refreshed);
+    } finally {
+      inFlight.current = false;
+      setLogging(false);
+      release();
+    }
+  };
+
+  const choreItems = useMemo(
+    () => (flockQuery.data ? choresForToday(flockQuery.data.tasks, today) : []),
+    [flockQuery.data, today],
+  );
+
+  const onToggleChore = (task: ChoreTask) => {
+    const item = choreItems.find((i) => i.task.id === task.id);
+    if (!item || !flockId) return;
+    const action = choreToggleAction(item, chores.state(task.id));
+    if (action === "undo") {
+      chores.undo(task.id);
+      return;
+    }
+    if (action !== "tick") return;
+    chores.tick({ id: task.id, flockId, recurrence: task.recurrence ?? "" });
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setUndoFor({ id: task.id, title: task.title });
+  };
+
+  const onOpenChore = (task: ChoreTask) => {
+    // A pending completion would be overwritten by the form's `completed: false`.
+    if (chores.state(task.id)) return;
+    setEditingTask(task);
+  };
+
+  const undoVisible = !!undoFor && choreStates[undoFor.id] === "undoable";
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      if (!flockId) {
+        retry();
+        return;
+      }
+      await Promise.all([totalsQuery.refetch(), flockQuery.refetch(), unreadQuery.refetch()]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const onFlockPress = () => {
+    if (flocks.length > 1) switcher.current?.present();
+    else if (flockId) router.push(`/(app)/flocks/${flockId}`);
+  };
+
+  const initial = (user?.firstName ?? user?.username ?? user?.primaryEmailAddress?.emailAddress ?? "")
+    .trim()
+    .charAt(0)
+    .toUpperCase();
+
+  const target = flockQuery.data ? dailyTarget(flockQuery.data.breeds.filter((b) => !b.deleted)) : null;
+
+  // Same today values as the hero: the saved (or held) total once logged, the draft as a pending bar before.
+  const weekSeries = useMemo(
+    () => (series ? withTodayTotal(series, todayTotal, todayHasLogs) : null),
+    [series, todayTotal, todayHasLogs],
+  );
+  const weekBars = weekSeries ? buildWeekChart(weekSeries, count, target ?? 0) : null;
+  const weekPct = weekSeries ? weekPercent(weekSeries, target ?? 0) : null;
+
+  const detailBreeds = (flockQuery.data?.breeds ?? []).filter((b) => !b.deleted);
+  const dayTotal = (date: DateOnly) =>
+    date === today ? todayTotal : (series?.find((r) => r.date === date)?.total ?? 0);
+
+  const errorCard = (message: string, onRetry: () => void) => (
+    <Card style={styles.messageCard}>
+      <Text style={[type.body, { color: colors.text }]}>{message}</Text>
+      <PrimaryButton tone="primary" label="Try again" onPress={onRetry} />
+    </Card>
+  );
+
+  let body: React.ReactNode;
   if (isLoading) {
-    return (
+    body = (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Loading" />
       </View>
+    );
+  } else if (error) {
+    body = errorCard("Couldn't load your flocks.", retry);
+  } else if (!flockId || !flock) {
+    body = (
+      <Card style={styles.messageCard}>
+        <Text style={[type.section, { color: colors.primary }]} accessibilityRole="header">
+          Add your first flock
+        </Text>
+        <Text style={[type.body, { color: colors.textMuted }]}>
+          Add a flock to start logging eggs and chores.
+        </Text>
+        <PrimaryButton label="Add a flock" onPress={() => setShowAddFlock(true)} />
+      </Card>
+    );
+  } else {
+    body = (
+      <>
+        <TodayHeader
+          today={today}
+          flockName={flock.name}
+          unreadCount={unreadQuery.data?.length ?? 0}
+          initial={initial || null}
+          onFlockPress={onFlockPress}
+          onBellPress={() => router.push("/(app)/notifications")}
+          onAvatarPress={() => router.navigate("/(app)/(tabs)/settings")}
+        />
+        {series ? (
+          <EggHero
+            count={count}
+            onChange={setCount}
+            onOpenPad={() => pad.current?.present()}
+            readouts={{
+              yesterday: series[series.length - 2]?.total ?? 0,
+              average: sevenDayAverage(series),
+              target,
+            }}
+            status={status}
+            onLog={onLog}
+            logging={logging}
+            // Another save (a chore, an edit, a delete) holds the app-wide lock: disabled, no spinner.
+            locked={saving && !logging}
+            onAddDetails={() => {
+              if (!inFlight.current) details.current?.present();
+            }}
+          />
+        ) : totalsQuery.isError ? (
+          errorCard("Couldn't load today's eggs.", () => void totalsQuery.refetch())
+        ) : (
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Loading" />
+          </View>
+        )}
+        {flockQuery.data ? (
+          <ChoresCard items={choreItems} states={choreStates} onToggle={onToggleChore} onOpen={onOpenChore} />
+        ) : flockQuery.isError ? (
+          errorCard("Couldn't load chores.", () => void flockQuery.refetch())
+        ) : null}
+        {weekBars && flockQuery.data ? <WeekCard bars={weekBars} percent={weekPct} /> : null}
+      </>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <FlatList
-        data={flocks}
-        keyExtractor={(item) => item.id}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />}
-        contentContainerStyle={[styles.list, { paddingBottom: inset.fabContentPaddingBottom }]}
-        renderItem={({ item }) => (
-          <TouchableOpacity style={styles.card} onPress={() => router.push(`/(app)/flocks/${item.id}`)} activeOpacity={0.7} accessibilityLabel={item.name} accessibilityHint="View flock details" accessibilityRole="button">
-            {item.imageUrl ? (
-              <Image source={{ uri: item.imageUrl }} style={styles.cardImage} contentFit="cover" />
-            ) : (
-              <View style={[styles.cardImage, styles.cardImagePlaceholder]}>
-                <Text style={styles.placeholderEmoji}>🐔</Text>
-              </View>
-            )}
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle}>{item.name}</Text>
-              {item.description ? <Text style={styles.cardDescription} numberOfLines={2}>{item.description}</Text> : null}
-            </View>
-          </TouchableOpacity>
-        )}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyText}>No flocks yet</Text>
-            <Text style={styles.emptySubtext}>Tap the + button to add your first flock</Text>
-          </View>
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: inset.contentPaddingBottom }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
+      >
+        <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>{body}</ScreenColumn>
+      </ScrollView>
+      <CountPadSheet ref={pad} value={count} onSubmit={setCount} />
+      {flockId && flock ? (
+        <LogDetailsSheet
+          ref={details}
+          today={today}
+          flockId={flockId}
+          initialCount={count}
+          breeds={detailBreeds}
+          dayTotal={dayTotal}
+          onLogged={(c, refreshed) => {
+            if (c.date === today && c.flockId === flockId) {
+              recordLogged(c, refreshed);
+              return;
+            }
+            // A log for another day or flock doesn't change today's hero; confirm it another way.
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            AccessibilityInfo.announceForAccessibility(
+              `Logged ${c.count} ${c.count === 1 ? "egg" : "eggs"} for ${formatDateOnly(c.date, "EEE, MMM d")}`,
+            );
+          }}
+        />
+      ) : null}
+      <FlockSwitcherSheet
+        ref={switcher}
+        onOpenFlock={(id) => router.push(`/(app)/flocks/${id}`)}
+        onAddFlock={() => setShowAddFlock(true)}
       />
-      <TouchableOpacity style={[styles.fab, { bottom: inset.fabBottom }]} onPress={() => setShowAddFlock(true)} accessibilityLabel="Add flock" accessibilityRole="button">
-        <Text style={styles.fabText}>+</Text>
-      </TouchableOpacity>
       <AddFlockModal visible={showAddFlock} onClose={() => setShowAddFlock(false)} />
+      <EditTaskModal visible={!!editingTask} onClose={() => setEditingTask(null)} task={editingTask} />
+      <UndoToast
+        visible={undoVisible}
+        message={undoFor ? `${undoFor.title} done` : ""}
+        onUndo={() => {
+          if (undoFor) chores.undo(undoFor.id);
+        }}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.background },
-  list: { padding: 16, gap: 12 },
-  card: { backgroundColor: colors.white, borderRadius: 16, overflow: "hidden", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
-  cardImage: { width: "100%", height: 160 },
-  cardImagePlaceholder: { backgroundColor: colors.gray[100], justifyContent: "center", alignItems: "center" },
-  placeholderEmoji: { fontSize: 48 },
-  cardContent: { padding: 16 },
-  cardTitle: { fontSize: 18, fontWeight: "600", color: colors.gray[900] },
-  cardDescription: { fontSize: 14, color: colors.gray[500], marginTop: 4 },
-  empty: { alignItems: "center", paddingTop: 64 },
-  emptyText: { fontSize: 18, fontWeight: "600", color: colors.text.muted },
-  emptySubtext: { fontSize: 14, color: colors.text.muted, marginTop: 8 },
-  fab: { position: "absolute", right: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, justifyContent: "center", alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 5 },
-  fabText: { color: colors.white, fontSize: 28, fontWeight: "300", marginTop: -2 },
+  screen: { flex: 1 },
+  column: { paddingHorizontal: 20, gap: 12 },
+  center: { paddingVertical: 48, alignItems: "center", justifyContent: "center" },
+  messageCard: { gap: 12 },
 });

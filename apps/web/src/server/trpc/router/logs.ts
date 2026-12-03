@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dateInput } from "../../../lib/date-input";
 import { protectedProcedure, router } from "../trpc";
 import * as logsService from "../../../services/logs.service";
 
@@ -23,7 +24,7 @@ export const logsRouter = router({
     .input(
       z.object({
         flockId: z.string(),
-        date: z.date(),
+        date: dateInput,
         count: z.number(),
         breedId: z.string().optional(),
         notes: z.string().optional(),

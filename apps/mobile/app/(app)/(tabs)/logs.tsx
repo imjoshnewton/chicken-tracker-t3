@@ -3,21 +3,25 @@ import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl, To
 import * as Haptics from "expo-haptics";
 import { Swipeable } from "react-native-gesture-handler";
 import { Icon, useTabBarInset } from "../../../components/ui";
+import { dateOnlyToLocalDate } from "@flocknerd/shared";
 import { format } from "date-fns";
 import { trpc } from "../../../lib/trpc";
 import { colors } from "../../../constants/Colors";
 import { showErrorToast } from "../../../lib/toast";
 import LogEggsModal from "../../../components/LogEggsModal";
+import { useCurrentFlock } from "../../../providers/CurrentFlockProvider";
 
 function SwipeableLogRow({ item, onDelete }: { item: any; onDelete: (id: string) => void }) {
   const swipeableRef = React.useRef<Swipeable>(null);
+  // `date` is a calendar day (YYYY-MM-DD); parse it as local, not UTC.
+  const logDate = dateOnlyToLocalDate(item.date);
 
   const renderRightActions = () => (
     <TouchableOpacity
       style={styles.deleteAction}
       onPress={() => {
         swipeableRef.current?.close();
-        Alert.alert("Delete Log", `Delete ${item.count} egg log from ${format(new Date(item.date), "MMM d")}?`, [
+        Alert.alert("Delete Log", `Delete ${item.count} egg log from ${format(logDate, "MMM d")}?`, [
           { text: "Cancel", style: "cancel" },
           { text: "Delete", style: "destructive", onPress: () => onDelete(item.id) },
         ]);
@@ -26,8 +30,6 @@ function SwipeableLogRow({ item, onDelete }: { item: any; onDelete: (id: string)
       <Icon name="trash" size={22} color={colors.white} />
     </TouchableOpacity>
   );
-
-  const logDate = new Date(item.date);
 
   return (
     <Swipeable ref={swipeableRef} renderRightActions={renderRightActions} overshootRight={false}>
@@ -47,7 +49,7 @@ function SwipeableLogRow({ item, onDelete }: { item: any; onDelete: (id: string)
 export default function LogsScreen() {
   const inset = useTabBarInset();
   const [showLogEggs, setShowLogEggs] = React.useState(false);
-  const { data: flocks } = trpc.flocks.getFlocks.useQuery();
+  const { flock: currentFlock, beginSave } = useCurrentFlock();
   const utils = trpc.useContext();
 
   const {
@@ -69,25 +71,37 @@ export default function LogsScreen() {
 
   const allLogs = data?.pages.flatMap((page) => page) ?? [];
 
-  const defaultFlock = flocks?.[0];
+  const defaultFlock = currentFlock;
   const { data: defaultFlockDetail } = trpc.flocks.getFlock.useQuery(
     { flockId: defaultFlock?.id ?? "" },
     { enabled: !!defaultFlock },
   );
   const breeds = defaultFlockDetail?.breeds?.filter((b) => !b.deleted) ?? [];
 
-  const deleteLog = trpc.logs.deleteLog.useMutation({
-    onSuccess: () => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      utils.logs.getLogs.invalidate();
-      utils.stats.getStats.invalidate();
-    },
-    onError: () => showErrorToast("Failed to delete log"),
-  });
+  const deleteLog = trpc.logs.deleteLog.useMutation();
+  // Ids with a delete in flight, so a second swipe on the same row sends nothing.
+  const deletingIds = React.useRef(new Set<string>());
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
+    if (deletingIds.current.has(id)) return;
+    deletingIds.current.add(id);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    deleteLog.mutate({ id });
+    // Flock switching is blocked until the delete and the refresh after it have settled.
+    const release = beginSave();
+    try {
+      await deleteLog.mutateAsync({ id });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await Promise.all([
+        utils.logs.getLogs.invalidate(),
+        utils.stats.getStats.invalidate(),
+        utils.stats.getDailyTotals.invalidate(),
+      ]);
+    } catch {
+      showErrorToast("Failed to delete log");
+    } finally {
+      deletingIds.current.delete(id);
+      release();
+    }
   };
 
   if (isLoading) {
@@ -107,9 +121,11 @@ export default function LogsScreen() {
         onEndReachedThreshold={0.5}
         ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ paddingVertical: 16 }} color={colors.primary} /> : null}
       />
-      <TouchableOpacity style={[styles.fab, { bottom: inset.fabBottom }]} onPress={() => setShowLogEggs(true)} activeOpacity={0.8} accessibilityLabel="Log eggs" accessibilityRole="button">
-        <Text style={styles.fabPlus}>+</Text>
-      </TouchableOpacity>
+      {defaultFlock && (
+        <TouchableOpacity style={[styles.fab, { bottom: inset.fabBottom }]} onPress={() => setShowLogEggs(true)} activeOpacity={0.8} accessibilityLabel="Log eggs" accessibilityRole="button">
+          <Text style={styles.fabPlus}>+</Text>
+        </TouchableOpacity>
+      )}
       {defaultFlock && (
         <LogEggsModal
           visible={showLogEggs}

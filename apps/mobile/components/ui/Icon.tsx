@@ -1,6 +1,7 @@
 import {
   Bell,
   BarChart3,
+  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
@@ -13,6 +14,7 @@ import {
   Settings,
   Sun,
   Trash2,
+  User,
   X,
   type LucideIcon,
 } from "lucide-react-native";
@@ -33,6 +35,8 @@ const icons = {
   close: X,
   info: Info,
   trash: Trash2,
+  calendar: Calendar,
+  user: User,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;
@@ -47,5 +51,12 @@ type IconProps = {
 /** Decorative stroke icon. Put the accessibility label on the control that wraps it. */
 export function Icon({ name, size = 20, color, strokeWidth = 2 }: IconProps) {
   const Glyph = icons[name];
-  return <Glyph size={size} color={color} strokeWidth={strokeWidth} accessible={false} />;
+  return (
+    <Glyph
+      size={size}
+      color={color}
+      strokeWidth={strokeWidth}
+      accessible={false}
+    />
+  );
 }
