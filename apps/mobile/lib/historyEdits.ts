@@ -52,9 +52,12 @@ export function patchHistoryRow<T extends { id: string; date: string }>(
  * a later full fetch of their flock's History succeeds; other rows stay editable.
  */
 export type PendingHistoryEdits = {
-  mark(kind: HistoryKind, flockId: string, id: string): void;
+  /** `moved`: the edit changed the row's day, so the server's page offsets no longer match the cached pages. */
+  mark(kind: HistoryKind, flockId: string, id: string, moved?: boolean): void;
   isPending(kind: HistoryKind, id: string): boolean;
-  /** A full fetch of the flock's History pages succeeded: its rows are current. */
+  /** The flock's cached pages are out of step with the server's offsets: load more must re-read them first. */
+  isDirty(kind: HistoryKind, flockId: string): boolean;
+  /** A full fetch of the flock's History pages succeeded: its rows and offsets are current. */
   settle(kind: HistoryKind, flockId: string): void;
   subscribe(listener: () => void): () => void;
   /** Changes whenever the marks do (for useSyncExternalStore). */
@@ -63,6 +66,7 @@ export type PendingHistoryEdits = {
 
 export function createPendingHistoryEdits(): PendingHistoryEdits {
   const marks = new Map<string, string>(); // `${kind}:${id}` → flockId
+  const dirty = new Set<string>(); // `${kind}:${flockId}`
   const listeners = new Set<() => void>();
   let v = 0;
   const changed = () => {
@@ -70,13 +74,15 @@ export function createPendingHistoryEdits(): PendingHistoryEdits {
     listeners.forEach((l) => l());
   };
   return {
-    mark(kind, flockId, id) {
+    mark(kind, flockId, id, moved = false) {
       marks.set(`${kind}:${id}`, flockId);
+      if (moved) dirty.add(`${kind}:${flockId}`);
       changed();
     },
     isPending: (kind, id) => marks.has(`${kind}:${id}`),
+    isDirty: (kind, flockId) => dirty.has(`${kind}:${flockId}`),
     settle(kind, flockId) {
-      let any = false;
+      let any = dirty.delete(`${kind}:${flockId}`);
       for (const [k, f] of marks) {
         if (f === flockId && k.startsWith(`${kind}:`)) {
           marks.delete(k);
@@ -108,6 +114,21 @@ export function watchHistoryFetches(qc: QueryClient, edits: PendingHistoryEdits)
     if (meta?.fetchMore) return;
     edits.settle(h.kind, h.flockId);
   });
+}
+
+/**
+ * History's "load more" for one page query. After a date move the server's offsets no longer line up with the cached
+ * pages (appending would skip or repeat rows), so while the flock is dirty this re-reads the whole loaded range (same
+ * page count, from the first page) instead; a successful re-read clears it (through `watchHistoryFetches`). A failed
+ * one leaves the query in error with no new page, which the feed shows as its load-error / retry state.
+ */
+export function loadMoreHistory(
+  q: { refetch(): Promise<unknown>; fetchNextPage(): Promise<unknown> },
+  kind: HistoryKind,
+  flockId: string,
+  edits: PendingHistoryEdits,
+): Promise<unknown> {
+  return edits.isDirty(kind, flockId) ? q.refetch() : q.fetchNextPage();
 }
 
 /** The app's one store, watched by TRPCProvider and read by History and both edit flows. */

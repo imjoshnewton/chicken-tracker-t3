@@ -11,6 +11,7 @@ import { mergeHistory, type HistoryEgg, type HistoryExpense } from "./history";
 import {
   cancelHistory,
   createPendingHistoryEdits,
+  loadMoreHistory,
   patchHistoryRow,
   watchHistoryFetches,
   type HistoryKind,
@@ -114,7 +115,8 @@ function harness(eggs: HistoryEgg[], expenses: HistoryExpense[]) {
   let locked = false;
   const history = {
     cancelHistory: (kind: HistoryKind, flockId: string) => cancelHistory(queryClient, kind, flockId),
-    markPending: (kind: HistoryKind, flockId: string, id: string) => edits.mark(kind, flockId, id),
+    markPending: (kind: HistoryKind, flockId: string, id: string, moved: boolean) =>
+      edits.mark(kind, flockId, id, moved),
     patch: (kind: HistoryKind, flockId: string, item: HistoryEgg | HistoryExpense) =>
       patchHistoryRow(queryClient, kind, flockId, item),
   };
@@ -123,7 +125,7 @@ function harness(eggs: HistoryEgg[], expenses: HistoryExpense[]) {
     beginSave: () => () => {},
     refresh: (flockId, days) => refreshAfterLog(utils, flockId, days),
     cancelHistory: (flockId) => history.cancelHistory("egg", flockId),
-    markPending: (flockId, id) => history.markPending("egg", flockId, id),
+    markPending: (flockId, id, moved) => history.markPending("egg", flockId, id, moved),
     applySaved: (flockId, item) => history.patch("egg", flockId, item),
     onSaved: () => {},
     onDeleted: () => {},
@@ -138,7 +140,7 @@ function harness(eggs: HistoryEgg[], expenses: HistoryExpense[]) {
     beginSave: () => () => {},
     refresh: () => refreshAfterExpense(utils),
     cancelHistory: (flockId) => history.cancelHistory("expense", flockId),
-    markPending: (flockId, id) => history.markPending("expense", flockId, id),
+    markPending: (flockId, id, moved) => history.markPending("expense", flockId, id, moved),
     applySaved: (flockId, item) => history.patch("expense", flockId, item),
     onSaved: () => {},
     onError: () => {},
@@ -240,7 +242,7 @@ describe("egg-log edit against History's real cache", () => {
     expect(h.reopen<HistoryEgg>("egg", "l1")!.count).toBe(6);
   });
 
-  it("a date moved past the loaded pages is left for the refetch; coverage holds through a failed refresh and paging", async () => {
+  it("after a date move, load more re-reads the loaded range before paging: no row lost, dates and coverage right", async () => {
     const h = (current = harness(
       [egg("l1", "2026-12-02", 4), egg("l2", "2026-12-01", 3), egg("l3", "2026-11-20", 2), egg("l4", "2026-11-10", 1)],
       [],
@@ -263,15 +265,37 @@ describe("egg-log edit against History's real cache", () => {
     expect(h.reopen("egg", "l1")).toBeNull();
     expect(h.reopen("egg", "l2")).not.toBeNull();
 
-    // Scrolling loads the next page; that isn't a re-read of the stale row, so it stays blocked.
-    h.setRule(() => undefined);
-    await h.eggPages.fetchNextPage();
+    // Load more while the pages are out of order on the server: it re-reads the loaded range instead of appending.
+    // A failed re-read appends nothing and stays dirty (the feed shows its load-error / retry state).
+    await loadMoreHistory(h.eggPages, "egg", "f1", h.edits);
     await settle();
-    expect(h.reopen("egg", "l1")).toBeNull();
+    expect(h.eggPages.getCurrentResult().isError).toBe(true);
+    expect(h.eggs().map((e) => e.id)).toEqual(["l1", "l2"]);
+    expect(h.edits.isDirty("egg", "f1")).toBe(true);
+    expect(h.held("logs.getFlockLogPage").some((c) => (c.input as { cursor?: number }).cursor === 1)).toBe(false);
 
-    // A full refetch shows the row on its new day and frees it.
-    await h.eggPages.refetch();
+    h.setRule(() => undefined);
+    await loadMoreHistory(h.eggPages, "egg", "f1", h.edits);
     await settle();
+    // The same one page, re-read: l1 has left it for Nov 1.
+    expect(h.eggs().map((e) => [e.id, e.date])).toEqual([
+      ["l2", "2026-12-01"],
+      ["l3", "2026-11-20"],
+    ]);
+    expect(h.edits.isDirty("egg", "f1")).toBe(false);
+    expect(h.reopen("egg", "l1")).toBeNull(); // not loaded yet
+
+    // Now load more pages normally: every row once, each on its saved day, and History knows it has them all.
+    await loadMoreHistory(h.eggPages, "egg", "f1", h.edits);
+    await settle();
+    expect(h.eggs().map((e) => [e.id, e.date])).toEqual([
+      ["l2", "2026-12-01"],
+      ["l3", "2026-11-20"],
+      ["l4", "2026-11-10"],
+      ["l1", "2026-11-01"],
+    ]);
+    expect(h.eggPages.getCurrentResult().hasNextPage).toBe(false);
+    expect(eggCoverage(h.eggs())).toBe("2026-11-01");
     expect(h.reopen<HistoryEgg>("egg", "l1")!.date).toBe("2026-11-01");
   });
 });
@@ -308,7 +332,7 @@ describe("expense edit against History's real cache", () => {
     expect(h.reopen<HistoryExpense>("expense", "e1")!.amount).toBe(20);
   });
 
-  it("a date moved past the loaded pages is left for the refetch; coverage holds through a failed refresh and paging", async () => {
+  it("after a date move, load more re-reads the loaded range before paging: no row lost, dates and coverage right", async () => {
     const h = (current = harness(
       [],
       [exp("e1", "2026-12-02", 12.5), exp("e2", "2026-12-01", 3), exp("e3", "2026-11-20", 2), exp("e4", "2026-11-10", 1)],
@@ -330,13 +354,46 @@ describe("expense edit against History's real cache", () => {
     expect(h.reopen("expense", "e1")).toBeNull();
     expect(h.reopen("expense", "e2")).not.toBeNull();
 
-    h.setRule(() => undefined);
-    await h.expensePages.fetchNextPage();
+    await loadMoreHistory(h.expensePages, "expense", "f1", h.edits);
     await settle();
-    expect(h.reopen("expense", "e1")).toBeNull();
+    expect(h.expensePages.getCurrentResult().isError).toBe(true);
+    expect(h.expenses().map((e) => e.id)).toEqual(["e1", "e2"]);
+    expect(h.edits.isDirty("expense", "f1")).toBe(true);
 
-    await h.expensePages.refetch();
+    h.setRule(() => undefined);
+    await loadMoreHistory(h.expensePages, "expense", "f1", h.edits);
     await settle();
+    expect(h.expenses().map((e) => [e.id, e.date])).toEqual([
+      ["e2", "2026-12-01"],
+      ["e3", "2026-11-20"],
+    ]);
+    expect(h.edits.isDirty("expense", "f1")).toBe(false);
+
+    await loadMoreHistory(h.expensePages, "expense", "f1", h.edits);
+    await settle();
+    expect(h.expenses().map((e) => [e.id, e.date])).toEqual([
+      ["e2", "2026-12-01"],
+      ["e3", "2026-11-20"],
+      ["e4", "2026-11-10"],
+      ["e1", "2026-11-01"],
+    ]);
+    expect(h.expensePages.getCurrentResult().hasNextPage).toBe(false);
+    expect(expenseCoverage(h.expenses())).toBe("2026-11-01");
     expect(h.reopen<HistoryExpense>("expense", "e1")).toMatchObject({ date: "2026-11-01", amount: 20 });
+  });
+
+  it("an edit that keeps its day leaves paging alone", async () => {
+    const h = (current = harness(
+      [],
+      [exp("e1", "2026-12-02", 12.5), exp("e2", "2026-12-01", 3), exp("e3", "2026-11-20", 2)],
+    ));
+    await settle();
+    const target = { ...exp("e1", "2026-12-02", 12.5), flockId: "f1" };
+    await h.editor.save(target, { id: "e1", date: "2026-12-02", amount: 20, category: "feed", memo: "" });
+    await settle();
+    expect(h.edits.isDirty("expense", "f1")).toBe(false);
+    await loadMoreHistory(h.expensePages, "expense", "f1", h.edits);
+    await settle();
+    expect(h.expenses().map((e) => e.id)).toEqual(["e1", "e2", "e3"]);
   });
 });

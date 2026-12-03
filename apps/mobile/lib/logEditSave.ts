@@ -12,8 +12,8 @@ export type LogEditSaverDeps = {
   refresh(flockId: string, days: DateOnly | DateOnly[]): Promise<{ rest: Promise<void> }>;
   /** Cancels the flock's History reads in flight (any of them may predate the save). */
   cancelHistory(flockId: string): Promise<void>;
-  /** Keeps the row's Edit off until History has re-read it. */
-  markPending(flockId: string, id: string): void;
+  /** Keeps the row's Edit off until History has re-read it; `moved` when its day changed. */
+  markPending(flockId: string, id: string, moved: boolean): void;
   /** Puts the saved log into the cached History pages of its flock (in place, same day only). */
   applySaved(flockId: string, item: HistoryEgg): void;
   /** Closes the sheet and confirms the save. */
@@ -90,7 +90,7 @@ export function createLogEditSaver(deps: LogEditSaverDeps): {
         } catch {
           // The refresh cancels them again.
         }
-        deps.markPending(t.flockId, t.id);
+        deps.markPending(t.flockId, t.id, input.date !== t.date);
         try {
           deps.applySaved(t.flockId, savedLogItem(row, input));
         } catch {

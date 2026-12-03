@@ -10,8 +10,8 @@ export type ExpenseEditorDeps = {
   refresh(): Promise<void>;
   /** Cancels the flock's History reads in flight (any of them may predate the save). */
   cancelHistory(flockId: string): Promise<void>;
-  /** Keeps the row's Edit off until History has re-read it. */
-  markPending(flockId: string, id: string): void;
+  /** Keeps the row's Edit off until History has re-read it; `moved` when its day changed. */
+  markPending(flockId: string, id: string, moved: boolean): void;
   /** Puts the saved expense into the cached History pages of its flock (in place, same day only). */
   applySaved(flockId: string, item: HistoryExpense): void;
   onSaved(): void;
@@ -30,8 +30,9 @@ export function createExpenseEditor(deps: ExpenseEditorDeps): {
   inFlight(): boolean;
   locked(): boolean;
 } {
-  // The flock of the save in flight, read when it is confirmed.
+  // The flock and saved day of the save in flight, read when it is confirmed.
   let flockId = "";
+  let savedDate = "";
   const controller = createSaveController<ExpenseUpdateInput>({
     send: (input) => deps.update(input),
     beginSave: () => deps.beginSave(),
@@ -44,7 +45,7 @@ export function createExpenseEditor(deps: ExpenseEditorDeps): {
       } catch {
         // The refresh cancels them again.
       }
-      deps.markPending(id, input.id);
+      deps.markPending(id, input.id, input.date !== savedDate);
       deps.applySaved(id, savedExpenseItem(result, input));
     },
     onSaved: () => deps.onSaved(),
@@ -58,6 +59,7 @@ export function createExpenseEditor(deps: ExpenseEditorDeps): {
     async save(target, input) {
       if (controller.locked()) return "ignored";
       flockId = target.flockId;
+      savedDate = target.date;
       return controller.save(input);
     },
   };

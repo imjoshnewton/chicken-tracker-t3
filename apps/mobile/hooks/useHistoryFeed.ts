@@ -27,6 +27,7 @@ import {
   type HiddenDeletes,
   type PageSnapshot,
 } from "../lib/historyFeed";
+import { loadMoreHistory, pendingHistoryEdits } from "../lib/historyEdits";
 import { trpc } from "../lib/trpc";
 
 export type HistoryFeed = {
@@ -117,8 +118,8 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
 
   const key = `${flockId}|${filter}`;
   const snapshot: FeedSnapshot = { eggs: eggsSnap, expenses: expensesSnap, shown: merged.shown.length, needs: merged.needs };
-  const latest = useRef({ key, snapshot, logs, expenses });
-  latest.current = { key, snapshot, logs, expenses };
+  const latest = useRef({ key, snapshot, logs, expenses, flockId });
+  latest.current = { key, snapshot, logs, expenses, flockId };
 
   const feed = useRef<FeedState>(initialFeedState(key));
   /**
@@ -137,9 +138,9 @@ export function useHistoryFeed(flockId: string | null, filter: HistoryFilter, to
     if (fetch) {
       awaitingRender.current = true;
       const q = fetch === "eggs" ? cur.logs : cur.expenses;
+      // After an edit moved a row's day, this re-reads the loaded pages instead of appending (see loadMoreHistory).
       // Also cleared here in case the fetch is cancelled before a render reports it.
-      void q
-        .fetchNextPage()
+      void loadMoreHistory(q, fetch === "eggs" ? "egg" : "expense", cur.flockId ?? "", pendingHistoryEdits)
         .catch(() => {})
         .finally(() => {
           awaitingRender.current = false;

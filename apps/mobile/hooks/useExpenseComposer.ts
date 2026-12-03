@@ -123,7 +123,7 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
       beginSave: () => latest.current.beginSave(),
       refresh: () => latest.current.refresh(),
       cancelHistory: (id) => latest.current.cancelHistory(id),
-      markPending: (id, rowId) => pendingHistoryEdits.mark("expense", id, rowId),
+      markPending: (id, rowId, moved) => pendingHistoryEdits.mark("expense", id, rowId, moved),
       applySaved: (id, item) => latest.current.applySaved(id, item),
       onSaved: () => {
         dispatch({ type: "endEdit" });

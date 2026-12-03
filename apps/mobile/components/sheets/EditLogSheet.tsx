@@ -72,7 +72,7 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
       beginSave: () => latest.current.beginSave(),
       refresh: (flockId, days) => refreshAfterLog(latest.current.utils, flockId, days),
       cancelHistory: (flockId) => cancelHistory(latest.current.queryClient, "egg", flockId),
-      markPending: (flockId, id) => pendingHistoryEdits.mark("egg", flockId, id),
+      markPending: (flockId, id, moved) => pendingHistoryEdits.mark("egg", flockId, id, moved),
       applySaved: (flockId, item) => patchHistoryRow(latest.current.queryClient, "egg", flockId, item),
       onSaved: () => {
         sheet.current?.dismiss();
