@@ -75,16 +75,17 @@ export function BreedDialog({
   focusAfterDelete?: () => HTMLElement | null | undefined;
 }) {
   const [locked, setLocked] = useState(false);
-  const deleted = useRef(false);
-  const focusTarget = () => (deleted.current ? focusAfterDelete?.() : returnFocusTo?.());
+  /** The edited row is gone (deleted here, or found deleted elsewhere): focus can't return to it. */
+  const rowGone = useRef(false);
+  useEffect(() => {
+    if (open) rowGone.current = false;
+  }, [open]);
+  const focusTarget = () => (rowGone.current ? focusAfterDelete?.() : returnFocusTo?.());
 
   return (
     <HsDialog
       open={open}
-      onOpenChange={(o) => {
-        if (o) deleted.current = false;
-        onOpenChange(o);
-      }}
+      onOpenChange={onOpenChange}
       title={breed ? "Edit breed" : "Add breed"}
       closeDisabled={locked}
       returnFocusTo={focusTarget}
@@ -96,8 +97,8 @@ export function BreedDialog({
         breed={breed}
         onLockChange={setLocked}
         onClose={() => onOpenChange(false)}
-        onDeleted={() => {
-          deleted.current = true;
+        onRowGone={() => {
+          rowGone.current = true;
           onOpenChange(false);
         }}
         focusAfterDelete={focusAfterDelete}
@@ -112,7 +113,7 @@ function BreedBody({
   breed,
   onLockChange,
   onClose,
-  onDeleted,
+  onRowGone,
   focusAfterDelete,
 }: {
   flockId: string;
@@ -120,7 +121,8 @@ function BreedBody({
   breed: FlockBreed | null;
   onLockChange(locked: boolean): void;
   onClose(): void;
-  onDeleted(): void;
+  /** Closes with focus on `focusAfterDelete` (after a delete, or a save that found the breed deleted elsewhere). */
+  onRowGone(): void;
   focusAfterDelete?: () => HTMLElement | null | undefined;
 }) {
   const id = useId();
@@ -182,7 +184,7 @@ function BreedBody({
       onClose();
     } else if (saveState === "goneElsewhere") {
       toast(GONE_ELSEWHERE);
-      onClose();
+      onRowGone();
     }
     // Only a state change triggers these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -223,8 +225,13 @@ function BreedBody({
       setFieldError(null);
       setDeleteFailed(false);
       setWaiting(true);
-      await photo.settled();
+      const upload = await photo.settled();
       setWaiting(false);
+      if (upload === "failed") {
+        // The picked photo didn't upload: send nothing; its error stays shown under the photo.
+        photo.chooseRef.current?.focus();
+        return;
+      }
       const latest = formRef.current;
       const result = breedSubmission(latest, breed, flockId, photo.uploadedRef.current);
       if (!result.ok) {
@@ -256,7 +263,7 @@ function BreedBody({
       justDeleted.current = true;
       setDeleting(false);
       setConfirmOpen(false);
-      onDeleted();
+      onRowGone();
     });
   }
 
@@ -380,6 +387,8 @@ function BreedBody({
         targetId={breedPhotoTarget(breed, draftId)}
         onUploaded={photo.onUploaded}
         onBusyChange={photo.onBusyChange}
+        disabled={busy}
+        chooseRef={photo.chooseRef}
       />
 
       {saveState === "failed" ? <FieldError>Couldn&apos;t save the breed. Try again.</FieldError> : null}

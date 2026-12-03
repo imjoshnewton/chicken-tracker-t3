@@ -6,6 +6,7 @@ import {
   breedStillListed,
   breedSubmission,
   createBreedSaveFlow,
+  createUploadTracker,
   createSubmitGuard,
   editYearText,
   flockFormFrom,
@@ -397,5 +398,33 @@ describe("createBreedSaveFlow", () => {
     await first;
     await flow.save();
     expect(calls.send).toBe(1);
+  });
+});
+
+describe("createUploadTracker", () => {
+  test("no upload running settles ok at once", async () => {
+    expect(await createUploadTracker().settled()).toBe("ok");
+  });
+
+  test("a wait reports the upload's success", async () => {
+    const t = createUploadTracker();
+    t.start();
+    const wait = t.settled();
+    t.uploaded();
+    t.end();
+    expect(await wait).toBe("ok");
+  });
+
+  test("a wait reports a failed upload, and the next one starts clean", async () => {
+    const t = createUploadTracker();
+    t.start();
+    const wait = t.settled();
+    t.end();
+    expect(await wait).toBe("failed");
+    t.start();
+    const again = t.settled();
+    t.uploaded();
+    t.end();
+    expect(await again).toBe("ok");
   });
 });

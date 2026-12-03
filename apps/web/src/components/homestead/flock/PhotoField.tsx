@@ -2,10 +2,10 @@
 
 import { displayableImage } from "@flocknerd/shared";
 import Image from "next/image";
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type Ref } from "react";
 import { LuImage } from "react-icons/lu";
 import { uploadImage } from "../../../lib/firebase-upload";
-import { IMAGE_ACCEPT, imageFileError, imageUploadPath } from "../../../lib/screens/flock-forms";
+import { createUploadTracker, IMAGE_ACCEPT, imageFileError, imageUploadPath } from "../../../lib/screens/flock-forms";
 import { OutlineButton } from "../ui/Buttons";
 import { FIELD_LABEL, FieldError } from "./fields";
 
@@ -27,6 +27,8 @@ export function PhotoField({
   targetId,
   onUploaded,
   onBusyChange,
+  disabled = false,
+  chooseRef,
 }: {
   label: string;
   /** The uploaded photo, else the stored one. */
@@ -35,6 +37,9 @@ export function PhotoField({
   targetId: string;
   onUploaded(url: string): void;
   onBusyChange(busy: boolean): void;
+  /** A save or delete is in flight: "Choose photo" stays focusable but does nothing. */
+  disabled?: boolean;
+  chooseRef?: Ref<HTMLButtonElement>;
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -105,11 +110,12 @@ export function PhotoField({
         )}
         <div className="flex min-w-0 flex-col gap-1">
           <OutlineButton
+            ref={chooseRef}
             aria-busy={busy || undefined}
-            aria-disabled={busy || undefined}
+            aria-disabled={busy || disabled || undefined}
             aria-describedby={error ? errorId : undefined}
             onClick={() => {
-              if (busyRef.current) return;
+              if (busyRef.current || disabled) return;
               inputRef.current?.click();
             }}
             className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
@@ -137,36 +143,36 @@ export function PhotoField({
 
 /**
  * The dialog side of a `PhotoField`: the uploaded URL (kept across failed saves), whether an upload runs, and
- * `settled()`, which resolves once no upload is running, so Save can wait for one.
+ * `settled()`, which resolves once no upload is running with its outcome ("failed" when the running upload failed),
+ * so Save can wait for one and not send without the photo the user picked.
  */
 export function usePhotoUpload() {
   const [uploaded, setUploaded] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const uploadedRef = useRef<string | null>(null);
-  const waiter = useRef<{ promise: Promise<void>; resolve(): void } | null>(null);
+  const [tracker] = useState(createUploadTracker);
+  /** The "Choose photo" button: focused after a failed upload Save waited for (its error is linked to it). */
+  const chooseRef = useRef<HTMLButtonElement>(null);
 
-  const onUploaded = useCallback((url: string) => {
-    uploadedRef.current = url;
-    setUploaded(url);
-  }, []);
+  const onUploaded = useCallback(
+    (url: string) => {
+      uploadedRef.current = url;
+      setUploaded(url);
+      tracker.uploaded();
+    },
+    [tracker],
+  );
 
-  const onBusyChange = useCallback((busy: boolean) => {
-    setUploading(busy);
-    if (busy) {
-      if (!waiter.current) {
-        let resolve!: () => void;
-        const promise = new Promise<void>((r) => {
-          resolve = r;
-        });
-        waiter.current = { promise, resolve };
-      }
-    } else {
-      waiter.current?.resolve();
-      waiter.current = null;
-    }
-  }, []);
+  const onBusyChange = useCallback(
+    (busy: boolean) => {
+      setUploading(busy);
+      if (busy) tracker.start();
+      else tracker.end();
+    },
+    [tracker],
+  );
 
-  const settled = useCallback(() => waiter.current?.promise ?? Promise.resolve(), []);
+  const settled = useCallback(() => tracker.settled(), [tracker]);
 
-  return { uploaded, uploadedRef, uploading, onUploaded, onBusyChange, settled };
+  return { uploaded, uploadedRef, uploading, onUploaded, onBusyChange, settled, chooseRef };
 }

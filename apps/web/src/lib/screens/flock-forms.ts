@@ -204,3 +204,37 @@ export function createBreedSaveFlow(deps: {
     },
   };
 }
+
+export type UploadOutcome = "ok" | "failed";
+
+/**
+ * Tracks a photo upload so Save can wait for it: `start` when it begins, `uploaded` when its URL arrives, `end` when
+ * it settles. `settled()` resolves "ok" when no upload runs, else the running upload's outcome.
+ */
+export function createUploadTracker(): {
+  start(): void;
+  uploaded(): void;
+  end(): void;
+  settled(): Promise<UploadOutcome>;
+} {
+  let running: { promise: Promise<UploadOutcome>; resolve(o: UploadOutcome): void; ok: boolean } | null = null;
+  return {
+    start() {
+      if (running) return;
+      let resolve!: (o: UploadOutcome) => void;
+      const promise = new Promise<UploadOutcome>((r) => {
+        resolve = r;
+      });
+      running = { promise, resolve, ok: false };
+    },
+    uploaded() {
+      if (running) running.ok = true;
+    },
+    end() {
+      const r = running;
+      running = null;
+      r?.resolve(r.ok ? "ok" : "failed");
+    },
+    settled: () => running?.promise ?? Promise.resolve("ok"),
+  };
+}

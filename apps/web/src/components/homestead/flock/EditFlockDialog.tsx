@@ -118,7 +118,12 @@ function EditFlockBody({
       setFieldError(null);
       setFailure(null);
       setSaving(true);
-      await photo.settled();
+      if ((await photo.settled()) === "failed") {
+        // The picked photo didn't upload: send nothing; its error stays shown under the photo.
+        setSaving(false);
+        photo.chooseRef.current?.focus();
+        return;
+      }
       const latest = formRef.current;
       const result = flockSubmission(latest, flock, photo.uploadedRef.current);
       if (!result.ok) {
@@ -224,6 +229,8 @@ function EditFlockBody({
         targetId={flock.id}
         onUploaded={photo.onUploaded}
         onBusyChange={photo.onBusyChange}
+        disabled={busy}
+        chooseRef={photo.chooseRef}
       />
 
       {failure === "save" ? <FieldError>Couldn&apos;t save the flock. Try again.</FieldError> : null}
