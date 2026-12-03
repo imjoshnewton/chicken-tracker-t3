@@ -13,7 +13,8 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { toDateOnly } from "@flocknerd/shared";
+import { dateOnlyToLocalDate, formatDateOnly, toDateOnly, type DateOnly } from "@flocknerd/shared";
+import { useToday } from "../hooks/useToday";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
 import { showErrorToast } from "../lib/toast";
@@ -34,7 +35,9 @@ interface LogEggsModalProps {
 }
 
 export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogEggsModalProps) {
-  const [date, setDate] = React.useState(new Date());
+  const today = useToday();
+  // A calendar day. The modal stays mounted while hidden, so each opening starts again from today.
+  const [date, setDate] = React.useState<DateOnly>(today);
   const [count, setCount] = React.useState(0);
   const [breedId, setBreedId] = React.useState<string | undefined>(undefined);
   const [notes, setNotes] = React.useState("");
@@ -53,7 +56,6 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
   };
 
   const resetForm = () => {
-    setDate(new Date());
     setCount(0);
     setBreedId(undefined);
     setNotes("");
@@ -64,12 +66,25 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
     if (!visible) resetForm();
   }, [visible]);
 
+  // Opening (hidden -> visible) defaults the date to today's date at that moment; a day picked while the form
+  // is open is kept until it closes.
+  const wasVisible = React.useRef(false);
+  React.useEffect(() => {
+    if (visible && !wasVisible.current) setDate(today);
+    wasVisible.current = visible;
+  }, [visible, today]);
+
+  // Every edit is ignored while the save is in flight (checked synchronously), so nothing typed then is lost.
+  const editable = <A extends unknown[]>(fn: (...args: A) => void) => (...args: A) => {
+    if (!inFlight.current) fn(...args);
+  };
+
   const handleSubmit = async () => {
     if (inFlight.current) return;
     // The target (flock, day, values) is captured now and the result applies only to it.
     const input = {
       flockId,
-      date: toDateOnly(date),
+      date,
       count,
       breedId,
       notes: notes || undefined,
@@ -77,6 +92,7 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
     inFlight.current = true;
     const release = beginSave();
     setSaving(true);
+    setShowDatePicker(false);
     try {
       await createLog.mutateAsync(input);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -99,11 +115,13 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
   };
 
   const increment = () => {
+    if (inFlight.current) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setCount((c) => c + 1);
   };
 
   const decrement = () => {
+    if (inFlight.current) return;
     if (count > 0) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setCount((c) => Math.max(0, c - 1));
@@ -128,23 +146,24 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
         <ScrollView style={styles.form} contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
           {/* Date */}
           <Text style={styles.label}>Date</Text>
-          <TouchableOpacity style={styles.dateButton} onPress={() => setShowDatePicker(true)} accessibilityLabel="Select date" accessibilityRole="button">
-            <Text style={styles.dateButtonText}>{date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</Text>
+          <TouchableOpacity style={[styles.dateButton, saving && styles.disabled]} onPress={editable(() => setShowDatePicker(true))} disabled={saving} accessibilityLabel="Select date" accessibilityRole="button" accessibilityState={{ disabled: saving }}>
+            <Text style={styles.dateButtonText}>{formatDateOnly(date, "MMMM d, yyyy")}</Text>
           </TouchableOpacity>
-          {showDatePicker && (
+          {showDatePicker && !saving && (
             <DateTimePicker
-              value={date}
+              value={dateOnlyToLocalDate(date)}
               mode="date"
-              maximumDate={new Date()}
+              maximumDate={dateOnlyToLocalDate(today)}
               onChange={(_, selectedDate) => {
                 setShowDatePicker(Platform.OS !== "ios");
-                if (selectedDate) setDate(selectedDate);
+                if (inFlight.current) return;
+                if (selectedDate) setDate(toDateOnly(selectedDate));
               }}
               display={Platform.OS === "ios" ? "inline" : "default"}
             />
           )}
-          {showDatePicker && Platform.OS === "ios" && (
-            <TouchableOpacity style={styles.doneButton} onPress={() => setShowDatePicker(false)}>
+          {showDatePicker && !saving && Platform.OS === "ios" && (
+            <TouchableOpacity style={styles.doneButton} onPress={() => setShowDatePicker(false)} accessibilityLabel="Done choosing date" accessibilityRole="button">
               <Text style={styles.doneButtonText}>Done</Text>
             </TouchableOpacity>
           )}
@@ -153,9 +172,9 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
           <Text style={styles.label}>Egg Count</Text>
           <View style={styles.stepper}>
             <TouchableOpacity
-              style={[styles.stepperButton, count === 0 && styles.stepperButtonDisabled]}
+              style={[styles.stepperButton, (count === 0 || saving) && styles.stepperButtonDisabled]}
               onPress={decrement}
-              disabled={count === 0}
+              disabled={count === 0 || saving}
               activeOpacity={0.6}
               accessibilityLabel="Decrease egg count"
               accessibilityRole="button"
@@ -166,7 +185,7 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
               <Text style={styles.stepperCount}>{count}</Text>
               <Text style={styles.stepperUnit}>eggs</Text>
             </View>
-            <TouchableOpacity style={styles.stepperButton} onPress={increment} activeOpacity={0.6} accessibilityLabel="Increase egg count" accessibilityRole="button">
+            <TouchableOpacity style={[styles.stepperButton, saving && styles.stepperButtonDisabled]} onPress={increment} disabled={saving} activeOpacity={0.6} accessibilityLabel="Increase egg count" accessibilityRole="button" accessibilityState={{ disabled: saving }}>
               <Text style={styles.stepperButtonText}>+</Text>
             </TouchableOpacity>
           </View>
@@ -178,9 +197,10 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
               <View style={styles.breedSelector}>
                 <TouchableOpacity
                   style={[styles.breedChip, !breedId && styles.breedChipActive]}
-                  onPress={() => { Haptics.selectionAsync(); setBreedId(undefined); }}
+                  onPress={editable(() => { Haptics.selectionAsync(); setBreedId(undefined); })}
+                  disabled={saving}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: !breedId }}
+                  accessibilityState={{ selected: !breedId, disabled: saving }}
                 >
                   <Text style={[styles.breedChipText, !breedId && styles.breedChipTextActive]}>All</Text>
                 </TouchableOpacity>
@@ -188,9 +208,10 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
                   <TouchableOpacity
                     key={breed.id}
                     style={[styles.breedChip, breedId === breed.id && styles.breedChipActive]}
-                    onPress={() => { Haptics.selectionAsync(); setBreedId(breed.id); }}
+                    onPress={editable(() => { Haptics.selectionAsync(); setBreedId(breed.id); })}
+                    disabled={saving}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: breedId === breed.id }}
+                    accessibilityState={{ selected: breedId === breed.id, disabled: saving }}
                   >
                     <Text style={[styles.breedChipText, breedId === breed.id && styles.breedChipTextActive]}>
                       {breed.name || breed.breed}
@@ -209,7 +230,8 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
             numberOfLines={3}
             placeholder="Any notes..."
             value={notes}
-            onChangeText={setNotes}
+            onChangeText={editable(setNotes)}
+            editable={!saving}
             placeholderTextColor={colors.gray[400]}
             accessibilityLabel="Notes"
           />
@@ -231,6 +253,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: "500", color: colors.gray[700], marginTop: 8 },
   dateButton: { backgroundColor: colors.white, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: colors.gray[200] },
   dateButtonText: { fontSize: 16, color: colors.gray[800] },
+  disabled: { opacity: 0.5 },
   doneButton: { alignSelf: "flex-end", paddingVertical: 8, paddingHorizontal: 16 },
   doneButtonText: { fontSize: 16, color: colors.primary, fontWeight: "500" },
   stepper: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24, paddingVertical: 16 },

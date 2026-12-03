@@ -13,7 +13,8 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { expenseCategoryOptions, toDateOnly } from "@flocknerd/shared";
+import { dateOnlyToLocalDate, expenseCategoryOptions, formatDateOnly, toDateOnly, type DateOnly } from "@flocknerd/shared";
+import { useToday } from "../hooks/useToday";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
 import { parseAmount } from "../lib/amount";
@@ -27,7 +28,9 @@ interface LogExpenseModalProps {
 }
 
 export default function LogExpenseModal({ visible, onClose, flockId }: LogExpenseModalProps) {
-  const [date, setDate] = React.useState(new Date());
+  const today = useToday();
+  // A calendar day. The modal stays mounted while hidden, so each opening starts again from today.
+  const [date, setDate] = React.useState<DateOnly>(today);
   const [amount, setAmount] = React.useState("");
   const [category, setCategory] = React.useState("feed");
   const [memo, setMemo] = React.useState("");
@@ -46,7 +49,6 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
   };
 
   const resetForm = () => {
-    setDate(new Date());
     setAmount("");
     setCategory("feed");
     setMemo("");
@@ -57,13 +59,26 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
     if (!visible) resetForm();
   }, [visible]);
 
+  // Opening (hidden -> visible) defaults the date to today's date at that moment; a day picked while the form
+  // is open is kept until it closes.
+  const wasVisible = React.useRef(false);
+  React.useEffect(() => {
+    if (visible && !wasVisible.current) setDate(today);
+    wasVisible.current = visible;
+  }, [visible, today]);
+
+  // Every edit is ignored while the save is in flight (checked synchronously), so nothing typed then is lost.
+  const editable = <A extends unknown[]>(fn: (...args: A) => void) => (...args: A) => {
+    if (!inFlight.current) fn(...args);
+  };
+
   const handleSubmit = async () => {
     if (inFlight.current) return;
     const numAmount = parseAmount(amount);
     if (numAmount === null) { showErrorToast("Enter a valid amount"); return; }
     const input = {
       flockId,
-      date: toDateOnly(date),
+      date,
       amount: numAmount,
       category,
       memo: memo || undefined,
@@ -71,6 +86,7 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
     inFlight.current = true;
     const release = beginSave();
     setSaving(true);
+    setShowDatePicker(false);
     try {
       await createExpense.mutateAsync(input);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -107,23 +123,24 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
         <ScrollView style={styles.form} contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
           {/* Date */}
           <Text style={styles.label}>Date</Text>
-          <TouchableOpacity style={styles.dateButton} onPress={() => setShowDatePicker(true)} accessibilityLabel="Select date" accessibilityRole="button">
-            <Text style={styles.dateButtonText}>{date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</Text>
+          <TouchableOpacity style={[styles.dateButton, saving && styles.disabled]} onPress={editable(() => setShowDatePicker(true))} disabled={saving} accessibilityLabel="Select date" accessibilityRole="button" accessibilityState={{ disabled: saving }}>
+            <Text style={styles.dateButtonText}>{formatDateOnly(date, "MMMM d, yyyy")}</Text>
           </TouchableOpacity>
-          {showDatePicker && (
+          {showDatePicker && !saving && (
             <DateTimePicker
-              value={date}
+              value={dateOnlyToLocalDate(date)}
               mode="date"
-              maximumDate={new Date()}
+              maximumDate={dateOnlyToLocalDate(today)}
               onChange={(_, selectedDate) => {
                 setShowDatePicker(Platform.OS !== "ios");
-                if (selectedDate) setDate(selectedDate);
+                if (inFlight.current) return;
+                if (selectedDate) setDate(toDateOnly(selectedDate));
               }}
               display={Platform.OS === "ios" ? "inline" : "default"}
             />
           )}
-          {showDatePicker && Platform.OS === "ios" && (
-            <TouchableOpacity style={styles.doneButton} onPress={() => setShowDatePicker(false)}>
+          {showDatePicker && !saving && Platform.OS === "ios" && (
+            <TouchableOpacity style={styles.doneButton} onPress={() => setShowDatePicker(false)} accessibilityLabel="Done choosing date" accessibilityRole="button">
               <Text style={styles.doneButtonText}>Done</Text>
             </TouchableOpacity>
           )}
@@ -137,7 +154,8 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
               keyboardType="decimal-pad"
               placeholder="0.00"
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={editable(setAmount)}
+              editable={!saving}
               placeholderTextColor={colors.gray[400]}
               accessibilityLabel="Expense amount"
             />
@@ -150,9 +168,10 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
               <TouchableOpacity
                 key={cat.value}
                 style={[styles.categoryChip, category === cat.value && styles.categoryChipActive]}
-                onPress={() => { Haptics.selectionAsync(); setCategory(cat.value); }}
+                onPress={editable(() => { Haptics.selectionAsync(); setCategory(cat.value); })}
+                disabled={saving}
                 accessibilityRole="button"
-                accessibilityState={{ selected: category === cat.value }}
+                accessibilityState={{ selected: category === cat.value, disabled: saving }}
               >
                 <Text style={[styles.categoryChipText, category === cat.value && styles.categoryChipTextActive]}>
                   {cat.label}
@@ -169,7 +188,8 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
             numberOfLines={3}
             placeholder="What was this expense for?"
             value={memo}
-            onChangeText={setMemo}
+            onChangeText={editable(setMemo)}
+            editable={!saving}
             placeholderTextColor={colors.gray[400]}
             accessibilityLabel="Memo"
           />
@@ -191,6 +211,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: "500", color: colors.gray[700], marginTop: 8 },
   dateButton: { backgroundColor: colors.white, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: colors.gray[200] },
   dateButtonText: { fontSize: 16, color: colors.gray[800] },
+  disabled: { opacity: 0.5 },
   doneButton: { alignSelf: "flex-end", paddingVertical: 8, paddingHorizontal: 16 },
   doneButtonText: { fontSize: 16, color: colors.tertiary, fontWeight: "500" },
   amountContainer: { flexDirection: "row", alignItems: "center", backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.gray[200], paddingHorizontal: 16 },
