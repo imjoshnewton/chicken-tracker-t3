@@ -251,4 +251,18 @@ describe("createAppleRevoker", () => {
     expect(warn).toHaveBeenCalledWith("apple_revoke_unconfigured");
     expect(f.fetch).not.toHaveBeenCalled();
   });
+
+  test("a key that can't sign: unconfigured, a warning, and no fetch (not an Apple failure)", async () => {
+    const f = fakeFetch({ token: tokenOk(), keys: keysOk, revoke: revokeOk });
+    const warn = mock((_event: string) => {});
+    const revoker = createAppleRevoker({
+      fetch: f.fetch as unknown as typeof fetch,
+      creds: { ...creds, privateKey: "-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----" },
+      now: () => now,
+      warn,
+    });
+    expect(await revoker.revokeCode("c", ["apple-A"])).toBe("unconfigured");
+    expect(warn).toHaveBeenCalledWith("apple_revoke_unconfigured");
+    expect(f.fetch).not.toHaveBeenCalled();
+  });
 });

@@ -139,11 +139,22 @@ export function createAppleRevoker(deps: AppleRevokerDeps) {
   return {
     /**
      * Exchanges a native authorization code, requires the identity it belongs to to be one of `expectedSubs`,
-     * and revokes its refresh token. `"unconfigured"` (and no request at all) when the server has no Apple key.
+     * and revokes its refresh token. `"unconfigured"` (and no request at all) when the server has no Apple key
+     * or the key can't sign: a configuration fault, not an Apple outage, so it mustn't block deletion.
      */
     async revokeCode(code: string, expectedSubs: string[]): Promise<"revoked" | "unconfigured"> {
       const { creds } = deps;
       if (!creds) {
+        deps.warn("apple_revoke_unconfigured");
+        return "unconfigured";
+      }
+
+      // Signed before any request, so a bad key is told apart from Apple failing. One secret (valid for
+      // five minutes) serves both the exchange and the revocation.
+      let clientSecret: string;
+      try {
+        clientSecret = appleClientSecret(creds, deps.now());
+      } catch {
         deps.warn("apple_revoke_unconfigured");
         return "unconfigured";
       }
@@ -154,7 +165,7 @@ export function createAppleRevoker(deps: AppleRevokerDeps) {
           TOKEN_URL,
           form({
             client_id: creds.clientId,
-            client_secret: appleClientSecret(creds, deps.now()),
+            client_secret: clientSecret,
             code,
             grant_type: "authorization_code",
           }),
@@ -191,7 +202,7 @@ export function createAppleRevoker(deps: AppleRevokerDeps) {
           REVOKE_URL,
           form({
             client_id: creds.clientId,
-            client_secret: appleClientSecret(creds, deps.now()),
+            client_secret: clientSecret,
             token: refreshToken,
             token_type_hint: "refresh_token",
           }),
