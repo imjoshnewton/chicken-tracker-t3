@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import {
   addDaysDateOnly,
+  addMonthsToMonth,
+  daysInMonthOf,
+  isMonthString,
+  monthOfDateOnly,
+  monthStartDateOnly,
   compareDateOnly,
   firstOfMonthDateOnly,
   firstOfNextMonthDateOnly,
@@ -88,5 +93,27 @@ describe("month and week helpers", () => {
     expect(compareDateOnly("2026-01-01", "2026-01-02")).toBeLessThan(0);
     expect(compareDateOnly("2026-01-02", "2026-01-01")).toBeGreaterThan(0);
     expect(compareDateOnly("2026-01-01", "2026-01-01")).toBe(0);
+  });
+});
+
+describe("months", () => {
+  it("validates YYYY-MM", () => {
+    expect(isMonthString("2026-11")).toBe(true);
+    for (const bad of ["2026-13", "2026-00", "26-11", "2026-1", ""]) expect(isMonthString(bad)).toBe(false);
+  });
+  it("converts between days and months", () => {
+    expect(monthOfDateOnly("2026-12-03")).toBe("2026-12");
+    expect(monthStartDateOnly("2026-11")).toBe("2026-11-01");
+  });
+  it("adds months across years", () => {
+    expect(addMonthsToMonth("2026-12", 1)).toBe("2027-01");
+    expect(addMonthsToMonth("2027-01", -1)).toBe("2026-12");
+    expect(addMonthsToMonth("2026-03", -14)).toBe("2025-01");
+  });
+  it("counts days in a month", () => {
+    expect(daysInMonthOf("2028-02")).toBe(29);
+    expect(daysInMonthOf("2026-02")).toBe(28);
+    expect(daysInMonthOf("2026-11")).toBe(30);
+    expect(daysInMonthOf("2026-12")).toBe(31);
   });
 });

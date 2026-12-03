@@ -9,7 +9,7 @@ export default function NotificationsPage() {
     trpc.auth.getUserNotifications.useQuery();
 
   return (
-    <main className="max-w-[760px]">
+    <main className="max-w-[760px] px-4 wide:px-0">
       <h1 className="mb-4 font-display text-[1.375rem] font-semibold text-hs-text">
         Notifications
       </h1>

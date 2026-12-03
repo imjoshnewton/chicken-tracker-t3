@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { createSaveLock, currentFlockState } from "../lib/currentFlock";
+import { createSaveLock, currentFlockState, pinSelection, type SaveRelease } from "../lib/currentFlock";
 import { trpc } from "../lib/trpc";
 
 type FlockSummary = { id: string; name: string };
@@ -15,7 +15,12 @@ type CurrentFlockValue = {
   /** Returns false (and changes nothing) while a save holds the lock. */
   selectFlock(id: string): boolean;
   saving: boolean;
-  beginSave(): () => void;
+  /** Release once, with `"failed"` when the request threw. */
+  beginSave(): SaveRelease;
+  /** Read now from the save lock (not the last render), for checks made inside callbacks. */
+  isSaving(): boolean;
+  /** How many saves have released `"failed"` so far. */
+  saveFailures(): number;
 };
 
 const CurrentFlockContext = createContext<CurrentFlockValue | null>(null);
@@ -45,6 +50,15 @@ export function CurrentFlockProvider({ children }: { children: ReactNode }) {
   const flockId = state.flockId;
   const flock = flocks.find((f) => f.id === flockId) ?? null;
 
+  // Pin the resolved flock as the selection, so a later default change (here or on the web) never moves the
+  // current flock. Set directly, not through selectFlock: a deleted flock's replacement applies even under a save.
+  const resolved = !state.isLoading && !state.error;
+  useEffect(() => {
+    if (!resolved) return;
+    const next = pinSelection(selectedId, flocks, flockId);
+    if (next !== selectedId) setSelectedId(next);
+  }, [resolved, selectedId, flocks, flockId]);
+
   const selectFlock = useCallback((id: string) => {
     if (lock.current?.saving()) return false;
     setSelectedId(id);
@@ -58,6 +72,8 @@ export function CurrentFlockProvider({ children }: { children: ReactNode }) {
   }, [refetchFlocks, refetchUser]);
   const error = state.error ? (flocksQuery.error ?? userQuery.error ?? true) : null;
   const beginSave = useCallback(() => lock.current!.begin(), []);
+  const isSaving = useCallback(() => lock.current!.saving(), []);
+  const saveFailures = useCallback(() => lock.current!.failures(), []);
 
   const value = useMemo<CurrentFlockValue>(
     () => ({
@@ -70,8 +86,10 @@ export function CurrentFlockProvider({ children }: { children: ReactNode }) {
       selectFlock,
       saving,
       beginSave,
+      isSaving,
+      saveFailures,
     }),
-    [flockId, flock, flocks, state.isLoading, error, retry, selectFlock, saving, beginSave],
+    [flockId, flock, flocks, state.isLoading, error, retry, selectFlock, saving, beginSave, isSaving, saveFailures],
   );
 
   return <CurrentFlockContext.Provider value={value}>{children}</CurrentFlockContext.Provider>;

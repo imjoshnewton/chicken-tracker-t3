@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dateInput, dateRangeInput, toDbDate, utcTimestamp } from "./date-input";
+import { dateInput, dateRangeInput, monthSummaryInput, toDbDate, utcTimestamp } from "./date-input";
 
 describe("date-input", () => {
   test("toDbDate returns a date-only string unchanged", () => {
@@ -29,5 +29,31 @@ describe("date-input", () => {
     expect(dateRangeInput.safeParse({ flockId: "f", from: "2026-12-01", to: "2026-12-01" }).success).toBe(false);
     expect(dateRangeInput.safeParse({ flockId: "f", from: "2026-12-01", to: "2027-01-01" }).success).toBe(true);
     expect(dateRangeInput.safeParse({ flockId: "f", from: "2026-02-30", to: "2027-01-01" }).success).toBe(false);
+  });
+  describe("monthSummaryInput", () => {
+    const parse = (month: string, today = "2026-12-03") =>
+      monthSummaryInput.safeParse({ flockId: "f1", month, today }).success;
+
+    test("rejects a malformed month", () => {
+      expect(parse("2026-13")).toBe(false);
+    });
+
+    test("rejects a month after today's month", () => {
+      expect(parse("2027-01")).toBe(false);
+    });
+
+    test("accepts this month and past months", () => {
+      expect(parse("2026-12")).toBe(true);
+      expect(parse("2025-06")).toBe(true);
+    });
+
+    test("rejects an impossible today", () => {
+      expect(parse("2026-02", "2026-02-30")).toBe(false);
+    });
+
+    test("a malformed today fails validation instead of throwing", () => {
+      expect(() => parse("2026-12", "garbage")).not.toThrow();
+      expect(parse("2026-12", "garbage")).toBe(false);
+    });
   });
 });

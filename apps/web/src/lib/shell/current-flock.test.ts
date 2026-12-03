@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
   effectivePending,
+  reconcileFlockSelection,
   resolveShellFlockId,
   shouldWriteFlockCookie,
   toShellFlocks,
   type PendingSwitch,
 } from "./current-flock";
+import { selectedFlockSnapshot } from "./selected-flock-store";
 
 const flocks = [{ id: "a" }, { id: "b" }, { id: "c" }];
 
@@ -57,6 +59,27 @@ describe("resolveShellFlockId", () => {
   });
 });
 
+describe("remount with a stored selection (cached server prop is stale)", () => {
+  test("stored B beats the stale prop A", () => {
+    const selectedId = selectedFlockSnapshot("b", "a");
+    expect(resolve({ selectedId, defaultFlockId: "c" })).toBe("b");
+  });
+
+  test("a stored id that is no longer owned falls back past the stale prop to the default", () => {
+    const selectedId = selectedFlockSnapshot("gone", "a");
+    expect(resolve({ selectedId, defaultFlockId: "c" })).toBe("c");
+  });
+
+  test("the route's flock still wins over a stored selection", () => {
+    const selectedId = selectedFlockSnapshot("b", "a");
+    expect(resolve({ routeFlockId: "c", selectedId })).toBe("c");
+  });
+
+  test("nothing stored: the server prop applies as before", () => {
+    expect(resolve({ selectedId: selectedFlockSnapshot(null, "a"), defaultFlockId: "c" })).toBe("a");
+  });
+});
+
 describe("effectivePending", () => {
   const P: PendingSwitch = { id: "b", fromPathname: "/app/flocks/a", fromSearch: "?statsRange=30" };
 
@@ -103,6 +126,27 @@ describe("effectivePending", () => {
 
   test("no pending: null", () => {
     expect(effectivePending(null, { pathname: "/app/flocks/a", search: "" }, true)).toBeNull();
+  });
+});
+
+describe("reconcileFlockSelection", () => {
+  test("cached flock-A page with prop A and stored B: the store becomes A, cookie already A", () => {
+    const currentId = resolve({ routeFlockId: "a", selectedId: selectedFlockSnapshot("b", "a") });
+    expect(currentId).toBe("a");
+    expect(reconcileFlockSelection(currentId, "b", "a")).toEqual({ store: "a", cookie: null });
+  });
+
+  test("the live cookie differs from the resolved flock: write it", () => {
+    expect(reconcileFlockSelection("a", "b", "b")).toEqual({ store: "a", cookie: "a" });
+    expect(reconcileFlockSelection("a", null, null)).toEqual({ store: "a", cookie: "a" });
+  });
+
+  test("everything agrees: nothing to write", () => {
+    expect(reconcileFlockSelection("a", "a", "a")).toEqual({ store: null, cookie: null });
+  });
+
+  test("no resolved flock: nothing to write", () => {
+    expect(reconcileFlockSelection(null, "b", "b")).toEqual({ store: null, cookie: null });
   });
 });
 

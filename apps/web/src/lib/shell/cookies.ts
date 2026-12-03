@@ -13,3 +13,24 @@ export function cookieString(name: string, value: string): string {
 export function writeCookie(name: string, value: string): void {
   document.cookie = cookieString(name, value);
 }
+
+/** The decoded value of `name` in a `document.cookie` string; null when missing or empty. */
+export function cookieValueFrom(cookieHeader: string, name: string): string | null {
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1 || part.slice(0, eq).trim() !== name) continue;
+    const raw = part.slice(eq + 1).trim();
+    if (!raw) return null;
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return null;
+}
+
+/** Client only: the live cookie, not the (possibly cached) server prop. */
+export function readCookie(name: string): string | null {
+  return cookieValueFrom(document.cookie, name);
+}

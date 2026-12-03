@@ -28,6 +28,25 @@ describe("palette contrast", () => {
     it(`${scheme} onPrimary on primary`, () => expect(contrastRatio(p.onPrimary, p.primary)).toBeGreaterThanOrEqual(4.5));
     it(`${scheme} onAction on action`, () => expect(contrastRatio(p.onAction, p.action)).toBeGreaterThanOrEqual(4.5));
   }
+  for (const scheme of ["light", "dark"] as const) {
+    const p = palette[scheme];
+    it(`${scheme} avatar initials (13pt) at 4.5:1`, () => {
+      expect(contrastRatio(p.onActionMuted, p.actionMuted)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(p.warmText, p.warmMuted)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(p.primary, p.surfaceMuted)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+  it("step-4 tokens have the specified values", () => {
+    expect(palette.light.actionMuted).toBe("#F6EBCB");
+    expect(palette.dark.actionMuted).toBe("#3D3620");
+    expect(palette.light.onActionMuted).toBe("#6B5416");
+    expect(palette.dark.onActionMuted).toBe("#E9C46A");
+    for (const s of ["light", "dark"] as const) {
+      expect(palette[s].chartMid).toBe("#5C8A83");
+      expect(palette[s].chartSoft).toBe("#84A8A3");
+      expect(palette[s].warmSoft).toBe("#C98F7F");
+    }
+  });
   it("sheet tokens have the specified values", () => {
     expect(palette.light.sheet).toBe("#FEF9F6");
     expect(palette.light.handle).toBe("#D9CEC6");

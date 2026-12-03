@@ -8,18 +8,20 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   useTransition,
   type ReactNode,
 } from "react";
-import { FLOCK_COOKIE, writeCookie } from "../../lib/shell/cookies";
+import { FLOCK_COOKIE, readCookie, writeCookie } from "../../lib/shell/cookies";
 import {
   effectivePending,
+  reconcileFlockSelection,
   resolveShellFlockId,
-  shouldWriteFlockCookie,
   type PendingSwitch,
   type ShellFlock,
 } from "../../lib/shell/current-flock";
 import { flockIdFromPath } from "../../lib/shell/nav";
+import { selectedFlockSnapshot, selectedFlockStore } from "../../lib/shell/selected-flock-store";
 
 type CurrentFlockContextValue = {
   flocks: ShellFlock[];
@@ -51,9 +53,12 @@ export function CurrentFlockProvider({
   const search = params ? `?${params}` : "";
   const [isPending, startTransition] = useTransition();
 
-  const [selectedId, setSelectedId] = useState<string | null>(initialCookieFlockId);
+  const selectedId = useSyncExternalStore(
+    selectedFlockStore.subscribe,
+    () => selectedFlockSnapshot(selectedFlockStore.get(), initialCookieFlockId),
+    () => initialCookieFlockId,
+  );
   const [pending, setPending] = useState<PendingSwitch | null>(null);
-  const [cookieValue, setCookieValue] = useState<string | null>(initialCookieFlockId);
 
   const pendingId = effectivePending(pending, { pathname, search }, isPending);
   const currentId = resolveShellFlockId({
@@ -68,19 +73,18 @@ export function CurrentFlockProvider({
     if (pending && pendingId === null) setPending(null);
   }, [pending, pendingId]);
 
+  // Store and live cookie follow the resolved flock (route flock included), whatever the cached
+  // cookie prop says, so leaving a flock page keeps that flock.
   useEffect(() => {
-    if (currentId !== null && shouldWriteFlockCookie(currentId, cookieValue)) {
-      writeCookie(FLOCK_COOKIE, currentId);
-      setCookieValue(currentId);
-      setSelectedId(currentId);
-    }
-  }, [currentId, cookieValue]);
+    const next = reconcileFlockSelection(currentId, selectedFlockStore.get(), readCookie(FLOCK_COOKIE));
+    if (next.cookie !== null) writeCookie(FLOCK_COOKIE, next.cookie);
+    if (next.store !== null) selectedFlockStore.set(next.store);
+  }, [currentId, selectedId]);
 
   const select = useCallback(
     (id: string, href: string | null) => {
-      setSelectedId(id);
+      selectedFlockStore.set(id);
       writeCookie(FLOCK_COOKIE, id);
-      setCookieValue(id);
       if (href !== null) {
         setPending({ id, fromPathname: pathname, fromSearch: search });
         startTransition(() => router.push(href));

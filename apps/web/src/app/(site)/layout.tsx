@@ -80,7 +80,7 @@ export default async function RootLayout({
           </li>
         </ul>
       </nav>
-      <section className={"transition-all"}>{children}</section>
+      <section className="pt-15 transition-all lg:pt-16">{children}</section>
     </>
   );
 }

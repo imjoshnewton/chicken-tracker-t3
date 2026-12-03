@@ -1,5 +1,7 @@
 import { currentUsr } from "@lib/auth";
 
+import { AppearanceControl } from "../../../components/shell/AppearanceControl";
+
 import NewUserForm from "./NewUserForm";
 
 
@@ -15,7 +17,7 @@ const Settings = async () => {
 
   return (
     <main className="mx-auto flex h-full w-full max-w-4xl justify-center p-4 lg:h-auto lg:p-8 lg:px-[3.5vw]">
-      <section className="w-full rounded-3xl bg-[#FEF9F6] p-6 text-primary shadow-sm sm:p-8">
+      <section className="w-full rounded-3xl bg-hs-bg p-6 text-primary shadow-sm sm:p-8">
         <div className="border-b border-primary/10 pb-5">
           <p className="text-sm font-semibold uppercase tracking-[0.22em] text-primary/60">
             Account settings
@@ -40,6 +42,8 @@ const Settings = async () => {
           </div>
 
           <aside className="space-y-4 rounded-2xl border border-primary/10 bg-white p-5">
+            <AppearanceControl />
+
             <div>
               <h2 className="text-lg font-semibold">Authentication</h2>
               <p className="mt-2 text-sm text-primary/70">

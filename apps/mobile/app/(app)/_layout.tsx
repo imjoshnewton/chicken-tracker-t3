@@ -20,15 +20,23 @@ export default function AppLayout() {
               />
               <Stack.Screen
                 name="flocks/[flockId]/index"
-                options={{ title: "Flock Details" }}
+                options={{ headerShown: false, title: "Flock" }}
               />
               <Stack.Screen
                 name="flocks/[flockId]/edit"
-                options={{ title: "Edit Flock" }}
+                options={{ headerShown: false, title: "Edit flock" }}
+              />
+              <Stack.Screen
+                name="flocks/[flockId]/summary"
+                options={{ headerShown: false, title: "Summary" }}
               />
               <Stack.Screen
                 name="notifications"
-                options={{ title: "Notifications" }}
+                options={{ headerShown: false, title: "Notifications" }}
+              />
+              <Stack.Screen
+                name="settings"
+                options={{ headerShown: false, title: "Settings" }}
               />
             </Stack>
           </AddSheetProvider>

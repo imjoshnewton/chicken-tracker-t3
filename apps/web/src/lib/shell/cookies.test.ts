@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { APPEARANCE_COOKIE, FLOCK_COOKIE, cookieString } from "./cookies";
+import { APPEARANCE_COOKIE, FLOCK_COOKIE, cookieString, cookieValueFrom } from "./cookies";
 
 describe("cookies", () => {
   test("cookie names", () => {
@@ -11,5 +11,20 @@ describe("cookies", () => {
     expect(cookieString("fn-flock", "a b")).toBe(
       "fn-flock=a%20b; Path=/; Max-Age=31536000; SameSite=Lax",
     );
+  });
+});
+
+describe("cookieValueFrom", () => {
+  test("reads and decodes the named cookie", () => {
+    expect(cookieValueFrom("a=1; fn-flock=b%20c; z=2", FLOCK_COOKIE)).toBe("b c");
+  });
+
+  test("does not match a cookie whose name only ends with the name", () => {
+    expect(cookieValueFrom("xfn-flock=b", FLOCK_COOKIE)).toBeNull();
+  });
+
+  test("missing or empty: null", () => {
+    expect(cookieValueFrom("", FLOCK_COOKIE)).toBeNull();
+    expect(cookieValueFrom("fn-flock=", FLOCK_COOKIE)).toBeNull();
   });
 });

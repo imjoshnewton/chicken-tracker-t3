@@ -92,3 +92,40 @@ export function startOfWeekDateOnly(d: DateOnly): DateOnly {
 export function compareDateOnly(a: DateOnly, b: DateOnly): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
+
+/** A calendar month as `YYYY-MM`. */
+export type MonthString = string;
+
+const monthPattern = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+export function isMonthString(v: string): boolean {
+  return monthPattern.test(v);
+}
+
+function monthParts(m: MonthString): [number, number] {
+  const match = monthPattern.exec(m);
+  if (!match) throw new Error(`Invalid month value: ${m}`);
+  return [Number(match[1]), Number(match[2])];
+}
+
+export function monthOfDateOnly(d: DateOnly): MonthString {
+  const [y, mo] = parts(d);
+  return `${pad(y, 4)}-${pad(mo)}`;
+}
+
+export function monthStartDateOnly(m: MonthString): DateOnly {
+  monthParts(m);
+  return `${m}-01`;
+}
+
+export function addMonthsToMonth(m: MonthString, n: number): MonthString {
+  const [y, mo] = monthParts(m);
+  const index = y * 12 + (mo - 1) + n;
+  const year = Math.floor(index / 12);
+  return `${pad(year, 4)}-${pad(index - year * 12 + 1)}`;
+}
+
+export function daysInMonthOf(m: MonthString): number {
+  const [y, mo] = monthParts(m);
+  return new Date(y, mo, 0).getDate();
+}

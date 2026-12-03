@@ -44,3 +44,19 @@ export function resolveShellFlockId(input: {
 export function shouldWriteFlockCookie(currentId: string | null, cookieFlockId: string | null): boolean {
   return currentId !== null && currentId !== cookieFlockId;
 }
+
+/**
+ * What to write so the selection store and the live cookie follow the resolved flock (a route
+ * flock included), independent of the cached server prop. null means leave it as is.
+ */
+export function reconcileFlockSelection(
+  currentId: string | null,
+  storedId: string | null,
+  liveCookieId: string | null,
+): { store: string | null; cookie: string | null } {
+  if (currentId === null) return { store: null, cookie: null };
+  return {
+    store: currentId !== storedId ? currentId : null,
+    cookie: shouldWriteFlockCookie(currentId, liveCookieId) ? currentId : null,
+  };
+}

@@ -1,20 +1,27 @@
+import * as Haptics from "expo-haptics";
+import { Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import React from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  Platform,
+  BackHandler,
   KeyboardAvoidingView,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router";
-import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { FlockPhoto } from "../../../../components/flock/FlockPhoto";
+import { Chip, PrimaryButton, PushedHeader, ScreenColumn, StateCard } from "../../../../components/ui";
+import { displayableImage, flockSavePayload } from "../../../../lib/flock";
+import { refreshAfterFlockChange } from "../../../../lib/refresh";
+import { showErrorToast } from "../../../../lib/toast";
 import { trpc } from "../../../../lib/trpc";
-import { colors } from "../../../../constants/Colors";
+import { useCurrentFlock } from "../../../../providers/CurrentFlockProvider";
+import { useTheme } from "../../../../providers/ThemeProvider";
 
 const FLOCK_TYPES = [
   { value: "chickens", label: "Chickens" },
@@ -23,161 +30,202 @@ const FLOCK_TYPES = [
   { value: "other", label: "Other" },
 ];
 
-export default function FlockEditScreen() {
-  const { flockId } = useLocalSearchParams<{ flockId: string }>();
-  const router = useRouter();
+function isNotFound(error: { data?: { code?: string } | null } | null | undefined): boolean {
+  return error?.data?.code === "NOT_FOUND";
+}
 
-  const { data: flock, isLoading } = trpc.flocks.getFlock.useQuery(
-    { flockId: flockId! },
-    { enabled: !!flockId }
+export default function FlockEditScreen() {
+  const { colors, type, radius } = useTheme();
+  const router = useRouter();
+  const navigation = useNavigation();
+  const { top, bottom } = useSafeAreaInsets();
+  const { beginSave } = useCurrentFlock();
+  const utils = trpc.useUtils();
+  const params = useLocalSearchParams<{ flockId: string }>();
+  const flockId = typeof params.flockId === "string" ? params.flockId : "";
+  const enabled = flockId !== "";
+
+  const flockQuery = trpc.flocks.getFlock.useQuery(
+    { flockId },
+    { enabled, retry: (count, error) => !isNotFound(error) && count < 2 },
   );
+  const flock = flockQuery.data;
 
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [type, setType] = React.useState("chickens");
-  const [imageUrl, setImageUrl] = React.useState<string | null>(null);
+  const [flockType, setFlockType] = React.useState("chickens");
+  // The form fills once, from the first load; later refetches don't overwrite what the user typed.
   const [initialized, setInitialized] = React.useState(false);
+  if (flock && !initialized) {
+    setInitialized(true);
+    setName(flock.name);
+    setDescription(flock.description ?? "");
+    setFlockType(flock.type || "chickens");
+  }
 
+  // One request at a time. Each save owns a token; only the save that still holds it clears it.
+  const inFlight = React.useRef<object | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [refreshing, setRefreshing] = React.useState(false);
+  const updateFlock = trpc.flocks.updateFlock.useMutation();
+
+  // Android back is swallowed while a save is in flight.
   React.useEffect(() => {
-    if (flock && !initialized) {
-      setName(flock.name);
-      setDescription(flock.description || "");
-      setType(flock.type || "chickens");
-      setImageUrl(flock.imageUrl || null);
-      setInitialized(true);
-    }
-  }, [flock, initialized]);
+    if (!busy) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    return () => sub.remove();
+  }, [busy]);
 
-  const utils = trpc.useContext();
-  const updateFlock = trpc.flocks.updateFlock.useMutation({
-    onSuccess: () => {
-      utils.flocks.getFlocks.invalidate();
-      utils.flocks.getFlock.invalidate({ flockId: flockId! });
-      router.back();
-    },
-  });
-
-  const handleSave = () => {
-    if (!name.trim()) return;
-    updateFlock.mutate({
-      id: flockId!,
-      name: name.trim(),
-      description: description.trim(),
-      type,
-      imageUrl,
-    });
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(app)/(tabs)");
   };
 
-  const handlePickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsEditing: true,
-      aspect: [16, 9],
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets[0]) {
-      setImageUrl(result.assets[0].uri);
+  const handleSave = async () => {
+    if (inFlight.current || !flock || !name.trim()) return;
+    // Captured at tap: the flock and the values sent, its stored photo URL included (never cleared here).
+    const targetFlockId = flockId;
+    const payload = flockSavePayload(
+      { name, description, type: flockType },
+      { id: targetFlockId, imageUrl: flock.imageUrl ?? null },
+    );
+    const token = {};
+    inFlight.current = token;
+    setBusy(true);
+    const release = beginSave();
+    let ok = false;
+    try {
+      try {
+        await updateFlock.mutateAsync(payload);
+        ok = true;
+      } catch {
+        showErrorToast("Couldn't save. Try again.");
+        return;
+      }
+      await refreshAfterFlockChange(utils, targetFlockId);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // Back is held while saving; only pop this screen if it is still the one showing.
+      if (navigation.isFocused()) goBack();
+    } finally {
+      if (inFlight.current === token) {
+        inFlight.current = null;
+        setBusy(false);
+      }
+      release(ok ? "ok" : "failed");
     }
   };
 
-  if (isLoading) {
-    return <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>;
-  }
+  const onRefresh = async () => {
+    if (!enabled) return;
+    setRefreshing(true);
+    try {
+      await flockQuery.refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
-  if (!flock) {
-    return <View style={styles.center}><Text style={styles.errorText}>Flock not found</Text></View>;
-  }
-
-  return (
-    <>
-      <Stack.Screen options={{ title: "Edit Flock" }} />
-      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <ScrollView style={styles.form} contentContainerStyle={styles.formContent}>
-          <TouchableOpacity style={styles.imageContainer} onPress={handlePickImage}>
-            {imageUrl ? (
-              <Image source={{ uri: imageUrl }} style={styles.image} contentFit="cover" />
-            ) : (
-              <View style={styles.imagePlaceholder}>
-                <Text style={styles.imagePlaceholderText}>Tap to add photo</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          <Text style={styles.label}>Flock Name</Text>
+  let body: React.ReactNode;
+  if (!enabled || isNotFound(flockQuery.error)) {
+    body = <StateCard message="This flock isn't available" actionLabel="Go back" onAction={goBack} />;
+  } else if (!flock) {
+    body =
+      flockQuery.isError && !flockQuery.isFetching ? (
+        <StateCard message="Couldn't load this flock." actionLabel="Try again" onAction={() => void flockQuery.refetch()} />
+      ) : (
+        <StateCard message="Loading flock" loading />
+      );
+  } else {
+    const inputStyle = [
+      type.body,
+      styles.input,
+      {
+        fontSize: 16,
+        color: colors.text,
+        backgroundColor: colors.surface,
+        borderColor: colors.border,
+        borderRadius: radius.input,
+      },
+    ];
+    const fieldLabel = (text: string) => (
+      <Text style={[type.label, styles.label, { color: colors.textAccent }]}>{text}</Text>
+    );
+    body = (
+      <>
+        <FlockPhoto uri={displayableImage(flock.imageUrl)} name={flock.name} />
+        <View>
+          {fieldLabel("Name")}
           <TextInput
-            style={styles.input}
+            style={inputStyle}
             value={name}
             onChangeText={setName}
+            editable={!busy}
             placeholder="Flock name"
-            placeholderTextColor={colors.gray[400]}
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Flock name"
           />
-
-          <Text style={styles.label}>Description</Text>
+        </View>
+        <View>
+          {fieldLabel("Description")}
           <TextInput
-            style={[styles.input, styles.textArea]}
+            style={[inputStyle, styles.textArea]}
             multiline
             numberOfLines={3}
             value={description}
             onChangeText={setDescription}
-            placeholder="Describe your flock..."
-            placeholderTextColor={colors.gray[400]}
+            editable={!busy}
+            placeholder="Describe your flock"
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Flock description"
           />
-
-          <Text style={styles.label}>Type</Text>
-          <View style={styles.typeSelector}>
+        </View>
+        <View>
+          {fieldLabel("Type")}
+          <View style={styles.chips}>
             {FLOCK_TYPES.map((t) => (
-              <TouchableOpacity
+              <Chip
                 key={t.value}
-                style={[styles.typeChip, type === t.value && styles.typeChipActive]}
-                onPress={() => setType(t.value)}
-              >
-                <Text style={[styles.typeChipText, type === t.value && styles.typeChipTextActive]}>
-                  {t.label}
-                </Text>
-              </TouchableOpacity>
+                label={t.label}
+                selected={flockType === t.value}
+                disabled={busy}
+                onPress={() => setFlockType(t.value)}
+              />
             ))}
           </View>
-        </ScrollView>
-
-        <View style={styles.footer}>
-          <TouchableOpacity
-            style={[styles.saveButton, !name.trim() && styles.saveButtonDisabled]}
-            onPress={handleSave}
-            disabled={!name.trim() || updateFlock.isPending}
-          >
-            {updateFlock.isPending ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={styles.saveButtonText}>Save Changes</Text>
-            )}
-          </TouchableOpacity>
         </View>
+        <View style={styles.save}>
+          <PrimaryButton label="Save" onPress={() => void handleSave()} disabled={!name.trim()} loading={busy} />
+        </View>
+      </>
+    );
+  }
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
+      {/* No swipe back while a save is in flight: the screen leaves only after the server confirms. */}
+      <Stack.Screen options={{ gestureEnabled: !busy }} />
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: bottom + 24 }}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        >
+          <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]}>
+            <PushedHeader title="Edit flock" onBack={busy ? () => {} : goBack} />
+            {body}
+          </ScreenColumn>
+        </ScrollView>
       </KeyboardAvoidingView>
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.background },
-  errorText: { fontSize: 16, color: colors.gray[400] },
-  form: { flex: 1 },
-  formContent: { padding: 16, gap: 8 },
-  imageContainer: { borderRadius: 16, overflow: "hidden", marginBottom: 8 },
-  image: { width: "100%", height: 200 },
-  imagePlaceholder: { width: "100%", height: 200, backgroundColor: colors.gray[100], justifyContent: "center", alignItems: "center", borderRadius: 16 },
-  imagePlaceholderText: { fontSize: 16, color: colors.gray[400] },
-  label: { fontSize: 14, fontWeight: "500", color: colors.gray[700], marginTop: 8 },
-  input: { backgroundColor: colors.white, borderRadius: 12, padding: 16, fontSize: 16, borderWidth: 1, borderColor: colors.gray[200], color: colors.gray[900] },
-  textArea: { minHeight: 80, textAlignVertical: "top" },
-  typeSelector: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  typeChip: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[200] },
-  typeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  typeChipText: { fontSize: 14, color: colors.gray[700] },
-  typeChipTextActive: { color: colors.white },
-  footer: { padding: 16, paddingBottom: 32, borderTopWidth: 1, borderTopColor: colors.gray[200] },
-  saveButton: { backgroundColor: colors.primary, borderRadius: 12, padding: 16, alignItems: "center" },
-  saveButtonDisabled: { opacity: 0.5 },
-  saveButtonText: { color: colors.white, fontSize: 16, fontWeight: "600" },
+  screen: { flex: 1 },
+  column: { paddingHorizontal: 20, gap: 12 },
+  label: { marginBottom: 6 },
+  input: { minHeight: 48, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 13 },
+  textArea: { height: 96, textAlignVertical: "top" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  save: { marginTop: 12 },
 });
