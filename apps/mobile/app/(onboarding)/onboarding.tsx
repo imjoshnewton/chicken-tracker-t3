@@ -1,18 +1,18 @@
-import { ONBOARDING_STEP_COUNT, onboardingStepCopy } from "@flocknerd/shared";
+import { onboardingStepCopy } from "@flocknerd/shared";
 import { Redirect } from "expo-router";
 import { useEffect, useRef, type ReactNode } from "react";
-import { StyleSheet, Text } from "react-native";
 
 import { BreedsStep } from "../../components/onboarding/BreedsStep";
+import { EggLogStep } from "../../components/onboarding/EggLogStep";
 import { FlockStep } from "../../components/onboarding/FlockStep";
 import { OnboardingFrame, type OnboardingFrameHandle } from "../../components/onboarding/OnboardingFrame";
+import { SummaryStep } from "../../components/onboarding/SummaryStep";
 import { WelcomeStep, type RenderStepFrame } from "../../components/onboarding/WelcomeStep";
 import { GateViews, useGateSignOut, useGateState } from "../../components/shell/OnboardingGate";
 import { useOnboardingFlow } from "../../hooks/useOnboardingFlow";
 import { fetchOnboardingState } from "../../lib/freshQuery";
 import { showErrorToast } from "../../lib/toast";
 import { trpc } from "../../lib/trpc";
-import { useTheme } from "../../providers/ThemeProvider";
 
 /**
  * Onboarding. The flow (kept here, above the step content) owns navigation and every save; while it holds the
@@ -20,7 +20,6 @@ import { useTheme } from "../../providers/ThemeProvider";
  * whatever the gate's query is doing. Otherwise the gate's read decides whether to stay.
  */
 export default function OnboardingScreen() {
-  const { colors, type } = useTheme();
   const { query, view } = useGateState(false);
   const { signOut, signingOut } = useGateSignOut();
   const frame = useRef<OnboardingFrameHandle>(null);
@@ -93,18 +92,18 @@ export default function OnboardingScreen() {
     );
   }
 
-  // Steps 4–5 are still placeholders: Continue moves on through the flow without a write.
-  return renderFrame(
-    <Text style={[type.body, styles.placeholder, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
-      {`Step ${step} of ${ONBOARDING_STEP_COUNT}`}
-    </Text>,
-    () => {
-      if (step >= ONBOARDING_STEP_COUNT) return;
-      void flow.submit(() => Promise.resolve({ unlockedStep: step }));
-    },
+  const breeds = data.flock?.breeds ?? [];
+  if (step === 4) {
+    return <EggLogStep key="eggs" context={data.context} breeds={breeds} flow={flow} renderFrame={renderFrame} />;
+  }
+  return (
+    <SummaryStep
+      key="summary"
+      context={data.context}
+      flock={data.flock}
+      breeds={breeds}
+      flow={flow}
+      renderFrame={renderFrame}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  placeholder: { paddingVertical: 12 },
-});

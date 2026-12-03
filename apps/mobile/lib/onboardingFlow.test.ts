@@ -1,5 +1,12 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
+import type { AppRouter } from "@flocknerd/api";
+import { QueryClient } from "@tanstack/query-core";
+import { TRPCClientError, createTRPCClient, type TRPCLink } from "@trpc/client";
+import { createTRPCQueryUtils } from "@trpc/react-query";
+import { observable } from "@trpc/server/observable";
+import superjson from "superjson";
 import {
+  ONBOARDING_EGG_LOG_MESSAGES,
   ONBOARDING_GROUP_MESSAGES,
   ONBOARDING_NAME_MAX,
   ONBOARDING_NO_FLOCK_MESSAGE,
@@ -8,23 +15,34 @@ import {
   STEP_SAVE_FAILED,
   STEP_TRANSITION_FAILED,
   blankGroupForm,
+  dateOnlyToLocalDate,
+  eggLogSubmission,
   groupFormsFrom,
   groupsSubmission,
+  toDateOnly,
+  todayDateOnly,
   type GroupForm,
 } from "@flocknerd/shared";
 
 import {
   createOnboardingFlow,
   createStepRunner,
+  eggCountLabel,
+  eggLogStepForm,
+  finishTransition,
   flockFormFromContext,
   groupSheetError,
   groupSheetFieldError,
   groupsReducer,
   onboardingNav,
+  stepEggCount,
+  summaryRowLabel,
   welcomeFormFrom,
   type FlowReadState,
   type OnboardingNav,
 } from "./onboardingFlow";
+import { requireOnboardingDone } from "./freshQuery";
+import { trpc } from "./trpc";
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -660,5 +678,263 @@ describe("groupSheetFieldError (the sheet's starting error after a failed Contin
     const form = forms.find((f) => f.key === first.key)!;
     expect(groupSheetFieldError(form, first.field)).toEqual(groupSheetFieldError(form, groupSheetError(form)!));
     expect(groupSheetFieldError(form, first.field).field).toBe("count");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Steps 4–5
+
+describe("egg log step form", () => {
+  const today = "2026-12-03";
+
+  it("a saved future date prefills today", () => {
+    const form = eggLogStepForm({ skipped: false, date: "2026-12-09", count: 4 }, today, []);
+    expect(form.date).toBe(today);
+    expect(form.mode).toBe("log");
+    expect(form.countText).toBe("4");
+  });
+
+  it("a saved past day is kept", () => {
+    expect(eggLogStepForm({ skipped: false, date: "2026-11-30", count: 2 }, today, []).date).toBe("2026-11-30");
+  });
+
+  it("an empty count is a count error", () => {
+    const form = { ...eggLogStepForm(undefined, today, []), mode: "log" as const, countText: "" };
+    expect(eggLogSubmission(form, today, [])).toEqual({ ok: false, error: "count" });
+    expect(ONBOARDING_EGG_LOG_MESSAGES.count).toBe("Enter how many eggs, 1 or more.");
+  });
+
+  it("Skip sends only that it was skipped", () => {
+    const form = { ...eggLogStepForm(undefined, today, []), countText: "abc" };
+    expect(form.mode).toBe("skip");
+    expect(eggLogSubmission(form, today, [])).toEqual({ ok: true, input: { skipped: true } });
+  });
+
+  it("an unknown breed is dropped, from the prefilled form and from what is sent", () => {
+    const saved = { skipped: false, date: today, count: 3, breedId: "gone" };
+    expect(eggLogStepForm(saved, today, ["b1"]).breedId).toBe("");
+    expect(eggLogStepForm({ ...saved, breedId: "b1" }, today, ["b1"]).breedId).toBe("b1");
+    const form = { ...eggLogStepForm(saved, today, ["b1"]), breedId: "gone" };
+    expect(eggLogSubmission(form, today, ["b1"])).toEqual({
+      ok: true,
+      input: { skipped: false, date: today, count: 3, notes: "" },
+    });
+  });
+
+  it("the count stepper stays within 1 and the egg limit, and starts an empty count at 1", () => {
+    expect(stepEggCount("", 1)).toBe("1");
+    expect(stepEggCount("", -1)).toBe("1");
+    expect(stepEggCount("3", 1)).toBe("4");
+    expect(stepEggCount("3", -1)).toBe("2");
+    expect(stepEggCount("1", -1)).toBe("1");
+    expect(stepEggCount("999", 1)).toBe("999");
+    expect(eggCountLabel("1")).toBe("1 egg");
+    expect(eggCountLabel("12")).toBe("12 eggs");
+    expect(eggCountLabel("")).toBe("No eggs entered");
+  });
+});
+
+describe("egg log step: the day picked is the day sent", () => {
+  /** The local calendar day of an instant in a zone, worked out without the app's date code. */
+  const dayIn = (instant: Date, timeZone: string) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(instant);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const pinned: Record<string, Record<string, string>> = {
+    "America/Los_Angeles": { "2026-12-04T07:30:00.000Z": "2026-12-03", "2026-12-03T11:30:00.000Z": "2026-12-03" },
+    "Pacific/Auckland": { "2026-12-04T07:30:00.000Z": "2026-12-04", "2026-12-03T11:30:00.000Z": "2026-12-04" },
+  };
+
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  for (const at of ["2026-12-04T07:30:00.000Z", "2026-12-03T11:30:00.000Z"]) {
+    it(`at ${at} (${zone}): today → form → submission → the mutation's input`, async () => {
+      setSystemTime(new Date(at));
+      const expected = pinned[zone]?.[at] ?? dayIn(new Date(at), zone);
+      expect(expected).toBe(dayIn(new Date(at), zone));
+
+      const today = todayDateOnly();
+      expect(today).toBe(expected);
+      // The picker hands back local midnight of the day chosen; DateRow turns it back into a day.
+      const picked = toDateOnly(dateOnlyToLocalDate(today));
+      const form = { ...eggLogStepForm(undefined, today, ["b1"]), mode: "log" as const, date: picked, countText: "6" };
+      const result = eggLogSubmission(form, today, ["b1"]);
+      if (!result.ok) throw new Error(`expected ok, got ${result.error}`);
+
+      // Through the real tRPC client: the operation's input, and its superjson wire form, carry the same string.
+      const inputs: unknown[] = [];
+      const link: TRPCLink<AppRouter> = () => ({ op }) =>
+        observable((observer) => {
+          inputs.push(op.input);
+          observer.next({ result: { type: "data", data: { unlockedStep: 5 } } });
+          observer.complete();
+          return () => {};
+        });
+      const client = createTRPCClient<AppRouter>({ links: [link] });
+      await client.onboarding.saveFirstEggLog.mutate(result.input);
+      expect(inputs).toHaveLength(1);
+      expect((inputs[0] as { date: string }).date).toBe(expected);
+      expect((superjson.serialize(inputs[0]).json as { date: string }).date).toBe(expected);
+    });
+  }
+});
+
+describe("finishTransition (with the real query client)", () => {
+  function gate(answers: (() => Promise<unknown>)[]) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const link: TRPCLink<AppRouter> = () => ({ op }) =>
+      observable((observer) => {
+        const answer = answers.shift();
+        void (answer ? answer() : Promise.reject(new Error("No scripted answer"))).then(
+          (data) => {
+            observer.next({ result: { type: "data", data } });
+            observer.complete();
+          },
+          (e) => observer.error(TRPCClientError.from(e instanceof Error ? e : new Error(String(e)))),
+        );
+        void op;
+        return () => {};
+      });
+    const client = trpc.createClient({ links: [link] });
+    const utils = createTRPCQueryUtils<AppRouter>({ queryClient, client });
+    return { utils };
+  }
+
+  const readState = (needsOnboarding: boolean) => () =>
+    Promise.resolve({ needsOnboarding, unlockedStep: 5, flockMissing: false, context: {}, flock: null });
+
+  function setup(answers: (() => Promise<unknown>)[]) {
+    const { utils } = gate(answers);
+    const order: string[] = [];
+    const finishes = { count: 0 };
+    const transition = finishTransition({
+      requireDone: async () => {
+        const s = await requireOnboardingDone(utils);
+        order.push("requireDone");
+        return s;
+      },
+      markStale: () => {
+        order.push("markStale");
+      },
+      navigate: () => {
+        order.push("navigate");
+      },
+      haptic: () => {
+        order.push("haptic");
+        throw new Error("no haptics here");
+      },
+    });
+    const { flow } = harness();
+    flow.load(found(5));
+    const finish = () => {
+      finishes.count++;
+      return Promise.resolve({ completedAt: "2026-12-03 10:00:00.000" });
+    };
+    return { flow, order, finishes, run: () => flow.submitFinish(finish, transition) };
+  }
+
+  it("a failed read fails the transition, never navigates, and the retry doesn't finish again", async () => {
+    const s = setup([() => Promise.reject(new Error("offline")), readState(false)]);
+    expect(await s.run()).toBe("transitionFailed");
+    expect(s.order).toEqual([]);
+    expect(s.finishes.count).toBe(1);
+    expect(s.flow.state().error).toBe(STEP_TRANSITION_FAILED);
+    expect(s.flow.holdContent()).toBe(true);
+
+    expect(await s.run()).toBe("done");
+    expect(s.finishes.count).toBe(1);
+    expect(s.order).toEqual(["requireDone", "markStale", "navigate", "haptic"]);
+  });
+
+  it("a read that still needs onboarding fails the same way", async () => {
+    const s = setup([readState(true)]);
+    expect(await s.run()).toBe("transitionFailed");
+    expect(s.order).toEqual([]);
+    expect(s.finishes.count).toBe(1);
+    expect(await s.run()).toBe("transitionFailed");
+    expect(s.finishes.count).toBe(1);
+    expect(s.order).toEqual([]);
+  });
+
+  it("a done read navigates once, after the read, and never dispatches a step save", async () => {
+    const s = setup([readState(false)]);
+    expect(await s.run()).toBe("done");
+    expect(s.order).toEqual(["requireDone", "markStale", "navigate", "haptic"]);
+    expect(s.finishes.count).toBe(1);
+    expect(s.flow.state().nav?.screenStep).toBe(5);
+    expect(await s.run()).toBe("ignored");
+    expect(s.finishes.count).toBe(1);
+  });
+
+  it("a markStale that throws doesn't stop the hand-off", async () => {
+    const { utils } = gate([readState(false)]);
+    let navigated = 0;
+    const transition = finishTransition({
+      requireDone: () => requireOnboardingDone(utils),
+      markStale: () => {
+        throw new Error("cache");
+      },
+      navigate: () => {
+        navigated++;
+      },
+      haptic: () => {},
+    });
+    await transition();
+    expect(navigated).toBe(1);
+  });
+});
+
+describe("createOnboardingFlow: steps 4 and 5 with the flock gone", () => {
+  const precondition = () => Promise.reject({ data: { code: "PRECONDITION_FAILED" } });
+
+  it("a step-4 save refused with PRECONDITION_FAILED resets to the flock step", async () => {
+    const { flow, counts, toasts } = harness({ fetches: [() => Promise.resolve(missing(4))], fallback: found(2) });
+    flow.load(found(4));
+    expect(await flow.submit(precondition)).toBe("sendFailed");
+    expect(counts.reset).toBe(1);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(flow.state().error).toBeNull();
+    expect(toasts).toEqual([ONBOARDING_NO_FLOCK_MESSAGE]);
+  });
+
+  it("a finish refused with PRECONDITION_FAILED resets to the flock step and never runs the hand-off", async () => {
+    const { flow, counts, toasts } = harness({ fetches: [() => Promise.resolve(missing(5))], fallback: found(2) });
+    flow.load(found(5));
+    let handedOff = 0;
+    const result = await flow.submitFinish(precondition, async () => {
+      handedOff++;
+    });
+    expect(result).toBe("sendFailed");
+    expect(handedOff).toBe(0);
+    expect(counts.reset).toBe(1);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(flow.state().error).toBeNull();
+    expect(toasts).toEqual([ONBOARDING_NO_FLOCK_MESSAGE]);
+  });
+
+  it("a finish refused while the flock is still there is a save failure, sent again on Continue", async () => {
+    const { flow } = harness({ fallback: found(5) });
+    flow.load(found(5));
+    let sends = 0;
+    const refuse = () => {
+      sends++;
+      return precondition();
+    };
+    expect(await flow.submitFinish(refuse, async () => {})).toBe("sendFailed");
+    expect(flow.state().error).toBe(STEP_SAVE_FAILED);
+    expect(await flow.submitFinish(refuse, async () => {})).toBe("sendFailed");
+    expect(sends).toBe(2);
+  });
+});
+
+describe("summary rows", () => {
+  it("reads label, value and detail", () => {
+    expect(summaryRowLabel({ kind: "flock", label: "Flock", value: "Main Coop", detail: "Chickens" })).toBe(
+      "Flock, Main Coop, Chickens",
+    );
+    expect(summaryRowLabel({ kind: "firstLog", label: "First log", value: "Skipped", detail: null })).toBe(
+      "First log, Skipped",
+    );
   });
 });

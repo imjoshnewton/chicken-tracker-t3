@@ -1,4 +1,5 @@
 import {
+  EGG_COUNT_MAX,
   ONBOARDING_GROUP_MESSAGES,
   ONBOARDING_NAME_MAX,
   ONBOARDING_NO_FLOCK_MESSAGE,
@@ -8,10 +9,14 @@ import {
   STEP_SAVE_FAILED,
   STEP_TRANSITION_FAILED,
   clampOnboardingStep,
+  eggLogFormFrom,
   groupsSubmission,
   stepGroupCount,
+  type DateOnly,
+  type EggLogForm,
   type GroupField,
   type GroupForm,
+  type OnboardingSummaryRow,
 } from "@flocknerd/shared";
 
 import type { OnboardingState } from "./freshQuery";
@@ -135,7 +140,8 @@ export type OnboardingFlow = {
   subscribe(fn: () => void): () => void;
   load(s: FlowReadState): void;
   submit(send: StepSave): Promise<RunResult>;
-  submitFinish(send: StepSave, finish: () => Promise<void>): Promise<RunResult>;
+  /** The last step: `send` is the finish write, and `finish` replaces the step move (it never dispatches `saved`). */
+  submitFinish(send: () => Promise<unknown>, finish: () => Promise<void>): Promise<RunResult>;
   back(): boolean;
   setFieldErrors(errors: Record<string, string>): void;
   busy(): boolean;
@@ -320,10 +326,16 @@ export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
     },
     submit: (send) => run(send, stepTransition),
     submitFinish: (send, finish) =>
-      run(send, (entry) => async () => {
-        if (entry.epoch !== epoch) return;
-        await finish();
-      }),
+      run(
+        async () => {
+          await send();
+          return { unlockedStep: ONBOARDING_STEP_COUNT };
+        },
+        (entry) => async () => {
+          if (entry.epoch !== epoch) return;
+          await finish();
+        },
+      ),
     back() {
       if (recovering || !nav) return false;
       const phase = currentPhase();
@@ -427,4 +439,69 @@ export function groupSheetFieldError(f: GroupForm, field: GroupField): { field: 
   const message = ONBOARDING_GROUP_MESSAGES[field];
   if (field !== "long") return { field, message };
   return { field: f.name.trim().length > ONBOARDING_NAME_MAX ? "name" : "breed", message };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// First egg log (step 4)
+
+type SavedEggLog = Parameters<typeof eggLogFormFrom>[0];
+
+/** The saved first log (a future day becomes today), with a breed that is no longer in the flock dropped. */
+export function eggLogStepForm(saved: SavedEggLog, today: DateOnly, breedIds: string[]): EggLogForm {
+  const form = eggLogFormFrom(saved, today);
+  return breedIds.includes(form.breedId) ? form : { ...form, breedId: "" };
+}
+
+/** The count stepper: an empty or invalid count starts at 1; it stays within 1 and the egg limit. */
+export function stepEggCount(countText: string, delta: 1 | -1): string {
+  const t = countText.trim();
+  const current = /^\d+$/.test(t) ? Number(t) : 0;
+  if (current < 1) return "1";
+  return String(Math.min(EGG_COUNT_MAX, Math.max(1, current + delta)));
+}
+
+/** What the stepper announces. */
+export function eggCountLabel(countText: string): string {
+  const t = countText.trim();
+  if (!/^\d+$/.test(t)) return "No eggs entered";
+  const n = Number(t);
+  return `${n} ${n === 1 ? "egg" : "eggs"}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Summary and finish (step 5)
+
+/** A summary row as one accessible element. */
+export function summaryRowLabel(row: OnboardingSummaryRow): string {
+  return `${row.label}, ${row.value}${row.detail ? `, ${row.detail}` : ""}`;
+}
+
+export type FinishTransitionDeps = {
+  /** A fresh read that rejects unless onboarding is done (`requireOnboardingDone`). */
+  requireDone(): Promise<unknown>;
+  /** Marks the app's own reads stale; not awaited, and its errors don't matter here. */
+  markStale(): void;
+  navigate(): void;
+  haptic(): void;
+};
+
+/**
+ * What runs after `finish` landed: confirm onboarding is done (a failure fails the transition, so a retry repeats
+ * only this), then hand off to the app. It never moves the onboarding screen.
+ */
+export function finishTransition(deps: FinishTransitionDeps): () => Promise<void> {
+  return async () => {
+    await deps.requireDone();
+    try {
+      deps.markStale();
+    } catch {
+      // Today refetches what it needs.
+    }
+    deps.navigate();
+    try {
+      deps.haptic();
+    } catch {
+      // Haptics are a nicety.
+    }
+  };
 }
