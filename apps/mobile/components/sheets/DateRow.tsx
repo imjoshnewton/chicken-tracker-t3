@@ -18,7 +18,7 @@ type DateRowProps = {
 
 // Rendered inside a Sheet portal: everything arrives as props.
 export function DateRow({ date, today, disabled, showPicker, onDate, onTogglePicker }: DateRowProps) {
-  const { colors, type, radius } = useTheme();
+  const { colors, type, radius, scheme } = useTheme();
   const pillLabel = dateLabel(date, today);
   return (
     <>
@@ -28,7 +28,9 @@ export function DateRow({ date, today, disabled, showPicker, onDate, onTogglePic
           { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.input },
         ]}
       >
-        <Text style={[type.body, { color: colors.text }]}>Date</Text>
+        <Text style={[type.body, { color: colors.text }]} maxFontSizeMultiplier={1.4}>
+          Date
+        </Text>
         <Pressable
           onPress={() => onTogglePicker()}
           disabled={disabled}
@@ -48,6 +50,8 @@ export function DateRow({ date, today, disabled, showPicker, onDate, onTogglePic
           mode="date"
           maximumDate={dateOnlyToLocalDate(today)}
           display={Platform.OS === "ios" ? "inline" : "default"}
+          // The app's appearance can differ from the system's; the inline calendar follows the app.
+          themeVariant={scheme}
           onChange={(event, selected) => {
             if (Platform.OS !== "ios") onTogglePicker(false);
             if (event.type === "set" && selected) onDate(toDateOnly(selected));
@@ -60,7 +64,7 @@ export function DateRow({ date, today, disabled, showPicker, onDate, onTogglePic
 
 const styles = StyleSheet.create({
   dateRow: {
-    height: 48,
+    minHeight: 48,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
