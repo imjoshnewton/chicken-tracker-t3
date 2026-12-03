@@ -1,0 +1,170 @@
+import type { InfiniteData, InfiniteQueryObserverResult } from "@tanstack/react-query";
+import { entryKey, type HistoryEntry } from "./history";
+
+// ---------- paging ----------
+
+type SourceName = "eggs" | "expenses";
+
+export type PageSnapshot = {
+  pages: number;
+  hasNextPage: boolean;
+  isFetching: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  isError: boolean;
+};
+
+export function snapshotOf<TData extends InfiniteData<unknown, unknown>, TError>(
+  r: InfiniteQueryObserverResult<TData, TError>,
+): PageSnapshot {
+  return {
+    pages: r.data?.pages.length ?? 0,
+    hasNextPage: r.hasNextPage,
+    isFetching: r.isFetching,
+    isFetchingNextPage: r.isFetchingNextPage,
+    isFetchNextPageError: r.isFetchNextPageError,
+    isError: r.isError,
+  };
+}
+
+export type FeedState = {
+  key: string;
+  pending: { source: SourceName; pagesBefore: number; shownBefore: number; cause: "end" | "auto" } | null;
+  endRequested: boolean;
+  stalled: boolean;
+};
+
+export function initialFeedState(key: string): FeedState {
+  return { key, pending: null, endRequested: false, stalled: false };
+}
+
+export type FeedSnapshot = { eggs: PageSnapshot; expenses: PageSnapshot; shown: number; needs: SourceName | null };
+export type FeedEvent = { type: "observe" | "endReached" | "retry"; key: string; snapshot: FeedSnapshot };
+type StepResult = { state: FeedState; fetch: SourceName | null };
+
+function issue(state: FeedState, snapshot: FeedSnapshot, source: SourceName, cause: "end" | "auto"): StepResult {
+  return {
+    state: {
+      ...state,
+      pending: { source, pagesBefore: snapshot[source].pages, shownBefore: snapshot.shown, cause },
+      endRequested: cause === "end" ? false : state.endRequested,
+    },
+    fetch: source,
+  };
+}
+
+/**
+ * The History paging state machine. Every event carries the current snapshot of
+ * both page queries and the raw merge, and returns which source (if any) to
+ * `fetchNextPage()` on now. A page counts as loaded only when the pending
+ * source's page count grew without a next-page error; row counts never decide it.
+ */
+export function feedStep(state: FeedState, e: FeedEvent): StepResult {
+  const snapshot = e.snapshot;
+  // 1. A flock or filter change starts over; anything pending for the old key is forgotten.
+  let s = e.key === state.key ? state : initialFeedState(e.key);
+
+  // 2.
+  if (e.type === "endReached") s = { ...s, endRequested: true };
+  if (e.type === "retry") s = { ...s, stalled: false };
+
+  // 3. A next page is pending.
+  if (s.pending) {
+    const p = s.pending;
+    const src = snapshot[p.source];
+    if (src.isFetchingNextPage || src.isFetching) return { state: s, fetch: null };
+    if (src.isFetchNextPageError || (src.isError && src.pages <= p.pagesBefore)) {
+      // Keep the request; nothing fetches until retry.
+      return { state: { ...s, pending: null, stalled: true, endRequested: true }, fetch: null };
+    }
+    if (src.pages > p.pagesBefore) {
+      s = { ...s, pending: null };
+      if (snapshot.shown > p.shownBefore) return { state: s, fetch: null };
+      if (snapshot.needs) return issue(s, snapshot, snapshot.needs, "auto");
+      return { state: s, fetch: null };
+    }
+    // Settled with no new page and no error: a concurrent refetch replaced it.
+    s = { ...s, pending: null, endRequested: s.endRequested || p.cause === "end" };
+  }
+
+  // 4. Nothing pending.
+  if (s.stalled) return { state: s, fetch: null };
+  if (snapshot.eggs.isFetching || snapshot.expenses.isFetching) return { state: s, fetch: null };
+  const needs = snapshot.needs;
+  if (needs === null) return { state: s, fetch: null };
+  // A first page that failed has no data to page from; the screen refetches it.
+  if (snapshot[needs].pages === 0 && snapshot[needs].isError) return { state: s, fetch: null };
+  if (s.endRequested) return issue(s, snapshot, needs, "end");
+  if (snapshot.shown === 0) return issue(s, snapshot, needs, "auto");
+  return { state: s, fetch: null };
+}
+
+// ---------- deletes ----------
+
+export type HiddenDeletes = { flockId: string | null; keys: ReadonlySet<string> };
+
+const none: ReadonlySet<string> = new Set();
+
+export const noHiddenDeletes: HiddenDeletes = { flockId: null, keys: none };
+
+export function hideDeleted(h: HiddenDeletes, flockId: string, key: string): HiddenDeletes {
+  const keys = new Set(h.flockId === flockId ? h.keys : []);
+  keys.add(key);
+  return { flockId, keys };
+}
+
+export function hiddenFor(h: HiddenDeletes, flockId: string | null): ReadonlySet<string> {
+  return flockId !== null && h.flockId === flockId ? h.keys : none;
+}
+
+/** After a successful refresh, keys the server no longer returns are dropped; a failed refresh keeps them hidden. */
+export function releaseHidden(
+  h: HiddenDeletes,
+  flockId: string,
+  refresh: { ok: boolean; loadedKeys: ReadonlySet<string> },
+): HiddenDeletes {
+  if (!refresh.ok || h.flockId !== flockId) return h;
+  const keys = new Set([...h.keys].filter(k => refresh.loadedKeys.has(k)));
+  return keys.size === h.keys.size ? h : { flockId, keys };
+}
+
+/** Applied to the merge's output, never its input: coverage needs each source's real last loaded row. */
+export function withoutHidden(shown: HistoryEntry[], hidden: ReadonlySet<string>): HistoryEntry[] {
+  return hidden.size === 0 ? shown : shown.filter(e => !hidden.has(entryKey(e)));
+}
+
+export function createDeleteRunner<E extends { key: string }>(deps: {
+  send(e: E): Promise<unknown>;
+  beginSave(): () => void;
+  onConfirmed(e: E): void;
+  refresh(e: E): Promise<unknown>;
+  onError(e: E): void;
+}): { run(e: E): Promise<"done" | "skipped" | "failed">; inFlight(key: string): boolean } {
+  const running = new Set<string>();
+  return {
+    inFlight: key => running.has(key),
+    async run(e) {
+      if (running.has(e.key)) return "skipped";
+      running.add(e.key);
+      const release = deps.beginSave();
+      try {
+        try {
+          await deps.send(e);
+        } catch {
+          deps.onError(e);
+          return "failed";
+        }
+        deps.onConfirmed(e);
+        try {
+          await deps.refresh(e);
+        } catch {
+          // The delete is confirmed; a failed refresh leaves the row hidden.
+        }
+        return "done";
+      } finally {
+        running.delete(e.key);
+        release();
+      }
+    },
+  };
+}
