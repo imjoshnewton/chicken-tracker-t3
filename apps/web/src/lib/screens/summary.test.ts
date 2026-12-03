@@ -63,7 +63,7 @@ describe("summaryMonthFromSearch", () => {
 
 describe("summaryChart", () => {
   test("a bar a day across the month, the best day marked, against the target", () => {
-    const c = summaryChart(nov, 12);
+    const c = summaryChart(nov, 12, "Coop");
     expect(c.bars).toHaveLength(30);
     expect(c.bars[13]!.best).toBe(true);
     expect(c.bars[13]!.value).toBe(13);
@@ -74,16 +74,16 @@ describe("summaryChart", () => {
     expect(c.fromLabel).toBe("Nov 1");
     expect(c.toLabel).toBe("Nov 30");
     expect(c.label).toBe("Eggs per day in November 2026, against a target of 12");
-    expect(c.description).toContain("laid 248 eggs in November 2026");
+    expect(c.description).toContain("Coop laid 248 eggs in November 2026");
   });
   test("no target: no target line and no target clause", () => {
-    const c = summaryChart(nov, 0);
+    const c = summaryChart(nov, 0, "Coop");
     expect(c.targetRatio).toBeNull();
     expect(c.label).toBe("Eggs per day in November 2026");
   });
   test("a 31-day month has 31 bars", () => {
     const dec: MonthSummary = { ...empty, month: "2026-12", from: "2026-12-01", to: "2026-12-04", days: 3, daysInMonth: 31 };
-    const c = summaryChart(dec, 12);
+    const c = summaryChart(dec, 12, "Coop");
     expect(c.bars).toHaveLength(31);
     expect(c.fromLabel).toBe("Dec 1");
     expect(c.toLabel).toBe("Dec 31");

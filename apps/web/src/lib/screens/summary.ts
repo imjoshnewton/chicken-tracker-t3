@@ -53,7 +53,7 @@ export type SummaryChart = {
  * "Day by day": a bar for every day of the month (days still to come are 0), the best day marked.
  * `flockName` only feeds the text equivalent (the headline's spoken line).
  */
-export function summaryChart(s: MonthSummary, target: number, flockName = "Your flock"): SummaryChart {
+export function summaryChart(s: MonthSummary, target: number, flockName: string): SummaryChart {
   const from = monthStartDateOnly(s.month);
   const w: TrendsWindow = { from, to: firstOfNextMonthDateOnly(from), days: s.daysInMonth, bucketDays: 1 };
   const { bars, targetRatio } = buildTrendBars(s.daily, w, target > 0 ? target : null, s.bestDay?.date ?? null);

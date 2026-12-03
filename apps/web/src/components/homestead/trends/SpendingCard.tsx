@@ -4,11 +4,20 @@ import { BarRow } from "../ui/BarRow";
 import { Card } from "../ui/Card";
 
 /** Spending by category over the range; each bar is the category's share of the total. */
-export function SpendingCard({ rows, total }: { rows: SpendingRow[]; total: number }) {
+export function SpendingCard({
+  rows,
+  total,
+  emptyText = "No expenses in this range.",
+}: {
+  rows: SpendingRow[];
+  total: number;
+  /** Shown when there are no expenses. */
+  emptyText?: string;
+}) {
   return (
     <Card title="Spending" meta={`${formatMoney(total, { whole: true })} total`}>
       {rows.length === 0 ? (
-        <p className="min-w-0 text-[0.9375rem] text-hs-text-accent">No expenses in this range.</p>
+        <p className="min-w-0 text-[0.9375rem] text-hs-text-accent">{emptyText}</p>
       ) : (
         <div className="flex min-w-0 flex-col gap-3.5">
           {rows.map((row) => (

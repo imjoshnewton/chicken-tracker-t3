@@ -13,6 +13,7 @@ import { trpc } from "@utils/trpc";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { choreSchedule, flockAbout, flockBreedTable, summaryHref } from "../../../lib/screens/flock";
+import { isNotFound, retryUnlessNotFound as retry } from "../../../lib/screens/query-errors";
 import { FOCUS_RING } from "../../shell/NavPill";
 import { useAddDialog } from "../add/AddDialogProvider";
 import { useChoreCompletions } from "../today/ChoreCompletionsProvider";
@@ -31,15 +32,6 @@ import { FlockStrip } from "./FlockStrip";
 import { RecurringChoresCard } from "./RecurringChoresCard";
 
 const TITLE_ID = "flock-title";
-
-type QueryError = { data?: { code?: string } | null } | null | undefined;
-
-/** The flock is someone else's, deleted or missing: a retry won't change that. */
-function isNotFound(error: QueryError): boolean {
-  return error?.data?.code === "NOT_FOUND";
-}
-
-const retry = (count: number, error: QueryError) => !isNotFound(error) && count < 2;
 
 /** Flock at `/app/flocks/[flockId]`: photo, birds / breeds / target, about, the breeds table and recurring chores. */
 export function FlockScreen({ flockId, userId }: { flockId: string; userId: string }) {

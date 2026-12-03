@@ -17,10 +17,12 @@ import { useMemo, type ReactNode } from "react";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { trendChartModel } from "../../../lib/screens/charts";
 import { summaryHref } from "../../../lib/screens/flock";
+import { isNotFound, retryUnlessNotFound as retry } from "../../../lib/screens/query-errors";
 import { shownSummary, summaryChart, summaryMonthFromSearch, summaryTiles } from "../../../lib/screens/summary";
 import { spendingRows } from "../../../lib/screens/trends";
 import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
 import { useCurrentFlock } from "../../shell/CurrentFlockProvider";
+import { ARIA_DISABLED } from "../ui/Buttons";
 import { BreedRatesCard } from "../today/BreedRatesCard";
 import { RangeTiles } from "../today/RangeTiles";
 import { SpendingCard } from "../trends/SpendingCard";
@@ -40,15 +42,6 @@ const CHART_HEIGHT = 150;
 const HALF = "flex min-w-0 flex-[1_1_320px] flex-col *:flex-1";
 /** The month stepper's round 44 px outline buttons. */
 const STEP = `inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-hs-border bg-hs-surface text-hs-primary ${COLOR_TRANSITION}`;
-
-type QueryError = { data?: { code?: string } | null } | null | undefined;
-
-/** The flock is someone else's, deleted or missing: a retry won't change that. */
-function isNotFound(error: QueryError): boolean {
-  return error?.data?.code === "NOT_FOUND";
-}
-
-const retry = (count: number, error: QueryError) => !isNotFound(error) && count < 2;
 
 /**
  * The monthly summary at `/app/flocks/[flockId]/summary?month=MM&year=YYYY`: the month's eggs beside a day-by-day
@@ -162,24 +155,19 @@ function SummaryForDay({
           >
             <LuChevronLeft aria-hidden="true" size={20} strokeWidth={2.2} />
           </Link>
-          {stepper.next ? (
-            <Link
-              href={summaryHref(flockId, stepper.next.month)}
-              aria-label={stepper.next.accessibilityLabel}
-              className={`${STEP} hover:bg-hs-bg ${FOCUS_RING}`}
-            >
-              <LuChevronRight aria-hidden="true" size={20} strokeWidth={2.2} />
-            </Link>
-          ) : (
-            <button
-              type="button"
-              disabled
-              aria-label="Next month"
-              className={`${STEP} cursor-not-allowed opacity-60`}
-            >
-              <LuChevronRight aria-hidden="true" size={20} strokeWidth={2.2} />
-            </button>
-          )}
+          {/* One link whether or not there is a next month: at the current month it is aria-disabled and ignores
+              clicks, so a focused Next keeps focus when stepping lands on today's month. */}
+          <Link
+            href={summaryHref(flockId, stepper.next ? stepper.next.month : m)}
+            aria-label={stepper.next ? stepper.next.accessibilityLabel : "Next month"}
+            aria-disabled={stepper.next ? undefined : true}
+            onClick={(e) => {
+              if (!stepper.next) e.preventDefault();
+            }}
+            className={`${STEP} ${stepper.next ? "hover:bg-hs-bg" : ARIA_DISABLED} ${FOCUS_RING}`}
+          >
+            <LuChevronRight aria-hidden="true" size={20} strokeWidth={2.2} />
+          </Link>
           <ShareButton
             text={view?.shareText ?? ""}
             title={`${flockName}, ${title}`}
@@ -219,7 +207,11 @@ function SummaryForDay({
                 <BreedRatesCard rows={view.breedRows} flockHref={`/app/flocks/${flockId}`} />
               </div>
               <div className={HALF}>
-                <SpendingCard rows={view.spending} total={summary.totalSpent} />
+                <SpendingCard
+                  rows={view.spending}
+                  total={summary.totalSpent}
+                  emptyText="No expenses this month."
+                />
               </div>
             </div>
           </>
