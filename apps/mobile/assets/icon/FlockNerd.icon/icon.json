@@ -1,0 +1,123 @@
+{
+  "color-space-for-untagged-svg-colors": "display-p3",
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.29020,0.45098,0.51765,1.00000",
+          "srgb:0.17255,0.27843,0.32549,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.13333,0.21176,0.24706,1.00000",
+          "srgb:0.07451,0.12157,0.14510,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "hidden": false,
+      "layers": [
+        {
+          "glass": true,
+          "hidden": false,
+          "image-name": "4-glasses.svg",
+          "name": "4-glasses"
+        }
+      ],
+      "lighting": "combined",
+      "name": "4-glasses",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "hidden": false,
+      "layers": [
+        {
+          "glass": true,
+          "hidden": false,
+          "image-name": "3-face.svg",
+          "name": "3-face"
+        }
+      ],
+      "lighting": "combined",
+      "name": "3-face",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.2
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "hidden": false,
+      "layers": [
+        {
+          "glass": true,
+          "hidden": false,
+          "image-name": "2-comb.svg",
+          "name": "2-comb"
+        }
+      ],
+      "lighting": "combined",
+      "name": "2-comb",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "hidden": false,
+      "layers": [
+        {
+          "glass": false,
+          "hidden": false,
+          "image-name": "1-head.svg",
+          "name": "1-head",
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "combined",
+      "name": "1-head",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
