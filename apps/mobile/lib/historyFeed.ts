@@ -53,6 +53,11 @@ function issue(state: FeedState, snapshot: FeedSnapshot, source: SourceName, cau
   };
 }
 
+const anyFetching = (s: FeedSnapshot) => s.eggs.isFetching || s.expenses.isFetching;
+
+/** A source can page further: it has a first page and a next one. */
+const hasMore = (p: PageSnapshot) => p.pages > 0 && p.hasNextPage;
+
 /**
  * The History paging state machine. Every event carries the current snapshot of
  * both page queries and the raw merge, and returns which source (if any) to
@@ -78,22 +83,26 @@ export function feedStep(state: FeedState, e: FeedEvent): StepResult {
       return { state: { ...s, pending: null, stalled: true, endRequested: true }, fetch: null };
     }
     if (src.pages > p.pagesBefore) {
+      // Rows showed: the request (and any repeat endReached while it loaded) is satisfied.
+      if (snapshot.shown > p.shownBefore) return { state: { ...s, pending: null, endRequested: false }, fetch: null };
       s = { ...s, pending: null };
-      if (snapshot.shown > p.shownBefore) return { state: s, fetch: null };
-      if (snapshot.needs) return issue(s, snapshot, snapshot.needs, "auto");
-      return { state: s, fetch: null };
+      const needs = snapshot.needs;
+      if (needs === null || !hasMore(snapshot[needs])) return { state: s, fetch: null };
+      if (anyFetching(snapshot)) return { state: { ...s, endRequested: true }, fetch: null };
+      return issue(s, snapshot, needs, "auto");
     }
-    // Settled with no new page and no error: a concurrent refetch replaced it.
-    s = { ...s, pending: null, endRequested: s.endRequested || p.cause === "end" };
+    // Settled with no new page and no error: a concurrent refetch replaced it. Keep the chain going.
+    s = { ...s, pending: null, endRequested: true };
   }
 
   // 4. Nothing pending.
   if (s.stalled) return { state: s, fetch: null };
-  if (snapshot.eggs.isFetching || snapshot.expenses.isFetching) return { state: s, fetch: null };
+  // fetchNextPage cancels a refetch in flight on its query, so never issue while either source fetches.
+  if (anyFetching(snapshot)) return { state: s, fetch: null };
   const needs = snapshot.needs;
   if (needs === null) return { state: s, fetch: null };
-  // A first page that failed has no data to page from; the screen refetches it.
-  if (snapshot[needs].pages === 0 && snapshot[needs].isError) return { state: s, fetch: null };
+  // A first page that failed has no data to page from (the screen refetches it); a finished source has nothing more.
+  if (!hasMore(snapshot[needs])) return { state: s, fetch: null };
   if (s.endRequested) return issue(s, snapshot, needs, "end");
   if (snapshot.shown === 0) return issue(s, snapshot, needs, "auto");
   return { state: s, fetch: null };
@@ -146,15 +155,20 @@ export function createDeleteRunner<E extends { key: string }>(deps: {
     async run(e) {
       if (running.has(e.key)) return "skipped";
       running.add(e.key);
-      const release = deps.beginSave();
+      let release: (() => void) | null = null;
       try {
         try {
+          release = deps.beginSave();
           await deps.send(e);
         } catch {
           deps.onError(e);
           return "failed";
         }
-        deps.onConfirmed(e);
+        try {
+          deps.onConfirmed(e);
+        } catch {
+          // The server confirmed the delete; carry on to the refresh.
+        }
         try {
           await deps.refresh(e);
         } catch {
@@ -163,7 +177,7 @@ export function createDeleteRunner<E extends { key: string }>(deps: {
         return "done";
       } finally {
         running.delete(e.key);
-        release();
+        release?.();
       }
     },
   };

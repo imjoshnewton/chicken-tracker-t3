@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { InfiniteQueryObserver, QueryClient, type InfiniteData } from "@tanstack/query-core";
+import { InfiniteQueryObserver, QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { entryKey, groupByWeek, mergeHistory, type HistoryEgg, type HistoryExpense } from "./history";
 import {
   createDeleteRunner,
@@ -282,13 +282,48 @@ describe("feedStep", () => {
     let r = step(initialFeedState(KEY), "endReached", snap({ pages: 2 }, {}, 5, "eggs"));
     r = step(r.state, "observe", snap({ pages: 2 }, {}, 5, "eggs"));
     expect(r.fetch).toBe("eggs");
-    // An auto fetch that settles with no growth is not re-requested.
+    // A superseded auto fetch keeps the chain going too.
     let a = step(initialFeedState(KEY), "endReached", snap({ pages: 1 }, {}, 5, "eggs"));
     a = step(a.state, "observe", snap({ pages: 2 }, {}, 5, "eggs"));
     expect(a.state.pending?.cause).toBe("auto");
     a = step(a.state, "observe", snap({ pages: 2 }, {}, 5, "eggs"));
-    expect(a.fetch).toBeNull();
-    expect(a.state.endRequested).toBe(false);
+    expect(a.fetch).toBe("eggs");
+    expect(a.state.pending?.pagesBefore).toBe(2);
+  });
+
+  it("a follow-up fetch never cancels a refresh running on the other source", () => {
+    let r = step(initialFeedState(KEY), "endReached", snap({ pages: 1 }, {}, 5, "eggs"));
+    expect(r.fetch).toBe("eggs");
+    // The eggs page lands with nothing new; expenses now limit but are refreshing.
+    r = step(r.state, "observe", snap({ pages: 2 }, { isFetching: true }, 5, "expenses"));
+    expect(r.fetch).toBeNull();
+    expect(r.state.pending).toBeNull();
+    expect(r.state.endRequested).toBe(true);
+    r = step(r.state, "observe", snap({ pages: 2 }, {}, 5, "expenses"));
+    expect(r.fetch).toBe("expenses");
+    expect(r.state.endRequested).toBe(false);
+  });
+
+  it("never fetches a source that has no next page", () => {
+    // Rule 4.
+    const done = snap({ pages: 1, hasNextPage: false }, {}, 5, "eggs");
+    expect(step(initialFeedState(KEY), "endReached", done).fetch).toBeNull();
+    expect(step(initialFeedState(KEY), "observe", snap({ pages: 1, hasNextPage: false }, {}, 0, "eggs")).fetch).toBeNull();
+    // Rule 3's follow-up.
+    let r = step(initialFeedState(KEY), "endReached", snap({ pages: 1 }, {}, 5, "eggs"));
+    r = step(r.state, "observe", snap({ pages: 2, hasNextPage: false }, {}, 5, "eggs"));
+    expect(r.fetch).toBeNull();
+    expect(r.state.pending).toBeNull();
+  });
+
+  it("a duplicate endReached during a pending page is consumed when the page shows rows", () => {
+    let r = step(initialFeedState(KEY), "endReached", snap({ pages: 1 }, {}, 5, "eggs"));
+    r = step(r.state, "endReached", snap({ pages: 1, isFetching: true, isFetchingNextPage: true }, {}, 5, "eggs"));
+    expect(r.fetch).toBeNull();
+    r = step(r.state, "observe", snap({ pages: 2 }, {}, 9, "eggs"));
+    expect(r.fetch).toBeNull();
+    expect(r.state.endRequested).toBe(false);
+    expect(step(r.state, "observe", snap({ pages: 2 }, {}, 9, "eggs")).fetch).toBeNull();
   });
 
   it("endReached while a refetch runs waits, then fetches once it settles", () => {
@@ -445,6 +480,52 @@ describe("createDeleteRunner", () => {
     expect(await h.runner.run({ key: "egg:a" })).toBe("done");
     expect(h.log).toEqual(["begin", "send egg:a", "confirmed egg:a", "refresh egg:a", "release"]);
     expect(h.releases()).toBe(1);
+  });
+
+  it("a throwing beginSave fails without sending and leaves nothing in flight", async () => {
+    let releases = 0;
+    const errors: string[] = [];
+    const sent: string[] = [];
+    const runner = createDeleteRunner<Item>({
+      send: e => {
+        sent.push(e.key);
+        return Promise.resolve();
+      },
+      beginSave: () => {
+        throw new Error("busy");
+      },
+      onConfirmed: () => {},
+      refresh: () => Promise.resolve(),
+      onError: e => errors.push(e.key),
+    });
+    expect(await runner.run({ key: "egg:a" })).toBe("failed");
+    expect(sent).toEqual([]);
+    expect(errors).toEqual(["egg:a"]);
+    expect(runner.inFlight("egg:a")).toBe(false);
+    expect(releases).toBe(0);
+  });
+
+  it("a throwing onConfirmed still refreshes, releases once and returns done", async () => {
+    let releases = 0;
+    const log: string[] = [];
+    const runner = createDeleteRunner<Item>({
+      send: () => Promise.resolve(),
+      beginSave: () => () => {
+        releases++;
+      },
+      onConfirmed: () => {
+        throw new Error("render");
+      },
+      refresh: e => {
+        log.push(`refresh ${e.key}`);
+        return Promise.resolve();
+      },
+      onError: e => log.push(`error ${e.key}`),
+    });
+    expect(await runner.run({ key: "egg:a" })).toBe("done");
+    expect(log).toEqual(["refresh egg:a"]);
+    expect(releases).toBe(1);
+    expect(runner.inFlight("egg:a")).toBe(false);
   });
 
   it("the guard is set synchronously, before send is called", () => {
