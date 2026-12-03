@@ -12,6 +12,7 @@
  */
 import type { DeletionCompletion } from "@flocknerd/shared";
 import { db as defaultDb } from "@lib/db";
+import { describeError } from "@lib/describe-error";
 import type { DBOrTx } from "@lib/db/types";
 import { photoStore as defaultPhotoStore, type PhotoStore } from "@lib/firebase-admin";
 import {
@@ -53,9 +54,7 @@ const defaultDeps = (): FinisherDeps => ({
 });
 
 /** Only the error's name and message reach the logs: error objects can carry request headers or bodies. */
-function describe(error: unknown): string {
-  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-}
+const describe = describeError;
 
 function isMarker(value: unknown): value is Marker {
   const v = value as Partial<Marker> | null;

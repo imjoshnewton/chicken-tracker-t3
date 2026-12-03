@@ -21,6 +21,7 @@ import {
 } from "@flocknerd/shared";
 import { db } from "@lib/db";
 import { isTombstoned } from "@lib/db-user";
+import { describeError } from "@lib/describe-error";
 import { clerkAdmin as defaultClerkAdmin, type ClerkAdmin } from "@lib/clerk-admin";
 import { AppleRevokeError, appleRevoker as defaultAppleRevoker, type AppleRevoker } from "@lib/apple-revoke";
 import { photoStore as defaultPhotoStore, type PhotoStore } from "@lib/firebase-admin";
@@ -100,7 +101,7 @@ export function createAccountService(deps: AccountDeps) {
     try {
       subjects = (await Promise.all(linkedIds(row).map((id) => deps.clerkAdmin.appleSubjects(id)))).flat();
     } catch (cause) {
-      deps.log("account_apple_lookup_failed", cause);
+      deps.log("account_apple_lookup_failed", { error: describeError(cause) });
       throw failed(cause);
     }
     if (subjects.length === 0) return "not-apple";
@@ -114,7 +115,7 @@ export function createAccountService(deps: AccountDeps) {
       if (cause instanceof AppleRevokeError && cause.kind === "mismatch") {
         throw new TRPCError({ code: "BAD_REQUEST", message: APPLE_ID_MISMATCH, cause });
       }
-      deps.log("apple_revoke_failed", cause);
+      deps.log("apple_revoke_failed", { error: describeError(cause) });
       throw new TRPCError({ code: "BAD_GATEWAY", message: APPLE_REVOKE_FAILED, cause });
     }
   }
@@ -186,12 +187,12 @@ export function createAccountService(deps: AccountDeps) {
           await store.deletePrefix(prefix);
         } catch (cause) {
           swept = false;
-          deps.log("photo_sweep_failed", { userId: marker.userId, prefix, cause });
+          deps.log("photo_sweep_failed", { userId: marker.userId, prefix, error: describeError(cause) });
         }
       }
       if (swept) await store.writeJson(path, { ...current, lastSweptAt: nowIso() });
     } catch (cause) {
-      deps.log("photo_sweep_failed", { userId: marker.userId, cause });
+      deps.log("photo_sweep_failed", { userId: marker.userId, error: describeError(cause) });
     }
   }
 
@@ -232,7 +233,7 @@ export function createAccountService(deps: AccountDeps) {
         const marker = store ? await readMarker(store, userId) : null;
         if (marker) await sweepPhotos(marker);
       } catch (cause) {
-        deps.log("photo_sweep_failed", { userId, cause });
+        deps.log("photo_sweep_failed", { userId, error: describeError(cause) });
       }
       return "done";
     }
@@ -241,14 +242,14 @@ export function createAccountService(deps: AccountDeps) {
     try {
       await deleteClerkUsers(userId, callerClerkId);
     } catch (cause) {
-      deps.log("account_clerk_delete_failed", { userId, cause });
+      deps.log("account_clerk_delete_failed", { userId, error: describeError(cause) });
       throw failed(cause);
     }
 
     try {
       await finalDelete(row);
     } catch (cause) {
-      deps.log("account_final_delete_failed", { userId, cause });
+      deps.log("account_final_delete_failed", { userId, error: describeError(cause) });
       return "scheduled";
     }
     return "done";
@@ -260,7 +261,7 @@ export function createAccountService(deps: AccountDeps) {
       return await fn();
     } catch (cause) {
       if (cause instanceof TRPCError) throw cause;
-      deps.log(event, cause);
+      deps.log(event, { error: describeError(cause) });
       throw failed(cause);
     }
   }
@@ -305,7 +306,7 @@ export function createAccountService(deps: AccountDeps) {
     try {
       await tombstone(row);
     } catch (cause) {
-      deps.log("account_tombstone_failed", { userId: row.id, cause });
+      deps.log("account_tombstone_failed", { userId: row.id, error: describeError(cause) });
       throw failed(cause);
     }
 

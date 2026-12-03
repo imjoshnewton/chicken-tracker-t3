@@ -599,6 +599,73 @@ describe("deleteAccount", () => {
   });
 });
 
+/** Whether a log detail holds an object other than a plain record or array (an Error, a response...). */
+function holdsObjects(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some(holdsObjects);
+  if (Object.getPrototypeOf(value) !== Object.prototype) return true;
+  return Object.values(value).some(holdsObjects);
+}
+
+describe("logging", () => {
+  test("every failure logs `name: message` strings, never the error objects", async () => {
+    // account_delete_failed (the orphan path), with a cause that carries a payload.
+    clerkUsers.add("c9");
+    clerkAdmin.deleteUser.mockImplementationOnce(async () => {
+      throw Object.assign(new Error("clerk c9 down"), { payload: { email: "a@b.co" } });
+    });
+    await trpcError(service.deleteAccount("c9", {}));
+
+    // account_clerk_delete_failed.
+    seed({ id: "u1", clerkId: "c1" });
+    clerkFails.add("c1");
+    await trpcError(service.deleteAccount("c1", {}));
+    clerkFails.clear();
+
+    // account_final_delete_failed (marker), then photo_sweep_failed.
+    seed({ id: "u2", clerkId: "c2" });
+    markerWriteFails = true;
+    await service.deleteAccount("c2", {});
+    markerWriteFails = false;
+    seed({ id: "u3", clerkId: "c3" });
+    prefixDeleteFails = true;
+    await service.deleteAccount("c3", {});
+    prefixDeleteFails = false;
+
+    // apple_revoke_failed and account_apple_lookup_failed.
+    seed({ id: "u4", clerkId: "c4" });
+    appleSubs.c4 = ["apple-A"];
+    revokeResult = async () => {
+      throw new AppleRevokeError("exchange", 500);
+    };
+    await trpcError(service.deleteAccount("c4", { appleAuthorizationCode: "code" }));
+    clerkAdmin.appleSubjects.mockImplementationOnce(async () => {
+      throw new Error("clerk lookup down");
+    });
+    await trpcError(service.deleteAccount("c4", { appleAuthorizationCode: "code" }));
+
+    const logged = log.mock.calls.map((c) => c[0]);
+    for (const event of [
+      "account_delete_failed",
+      "account_clerk_delete_failed",
+      "account_final_delete_failed",
+      "photo_sweep_failed",
+      "apple_revoke_failed",
+      "account_apple_lookup_failed",
+    ]) {
+      expect(logged).toContain(event);
+    }
+    for (const [event, detail] of log.mock.calls) {
+      expect({ event, objects: holdsObjects(detail) || detail instanceof Error }).toEqual({ event, objects: false });
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain("a@b.co");
+    expect(log.mock.calls.find((c) => c[0] === "account_clerk_delete_failed")?.[1]).toEqual({
+      userId: "u1",
+      error: "Error: clerk c1 down",
+    });
+  });
+});
+
 describe("resumeAccountDeletion", () => {
   test("an untombstoned row is PRECONDITION_FAILED and nothing is written", async () => {
     seed({ id: "u1", clerkId: "c1" });
