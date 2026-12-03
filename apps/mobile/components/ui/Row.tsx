@@ -55,7 +55,12 @@ export function Row({
         {title}
       </Text>
       {meta ? (
-        <Text style={[type.label, { fontFamily: fontFamily.body, color: metaColor }]} numberOfLines={1}>
+        <Text
+          style={[type.label, { fontFamily: fontFamily.body, color: metaColor }]}
+          numberOfLines={1}
+          // Capped like chips and segments so the title keeps room at the largest text sizes.
+          maxFontSizeMultiplier={1.4}
+        >
           {meta}
         </Text>
       ) : null}
