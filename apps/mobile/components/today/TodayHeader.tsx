@@ -12,7 +12,8 @@ type TodayHeaderProps = {
   onFlockPress(): void;
   onBellPress(): void;
   onAvatarPress(): void;
-  flockName: string;
+  /** Null while the flock is loading, failed or missing: the title reads "Today" and isn't a button. */
+  flockName: string | null;
   unreadCount: number;
   initial: string | null;
 };
@@ -38,22 +39,33 @@ export function TodayHeader({
         >
           {formatDateOnly(today, "EEEE, MMMM d")}
         </Text>
-        <Pressable
-          onPress={onFlockPress}
-          accessibilityRole="button"
-          accessibilityLabel={flockName}
-          accessibilityHint="Switch or open flock"
-          style={({ pressed }) => [styles.flockButton, pressed && pressedStyle.pressed]}
-        >
+        {flockName === null ? (
           <Text
-            style={[type.screenTitle, styles.flockName, { color: colors.primary }]}
+            accessibilityRole="header"
+            style={[type.screenTitle, styles.plainTitle, { color: colors.primary }]}
             numberOfLines={1}
             maxFontSizeMultiplier={1.4}
           >
-            {flockName}
+            Today
           </Text>
-          <Icon name="chevronDown" size={18} color={colors.primary} strokeWidth={2.5} />
-        </Pressable>
+        ) : (
+          <Pressable
+            onPress={onFlockPress}
+            accessibilityRole="button"
+            accessibilityLabel={flockName}
+            accessibilityHint="Switch or open flock"
+            style={({ pressed }) => [styles.flockButton, pressed && pressedStyle.pressed]}
+          >
+            <Text
+              style={[type.screenTitle, styles.flockName, { color: colors.primary }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.4}
+            >
+              {flockName}
+            </Text>
+            <Icon name="chevronDown" size={18} color={colors.primary} strokeWidth={2.5} />
+          </Pressable>
+        )}
       </View>
       <View style={styles.actions}>
         <IconButton
@@ -87,6 +99,7 @@ const styles = StyleSheet.create({
   date: { fontFamily: fontFamily.bodyMedium },
   flockButton: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, alignSelf: "flex-start" },
   flockName: { flexShrink: 1 },
+  plainTitle: { minHeight: 44, textAlignVertical: "center", lineHeight: 44 },
   actions: { flexDirection: "row", gap: 8 },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   initial: { fontSize: 18 },

@@ -17,12 +17,17 @@ export type Palette = {
   onPrimary: string;
   onPrimaryMuted: string;
   action: string;
+  actionMuted: string;
+  onActionMuted: string;
   onAction: string;
   warm: string;
   warmText: string;
   warmMuted: string;
+  warmSoft: string;
   chartHighlight: string;
   chartAlt: string;
+  chartMid: string;
+  chartSoft: string;
   sage: string;
   success: string;
   sheet: string;
@@ -45,11 +50,16 @@ const light: Palette = {
   onPrimaryMuted: "#D5E3E0",
   action: "#E9C46A", // the one primary button per screen
   onAction: "#24353D",
+  actionMuted: "#F6EBCB", // third breed avatar
+  onActionMuted: "#6B5416",
   warm: "#B5553D", // add button, unread dot, target line, expense bars
-  warmText: "#A8533F", // expense amounts, due labels, destructive text
+  warmText: "#A6513D", // expense amounts, due labels, destructive text
   warmMuted: "#F8E9E3", // expense icon badge
+  warmSoft: "#C98F7F", // second spending bar
   chartHighlight: "#385968", // best-day bar
   chartAlt: "#6F9690", // third breed bar
+  chartMid: "#5C8A83", // Summary breed bar 2
+  chartSoft: "#84A8A3", // Summary breed bar 3
   sage: "#84A8A3", // chart bars, checkbox outline
   success: "#44706A", // completed checkbox, switch on
   sheet: "#FEF9F6", // bottom sheet background
@@ -72,11 +82,16 @@ const dark: Palette = {
   onPrimaryMuted: "#D5E3E0",
   action: "#E9C46A",
   onAction: "#24353D",
+  actionMuted: "#3D3620",
+  onActionMuted: "#E9C46A",
   warm: "#D9836C",
   warmText: "#E39A85",
   warmMuted: "#40302C",
+  warmSoft: "#C98F7F",
   chartHighlight: "#E9C46A",
   chartAlt: "#6F9690",
+  chartMid: "#5C8A83",
+  chartSoft: "#84A8A3",
   sage: "#6F9690",
   success: "#6FA89F",
   sheet: "#18272E",

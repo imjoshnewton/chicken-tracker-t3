@@ -88,9 +88,11 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
     inFlight.current = true;
     setBusy(true);
     const release = beginSave();
+    let ok = false;
     try {
       try {
         await request();
+        ok = true;
       } catch {
         showErrorToast(failure);
         return;
@@ -101,7 +103,7 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
     } finally {
       inFlight.current = false;
       setBusy(false);
-      release();
+      release(ok ? "ok" : "failed");
     }
   };
 

@@ -171,6 +171,7 @@ export const AddSheet = forwardRef<{ present(): void }>(function AddSheet(_props
     setSaving(true);
     setShowPicker(false);
     const release = beginSave();
+    let ok = false;
     try {
       try {
         await createExpense.mutateAsync({
@@ -180,6 +181,7 @@ export const AddSheet = forwardRef<{ present(): void }>(function AddSheet(_props
           category: captured.category,
           ...(captured.memo ? { memo: captured.memo } : {}),
         });
+        ok = true;
       } catch {
         showErrorToast("Couldn't save the expense. Try again.");
         return;
@@ -200,7 +202,7 @@ export const AddSheet = forwardRef<{ present(): void }>(function AddSheet(_props
         inFlight.current = null;
         setSaving(false);
       }
-      release();
+      release(ok ? "ok" : "failed");
     }
   };
 

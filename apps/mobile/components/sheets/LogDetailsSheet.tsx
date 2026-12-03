@@ -227,6 +227,7 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
     setSaving(true);
     setShowPicker(false);
     const release = beginSave();
+    let ok = false;
     try {
       try {
         await createLog.mutateAsync({
@@ -236,6 +237,7 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
           ...(captured.breedId ? { breedId: captured.breedId } : {}),
           ...(captured.notes ? { notes: captured.notes } : {}),
         });
+        ok = true;
       } catch {
         showErrorToast("Couldn't log eggs. Try again.");
         return;
@@ -258,7 +260,7 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
         inFlight.current = null;
         setSaving(false);
       }
-      release();
+      release(ok ? "ok" : "failed");
     }
   };
 

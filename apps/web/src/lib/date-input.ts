@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { format } from "date-fns";
-import { isDateOnly } from "@flocknerd/shared";
+import { isDateOnly, isMonthString, monthOfDateOnly } from "@flocknerd/shared";
 
 export { utcTimestamp } from "@flocknerd/shared";
 
@@ -22,3 +22,13 @@ export const dateRangeInput = z
     to: z.string().refine(isDateOnly),
   })
   .refine((v) => v.from < v.to);
+
+/** A flock, a `YYYY-MM` month (never after the client's current month) and the client's today. */
+export const monthSummaryInput = z
+  .object({
+    flockId: z.string(),
+    month: z.string().refine(isMonthString),
+    today: z.string().refine(isDateOnly),
+  })
+  // Object refines run even when a field failed, so guard `today` before deriving its month.
+  .refine((v) => isDateOnly(v.today) && v.month <= monthOfDateOnly(v.today));
