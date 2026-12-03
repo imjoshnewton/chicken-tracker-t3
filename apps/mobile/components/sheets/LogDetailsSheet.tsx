@@ -12,7 +12,7 @@ import { DateRow } from "./DateRow";
 
 export type LoggedDetails = { flockId: string; date: DateOnly; count: number; totalBefore: number };
 
-type Breed = { id: string; name: string | null; breed: string };
+export type Breed = { id: string; name: string | null; breed: string };
 
 type LogDetailsSheetProps = {
   today: DateOnly;
@@ -24,7 +24,7 @@ type LogDetailsSheetProps = {
   dayTotal(date: DateOnly): number;
 };
 
-type Draft = { count: number; date: DateOnly; breedId: string | null; notes: string };
+export type Draft = { count: number; date: DateOnly; breedId: string | null; notes: string };
 
 type FormProps = {
   draft: Draft;
@@ -43,7 +43,7 @@ type FormProps = {
 const MAX_COUNT = 999;
 
 // Rendered inside the Sheet portal: everything arrives as props from LogDetailsSheet's body.
-function DetailsForm({
+export function DetailsForm({
   draft,
   today,
   breeds,

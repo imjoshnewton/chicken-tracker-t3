@@ -1,3 +1,4 @@
+import { addDaysDateOnly, dateOnlyToLocalDate, type DateOnly } from "@flocknerd/shared";
 import { Redirect } from "expo-router";
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -18,6 +19,25 @@ import {
   UndoToast,
   type SheetHandle,
 } from "../../components/ui";
+import { ExpenseForm } from "../../components/sheets/AddSheet";
+import { DetailsForm, type Draft as DetailsDraft } from "../../components/sheets/LogDetailsSheet";
+import { ChoresCard } from "../../components/today/ChoresCard";
+import { CountPadSheet } from "../../components/today/CountPadSheet";
+import { EggHero } from "../../components/today/EggHero";
+import { TodayHeader } from "../../components/today/TodayHeader";
+import { WeekCard } from "../../components/today/WeekCard";
+import { useToday } from "../../hooks/useToday";
+import { emptyExpenseDraft, type ExpenseDraft } from "../../lib/addDraft";
+import type { CompletionState } from "../../lib/choreCompletions";
+import { utcTimestamp } from "../../lib/choreRows";
+import { logStatus } from "../../lib/logStatus";
+import {
+  buildDailySeries,
+  buildWeekChart,
+  choresForToday,
+  weekPercent,
+  type ChoreTask,
+} from "../../lib/today";
 import { useAppearance, useTheme } from "../../providers/ThemeProvider";
 
 type Range = "7d" | "30d" | "90d" | "1y";
@@ -107,6 +127,8 @@ function Gallery() {
               />
             ))}
           </View>
+
+          <TodayKit section={section} />
 
           {section("IconButton")}
           <View style={styles.wrap}>
@@ -371,7 +393,155 @@ function Gallery() {
   );
 }
 
+/** A UTC timestamp for local noon on `day`, the shape chores arrive in from the server. */
+const noonOn = (day: DateOnly) => {
+  const d = dateOnlyToLocalDate(day);
+  d.setHours(12);
+  return utcTimestamp(d);
+};
+
+/**
+ * The Today screen's pieces and the Add / details / count sheets' forms with fixture props.
+ * Nothing here touches the network or the current-flock context.
+ */
+function TodayKit({ section }: { section(title: string): React.ReactNode }) {
+  const today = useToday();
+  const [narrow, setNarrow] = useState(false);
+  const [count, setCount] = useState(6);
+  const [choreStates, setChoreStates] = useState<Record<string, CompletionState>>({ k3: "undoable" });
+  const pad = useRef<SheetHandle>(null);
+  const addRef = useRef<SheetHandle>(null);
+  const detailsRef = useRef<SheetHandle>(null);
+  const [expense, setExpense] = useState<ExpenseDraft>(() => emptyExpenseDraft("gallery"));
+  const [expensePicker, setExpensePicker] = useState(false);
+  const [details, setDetails] = useState<DetailsDraft>({ count: 6, date: today, breedId: null, notes: "" });
+  const [detailsPicker, setDetailsPicker] = useState(false);
+
+  const tasks: ChoreTask[] = [
+    { id: "k1", title: "Overdue chore", dueDate: noonOn(addDaysDateOnly(today, -2)), recurrence: null, completed: false, completedAt: null },
+    { id: "k2", title: "Daily chore", dueDate: noonOn(today), recurrence: "daily", completed: false, completedAt: null },
+    { id: "k3", title: "Ticked, can undo", dueDate: noonOn(today), recurrence: "weekly", completed: false, completedAt: null },
+    { id: "k4", title: "Done chore", dueDate: noonOn(today), recurrence: null, completed: true, completedAt: noonOn(today) },
+  ];
+  const series = buildDailySeries(
+    [5, 7, 6, 8, 7, 6, 0].flatMap((total, i) => (i === 2 ? [] : [{ date: addDaysDateOnly(today, i - 7), total }])),
+    today,
+    8,
+  );
+  const base = { flockId: "gallery", today, count, justLogged: null };
+  const readouts = { yesterday: 6, average: 5.6, target: 8 };
+  const breeds = [
+    { id: "b1", name: null, breed: "Breed one" },
+    { id: "b2", name: "Named breed", breed: "Breed two" },
+  ];
+
+  return (
+    <View style={[styles.kit, narrow && styles.narrow]}>
+      {section("Today (fixtures)")}
+      <View style={styles.wrap}>
+        <Chip label={narrow ? "320 pt: on" : "320 pt: off"} selected={narrow} onPress={() => setNarrow((v) => !v)} />
+      </View>
+      <TodayHeader
+        today={today}
+        flockName="Sample flock"
+        unreadCount={2}
+        initial="S"
+        onFlockPress={noop}
+        onBellPress={noop}
+        onAvatarPress={noop}
+      />
+      <EggHero
+        count={count}
+        onChange={setCount}
+        onOpenPad={() => pad.current?.present()}
+        readouts={readouts}
+        status={logStatus({ ...base, todayTotal: 0, todayHasLogs: false })}
+        onLog={noop}
+        logging={false}
+        onAddDetails={() => {
+          setDetails({ count, date: today, breedId: null, notes: "" });
+          detailsRef.current?.present();
+        }}
+      />
+      <ChoresCard
+        items={choresForToday(tasks, today)}
+        states={choreStates}
+        onToggle={(t) =>
+          setChoreStates((s) => {
+            const next = { ...s };
+            if (next[t.id]) delete next[t.id];
+            else next[t.id] = "undoable";
+            return next;
+          })
+        }
+        onOpen={noop}
+      />
+      <WeekCard bars={buildWeekChart(series, count, 8)} percent={weekPercent(series, 8)} />
+      <PrimaryButton label="Add sheet (expense form)" tone="primary" onPress={() => addRef.current?.present()} />
+
+      {section("EggHero, logged just now")}
+      <EggHero
+        count={0}
+        onChange={noop}
+        onOpenPad={noop}
+        readouts={readouts}
+        status={logStatus({
+          ...base,
+          count: 0,
+          todayTotal: 7,
+          todayHasLogs: true,
+          justLogged: { flockId: "gallery", date: today, count: 7, totalAfter: 7 },
+        })}
+        onLog={noop}
+        logging={false}
+        onAddDetails={noop}
+      />
+      {section("EggHero, saving")}
+      <EggHero
+        count={count}
+        onChange={noop}
+        onOpenPad={noop}
+        readouts={{ ...readouts, target: null }}
+        status={logStatus({ ...base, todayTotal: 0, todayHasLogs: false })}
+        onLog={noop}
+        logging
+        onAddDetails={noop}
+      />
+
+      <CountPadSheet ref={pad} value={count} onSubmit={setCount} />
+      <Sheet ref={addRef} title="Add to Sample flock" onDismiss={() => setExpensePicker(false)}>
+        <ExpenseForm
+          draft={expense}
+          today={today}
+          saving={false}
+          showPicker={expensePicker}
+          onPatch={(p) => setExpense((d) => ({ ...d, ...p }))}
+          onTogglePicker={(open) => setExpensePicker((v) => open ?? !v)}
+          onSave={() => addRef.current?.dismiss()}
+        />
+      </Sheet>
+      <Sheet ref={detailsRef} title="Add details" onDismiss={() => setDetailsPicker(false)}>
+        <DetailsForm
+          draft={details}
+          today={today}
+          breeds={breeds}
+          saving={false}
+          showPicker={detailsPicker}
+          onCount={(n) => setDetails((d) => ({ ...d, count: Math.max(0, Math.min(999, n)) }))}
+          onDate={(date) => setDetails((d) => ({ ...d, date }))}
+          onTogglePicker={(open) => setDetailsPicker((v) => open ?? !v)}
+          onBreed={(breedId) => setDetails((d) => ({ ...d, breedId }))}
+          onNotes={(notes) => setDetails((d) => ({ ...d, notes }))}
+          onSave={() => detailsRef.current?.dismiss()}
+        />
+      </Sheet>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  kit: { gap: 12 },
+  narrow: { width: 280, alignSelf: "center" },
   wrap: {
     flexDirection: "row",
     flexWrap: "wrap",
