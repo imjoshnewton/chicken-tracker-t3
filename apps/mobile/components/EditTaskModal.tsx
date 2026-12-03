@@ -22,6 +22,7 @@ import {
   type DateOnly,
 } from "@flocknerd/shared";
 import { trpc } from "../lib/trpc";
+import { nextDueDate } from "../lib/taskDue";
 import { showErrorToast } from "../lib/toast";
 import { useCurrentFlock } from "../providers/CurrentFlockProvider";
 import { useTheme } from "../providers/ThemeProvider";
@@ -94,7 +95,8 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
       id: task.id,
       title: title.trim(),
       description: description.trim(),
-      dueDate: dateOnlyToLocalDate(dueDay),
+      // Same day: the stored instant goes back unchanged. New day: same local time of day on it.
+      dueDate: nextDueDate(task.dueDate, dueDay),
       recurrence,
       status: task.completed ? "Complete" : "Incomplete",
       completed: task.completed ?? false,
