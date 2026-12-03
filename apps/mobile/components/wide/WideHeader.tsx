@@ -19,7 +19,7 @@ export function WideHeader({ title, subtitle, onTitlePress, titleLabel, actions 
   const h1 = (
     <Text
       accessibilityRole={onTitlePress ? undefined : "header"}
-      style={[type.screenTitle, { color: colors.primary }]}
+      style={[type.wideTitle, { color: colors.primary }]}
       numberOfLines={1}
       maxFontSizeMultiplier={1.4}
     >
