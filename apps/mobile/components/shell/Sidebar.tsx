@@ -1,41 +1,19 @@
-import { router, useGlobalSearchParams, useRootNavigationState, useSegments, type Href } from "expo-router";
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import AddFlockModal from "../AddFlockModal";
 import { fontFamily } from "../../constants/theme";
+import { useWideNav } from "../../hooks/useWideNav";
 import { SIDEBAR_WIDTH } from "../../lib/layout";
 import { trpc } from "../../lib/trpc";
-import {
-  TABS,
-  appStackRootIsTabs,
-  flockSwitchPlan,
-  sidebarNavPlan,
-  wideNavKey,
-  type NavKey,
-  type NavPlan,
-} from "../../lib/wideNav";
+import type { NavKey } from "../../lib/wideNav";
 import { useAddSheet } from "../../providers/AddSheetProvider";
 import { useCurrentFlock } from "../../providers/CurrentFlockProvider";
+import { useSidebarSheets } from "../../providers/SidebarSheetsProvider";
 import { useTheme } from "../../providers/ThemeProvider";
-import { FlockSwitcherSheet } from "../sheets/FlockSwitcherSheet";
 import { Icon, type IconName } from "../ui/Icon";
 import { pressedStyle } from "../ui/pressed";
-import type { SheetHandle } from "../ui/Sheet";
 import { LogoMark } from "./LogoMark";
-
-/**
- * Runs a sidebar plan on the (app) stack: pop to its first entry (the existing tabs, so tab state survives), make
- * that the tabs if a cold deep link left something else there, then switch tab or push.
- */
-function runNavPlan(plan: NavPlan, rootIsTabs: boolean) {
-  if (plan.kind === "none") return;
-  if (router.canDismiss()) router.dismissAll();
-  if (!rootIsTabs) router.replace(TABS as Href);
-  if (plan.kind === "tab") router.navigate(plan.href as Href);
-  else router.push(plan.href as Href);
-}
 
 const PRIMARY: { key: NavKey; label: string; icon: IconName }[] = [
   { key: "today", label: "Today", icon: "today" },
@@ -51,20 +29,23 @@ type NavPillProps = {
   onPress(): void;
   accessibilityLabel?: string;
   trailing?: ReactNode;
+  disabled?: boolean;
 };
 
-function NavPill({ label, icon, active, onPress, accessibilityLabel, trailing }: NavPillProps) {
+function NavPill({ label, icon, active, onPress, accessibilityLabel, trailing, disabled = false }: NavPillProps) {
   const { colors, hero } = useTheme();
   const fg = active ? hero.text : colors.textAccent;
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ selected: active }}
+      accessibilityState={{ selected: active, disabled }}
       style={({ pressed }) => [
         styles.pill,
         active && { backgroundColor: hero.bg },
+        disabled && styles.pillDisabled,
         pressed && pressedStyle.pressed,
       ]}
     >
@@ -87,18 +68,9 @@ export function Sidebar() {
   const { top, bottom } = useSafeAreaInsets();
   const { flockId, flock, isLoading } = useCurrentFlock();
   const { open: openAdd } = useAddSheet();
-  const segments = useSegments();
-  const params = useGlobalSearchParams<{ flockId?: string }>();
-  const rootState = useRootNavigationState();
+  const { openSwitcher } = useSidebarSheets();
+  const { active, go } = useWideNav();
   const unreadQuery = trpc.auth.getUserUnreadNotifications.useQuery(undefined, { refetchInterval: 30000 });
-  const switcher = useRef<SheetHandle>(null);
-  const [showAddFlock, setShowAddFlock] = useState(false);
-
-  const active = wideNavKey(segments);
-  const routeFlockId = typeof params.flockId === "string" ? params.flockId : null;
-  const rootIsTabs = appStackRootIsTabs(rootState as Parameters<typeof appStackRootIsTabs>[0]);
-  const go = (target: NavKey, currentFlockId: string | null = flockId) =>
-    runNavPlan(sidebarNavPlan({ key: active, flockId: routeFlockId }, target, currentFlockId), rootIsTabs);
 
   const unread = unreadQuery.data?.length ?? 0;
   const flockName = flock?.name ?? (isLoading ? "Loading…" : "No flock yet");
@@ -108,6 +80,7 @@ export function Sidebar() {
     <View style={[styles.sidebar, { backgroundColor: colors.surface, borderRightColor: colors.border }]}>
       <ScrollView
         accessibilityRole="menu"
+        accessibilityLabel="Main navigation"
         contentContainerStyle={[styles.content, { paddingTop: top + 24, paddingBottom: bottom + 16 }]}
         showsVerticalScrollIndicator={false}
       >
@@ -128,7 +101,7 @@ export function Sidebar() {
         </Pressable>
 
         <Pressable
-          onPress={() => switcher.current?.present()}
+          onPress={openSwitcher}
           accessibilityRole="button"
           accessibilityLabel={switcherLabel}
           style={({ pressed }) => [
@@ -156,6 +129,7 @@ export function Sidebar() {
               icon={item.icon}
               active={active === item.key}
               onPress={() => go(item.key)}
+              disabled={item.key === "flock" && !flockId}
             />
           ))}
         </View>
@@ -204,14 +178,6 @@ export function Sidebar() {
           />
         </View>
       </ScrollView>
-
-      <FlockSwitcherSheet
-        ref={switcher}
-        onOpenFlock={(id) => go("flock", id)}
-        onAddFlock={() => setShowAddFlock(true)}
-        onSelected={(id) => runNavPlan(flockSwitchPlan(segments, id, routeFlockId), rootIsTabs)}
-      />
-      <AddFlockModal visible={showAddFlock} onClose={() => setShowAddFlock(false)} />
     </View>
   );
 }
@@ -244,6 +210,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   pillLabel: { flex: 1, fontSize: 15 },
+  pillDisabled: { opacity: 0.4 },
   add: {
     flexDirection: "row",
     alignItems: "center",
