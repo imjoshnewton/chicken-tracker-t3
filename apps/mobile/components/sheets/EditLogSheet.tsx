@@ -1,4 +1,4 @@
-import { type DateOnly } from "@flocknerd/shared";
+import { EGG_COUNT_MAX, type DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
 import { AccessibilityInfo, type TextInput } from "react-native";
@@ -21,7 +21,7 @@ import { showErrorToast, showSuccessToast } from "../../lib/toast";
 import { trpc } from "../../lib/trpc";
 import { useCurrentFlock } from "../../providers/CurrentFlockProvider";
 import { Sheet, type SheetHandle } from "../ui";
-import { DetailsForm, MAX_COUNT, type Draft } from "./LogDetailsSheet";
+import { DetailsForm, type Draft } from "./LogDetailsSheet";
 
 export type EditLogSheetHandle = { present(t: LogEditTarget): void };
 
@@ -78,7 +78,7 @@ export const EditLogSheet = forwardRef<EditLogSheetHandle, EditLogSheetProps>(fu
   const setCount = useCallback((n: number) => {
     // Changes made while the save is in flight would be lost when the sheet closes, so none are taken.
     if (inFlight.current) return;
-    const next = Math.max(0, Math.min(MAX_COUNT, Math.round(n)));
+    const next = Math.max(0, Math.min(EGG_COUNT_MAX, Math.round(n)));
     if (next === countRef.current) return;
     countRef.current = next;
     setDraft((d) => ({ ...d, count: next }));

@@ -1,5 +1,5 @@
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
-import { type DateOnly } from "@flocknerd/shared";
+import { EGG_COUNT_MAX, type DateOnly } from "@flocknerd/shared";
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState, type RefObject } from "react";
 import { AccessibilityInfo, StyleSheet, Text, View, type TextInput } from "react-native";
 
@@ -48,8 +48,6 @@ type FormProps = {
   /** So a notes error can move focus to the field. */
   notesRef?: RefObject<TextInput | null>;
 };
-
-export const MAX_COUNT = 999;
 
 // Takes React Native's TextInput props and forwards its ref; typed as one so `notesRef` lines up.
 const NotesInput = BottomSheetTextInput as unknown as typeof TextInput;
@@ -105,7 +103,7 @@ export function DetailsForm({
           icon="plus"
           size={44}
           onPress={() => onCount(count + 1)}
-          disabled={saving || count >= MAX_COUNT}
+          disabled={saving || count >= EGG_COUNT_MAX}
           accessibilityLabel="One more egg"
         />
       </View>
@@ -208,12 +206,12 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
         if (inFlight.current) return;
         // Every presentation starts a fresh draft.
         setDraft({
-          count: Math.max(0, Math.min(MAX_COUNT, Math.round(latest.current.initialCount))),
+          count: Math.max(0, Math.min(EGG_COUNT_MAX, Math.round(latest.current.initialCount))),
           date: latest.current.today,
           breedId: null,
           notes: "",
         });
-        countRef.current = Math.max(0, Math.min(MAX_COUNT, Math.round(latest.current.initialCount)));
+        countRef.current = Math.max(0, Math.min(EGG_COUNT_MAX, Math.round(latest.current.initialCount)));
         setShowPicker(false);
         sheet.current?.present();
       },
@@ -225,7 +223,7 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
   const setCount = useCallback((n: number) => {
     // Changes made while the save is in flight would be dropped when the sheet closes, so none are taken.
     if (inFlight.current) return;
-    const next = Math.max(0, Math.min(MAX_COUNT, Math.round(n)));
+    const next = Math.max(0, Math.min(EGG_COUNT_MAX, Math.round(n)));
     if (next === countRef.current) return;
     countRef.current = next;
     setDraft((d) => ({ ...d, count: next }));
