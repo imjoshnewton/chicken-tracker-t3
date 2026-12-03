@@ -1,0 +1,372 @@
+import {
+  ONBOARDING_NO_FLOCK_MESSAGE,
+  ONBOARDING_STEP_COUNT,
+  PRIMARY_GOAL_OPTIONS,
+  SETUP_INTENT_OPTIONS,
+  STEP_SAVE_FAILED,
+  STEP_TRANSITION_FAILED,
+  clampOnboardingStep,
+} from "@flocknerd/shared";
+
+import type { OnboardingState } from "./freshQuery";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Navigation
+
+/** `screenStep` is the screen shown; `unlockedStep` is the furthest step the server has reached (a ceiling). */
+export type OnboardingNav = { screenStep: number; unlockedStep: number };
+
+export type OnboardingNavEvent =
+  | { type: "load"; unlockedStep: number }
+  | { type: "saved"; unlockedStep: number }
+  | { type: "back" }
+  | { type: "reset" };
+
+/**
+ * The first load picks up at the server's step; a save moves one step on from the screen's own step (never to the
+ * returned ceiling, so Back several steps then Continue walks forward one at a time); a reset goes back to the
+ * flock step at most.
+ */
+export function onboardingNav(s: OnboardingNav | null, e: OnboardingNavEvent): OnboardingNav | null {
+  if (e.type === "load") {
+    const step = clampOnboardingStep(e.unlockedStep);
+    if (s === null) return { screenStep: step, unlockedStep: step };
+    return { ...s, unlockedStep: Math.max(s.unlockedStep, step) };
+  }
+  if (s === null) return null;
+  switch (e.type) {
+    case "saved":
+      return {
+        screenStep: Math.min(s.screenStep + 1, ONBOARDING_STEP_COUNT),
+        unlockedStep: Math.max(s.unlockedStep, clampOnboardingStep(e.unlockedStep)),
+      };
+    case "back":
+      return { ...s, screenStep: Math.max(1, s.screenStep - 1) };
+    case "reset":
+      return { screenStep: Math.min(s.screenStep, 2), unlockedStep: 2 };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// One step's save
+
+export type RunnerPhase = "idle" | "sending" | "transitioning" | "saved" | "done";
+export type RunResult = "done" | "sendFailed" | "transitionFailed" | "ignored";
+
+export type StepRunner<R> = {
+  submit(send: () => Promise<R>, transition: (r: R) => Promise<void>): Promise<RunResult>;
+  phase(): RunnerPhase;
+  lastError(): unknown;
+};
+
+/**
+ * One write per press, and never a second write for a save that landed: the phase is set synchronously before
+ * anything is awaited. A save whose transition failed (`saved`) retries only the transition with the stored result.
+ */
+export function createStepRunner<R>(): StepRunner<R> {
+  let phase: RunnerPhase = "idle";
+  let stored: { r: R } | null = null;
+  let error: unknown = null;
+
+  return {
+    async submit(send, transition) {
+      if (phase === "sending" || phase === "transitioning" || phase === "done") return "ignored";
+      if (phase === "idle") {
+        phase = "sending";
+        try {
+          stored = { r: await send() };
+        } catch (e) {
+          phase = "idle";
+          error = e;
+          return "sendFailed";
+        }
+      }
+      phase = "transitioning";
+      try {
+        await transition(stored!.r);
+      } catch (e) {
+        phase = "saved";
+        error = e;
+        return "transitionFailed";
+      }
+      phase = "done";
+      return "done";
+    },
+    phase: () => phase,
+    lastError: () => error,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The flow
+
+/** The part of the onboarding state the flow reads. */
+export type FlowReadState = Pick<OnboardingState, "flockMissing" | "unlockedStep">;
+
+export type OnboardingFlowDeps = {
+  /** A fresh read that rejects on failure (`fetchOnboardingState`): cached data never stands in. */
+  fetchState(): Promise<FlowReadState>;
+  resetFlock(): Promise<unknown>;
+  toast(message: string): void;
+};
+
+export type OnboardingFlowState = {
+  nav: OnboardingNav | null;
+  /** The current screen's runner. */
+  phase: RunnerPhase;
+  error: string | null;
+  fieldErrors: Record<string, string>;
+  busy: boolean;
+  holdContent: boolean;
+  recovering: boolean;
+  recoveryFailed: boolean;
+};
+
+export type StepSave = () => Promise<{ unlockedStep: number }>;
+
+export type OnboardingFlow = {
+  state(): OnboardingFlowState;
+  subscribe(fn: () => void): () => void;
+  load(s: FlowReadState): void;
+  submit(send: StepSave): Promise<RunResult>;
+  submitFinish(send: StepSave, finish: () => Promise<void>): Promise<RunResult>;
+  back(): boolean;
+  setFieldErrors(errors: Record<string, string>): void;
+  busy(): boolean;
+  holdContent(): boolean;
+  recovering(): Promise<boolean> | null;
+  recoveryFailed(): boolean;
+  retryRecovery(): Promise<boolean>;
+};
+
+type Entry = { runner: StepRunner<{ unlockedStep: number }>; epoch: number };
+
+/**
+ * Everything about saving onboarding steps, kept above the step content so a remounted step (or a gate refetch)
+ * never loses a save in progress. One runner per screen; a missing-flock recovery bumps the epoch, drops the
+ * flock-dependent runners (2–5) and ignores anything a runner from an earlier epoch would still do.
+ */
+export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
+  let nav: OnboardingNav | null = null;
+  let error: string | null = null;
+  let fieldErrors: Record<string, string> = {};
+  let epoch = 0;
+  let recovering: Promise<boolean> | null = null;
+  let recoveryFailed = false;
+  const runners = new Map<number, Entry>();
+  const listeners = new Set<() => void>();
+  let snapshot: OnboardingFlowState;
+
+  const currentPhase = (): RunnerPhase => (nav ? (runners.get(nav.screenStep)?.runner.phase() ?? "idle") : "idle");
+  const busy = () => recovering !== null || currentPhase() === "sending" || currentPhase() === "transitioning";
+  const holdContent = () => busy() || currentPhase() === "saved";
+
+  const build = (): OnboardingFlowState => ({
+    nav,
+    phase: currentPhase(),
+    error,
+    fieldErrors,
+    busy: busy(),
+    holdContent: holdContent(),
+    recovering: recovering !== null,
+    recoveryFailed,
+  });
+  snapshot = build();
+
+  const notify = () => {
+    snapshot = build();
+    listeners.forEach((l) => l());
+  };
+
+  /** Moves the screen; arriving on a screen whose save finished (or landed) gives it a fresh runner. */
+  const dispatch = (e: OnboardingNavEvent) => {
+    const before = nav?.screenStep;
+    nav = onboardingNav(nav, e);
+    if (nav && nav.screenStep !== before) {
+      error = null;
+      fieldErrors = {};
+      const phase = runners.get(nav.screenStep)?.runner.phase();
+      if (phase === "done" || phase === "saved") runners.delete(nav.screenStep);
+    }
+  };
+
+  const runRecovery = (body: () => Promise<void>): Promise<boolean> => {
+    let finish!: (v: boolean) => void;
+    const promise = new Promise<boolean>((r) => {
+      finish = r;
+    });
+    // Stored before anything else, so every concurrent caller joins this one.
+    recovering = promise;
+    epoch++;
+    for (const step of [...runners.keys()]) if (step >= 2) runners.delete(step);
+    error = null;
+    fieldErrors = {};
+    notify();
+    void (async () => {
+      try {
+        await body();
+        dispatch({ type: "reset" });
+        recoveryFailed = false;
+        deps.toast(ONBOARDING_NO_FLOCK_MESSAGE);
+      } catch {
+        recoveryFailed = true;
+      }
+      recovering = null;
+      notify();
+      finish(true);
+    })();
+    return promise;
+  };
+
+  /** True when the flock was missing (handled, or failed into the error view): the caller then does nothing more. */
+  const recover = (s: FlowReadState): Promise<boolean> => {
+    if (recovering) return recovering;
+    if (!s.flockMissing) return Promise.resolve(false);
+    return runRecovery(async () => {
+      await deps.resetFlock();
+      await deps.fetchState();
+    });
+  };
+
+  const onSendFailed = async (e: unknown, entry: Entry) => {
+    const code = (e as { data?: { code?: unknown } | null } | null)?.data?.code;
+    if (code === "PRECONDITION_FAILED" || code === "NOT_FOUND") {
+      try {
+        const s = await deps.fetchState();
+        if (entry.epoch !== epoch) return;
+        if (await recover(s)) return;
+      } catch {
+        // The read failed too: a save failure.
+      }
+    }
+    if (entry.epoch !== epoch) return;
+    error = STEP_SAVE_FAILED;
+  };
+
+  const stepTransition = (entry: Entry) => async (r: { unlockedStep: number }) => {
+    if (entry.epoch !== epoch) return;
+    notify();
+    const s = await deps.fetchState();
+    if (entry.epoch !== epoch) return;
+    if (await recover(s)) return;
+    if (entry.epoch !== epoch) return;
+    dispatch({ type: "saved", unlockedStep: r.unlockedStep });
+  };
+
+  const run = async (
+    send: StepSave,
+    transition: (entry: Entry) => (r: { unlockedStep: number }) => Promise<void>,
+  ): Promise<RunResult> => {
+    if (recovering || recoveryFailed || !nav) return "ignored";
+    const screen = nav.screenStep;
+    let entry = runners.get(screen);
+    if (!entry) {
+      entry = { runner: createStepRunner(), epoch };
+      runners.set(screen, entry);
+    }
+    const phase = entry.runner.phase();
+    if (phase === "sending" || phase === "transitioning" || phase === "done") return "ignored";
+    const e = entry;
+    error = null;
+    fieldErrors = {};
+    const result = e.runner.submit(
+      () => {
+        notify();
+        return send();
+      },
+      (r) => {
+        if (e.epoch !== epoch) return Promise.resolve();
+        notify();
+        return transition(e)(r);
+      },
+    );
+    notify();
+    const outcome = await result;
+    if (e.epoch !== epoch) return outcome;
+    if (outcome === "sendFailed") await onSendFailed(e.runner.lastError(), e);
+    else if (outcome === "transitionFailed" && e.epoch === epoch) error = STEP_TRANSITION_FAILED;
+    notify();
+    return outcome;
+  };
+
+  return {
+    state: () => snapshot,
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+    load(s) {
+      dispatch({ type: "load", unlockedStep: s.unlockedStep });
+      notify();
+      void recover(s);
+    },
+    submit: (send) => run(send, stepTransition),
+    submitFinish: (send, finish) =>
+      run(send, (entry) => async () => {
+        if (entry.epoch !== epoch) return;
+        await finish();
+      }),
+    back() {
+      if (recovering || !nav) return false;
+      const phase = currentPhase();
+      if (phase === "sending" || phase === "transitioning") return false;
+      dispatch({ type: "back" });
+      notify();
+      return true;
+    },
+    setFieldErrors(errors) {
+      fieldErrors = errors;
+      notify();
+    },
+    busy,
+    holdContent,
+    recovering: () => recovering,
+    recoveryFailed: () => recoveryFailed,
+    retryRecovery() {
+      if (recovering) return recovering;
+      if (!recoveryFailed) return Promise.resolve(false);
+      // A reset that landed before its read failed leaves the flock no longer "missing": the screen still moves.
+      return runRecovery(async () => {
+        const s = await deps.fetchState();
+        if (s.flockMissing) {
+          await deps.resetFlock();
+          await deps.fetchState();
+        }
+      });
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Step forms
+
+type OnboardingContext = Partial<OnboardingState["context"]>;
+
+type SetupIntent = (typeof SETUP_INTENT_OPTIONS)[number]["value"];
+type PrimaryGoal = (typeof PRIMARY_GOAL_OPTIONS)[number]["value"];
+
+export type WelcomeForm = { setupIntent: SetupIntent; primaryGoal: PrimaryGoal };
+
+/** The saved answers, else the first option of each (as the web does). */
+export function welcomeFormFrom(ctx: OnboardingContext | null | undefined): WelcomeForm {
+  const intent = ctx?.welcome?.setupIntent;
+  const goal = ctx?.welcome?.primaryGoal;
+  return {
+    setupIntent: SETUP_INTENT_OPTIONS.find((o) => o.value === intent)?.value ?? SETUP_INTENT_OPTIONS[0].value,
+    primaryGoal: PRIMARY_GOAL_OPTIONS.find((o) => o.value === goal)?.value ?? PRIMARY_GOAL_OPTIONS[0].value,
+  };
+}
+
+export type FlockForm = { name: string; type: string; description: string };
+
+/** The saved flock draft, else a blank one on chickens. */
+export function flockFormFromContext(ctx: OnboardingContext | null | undefined): FlockForm {
+  const flock = ctx?.flock;
+  return {
+    name: flock?.name ?? "",
+    type: flock?.type?.trim() ? flock.type : "chickens",
+    description: flock?.description ?? "",
+  };
+}

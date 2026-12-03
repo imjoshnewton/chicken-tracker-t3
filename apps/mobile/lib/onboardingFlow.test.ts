@@ -1,0 +1,490 @@
+import { describe, expect, it } from "bun:test";
+import {
+  ONBOARDING_NO_FLOCK_MESSAGE,
+  PRIMARY_GOAL_OPTIONS,
+  SETUP_INTENT_OPTIONS,
+  STEP_SAVE_FAILED,
+  STEP_TRANSITION_FAILED,
+} from "@flocknerd/shared";
+
+import {
+  createOnboardingFlow,
+  createStepRunner,
+  flockFormFromContext,
+  onboardingNav,
+  welcomeFormFrom,
+  type FlowReadState,
+  type OnboardingNav,
+} from "./onboardingFlow";
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+const found = (unlockedStep = 2): FlowReadState => ({ flockMissing: false, unlockedStep });
+const missing = (unlockedStep = 2): FlowReadState => ({ flockMissing: true, unlockedStep });
+
+describe("onboardingNav", () => {
+  const run = (events: Parameters<typeof onboardingNav>[1][]) =>
+    events.reduce<OnboardingNav | null>((s, e) => onboardingNav(s, e), null);
+
+  it("loads at the returned step, and Back walks down from there", () => {
+    expect(run([{ type: "load", unlockedStep: 5 }])).toEqual({ screenStep: 5, unlockedStep: 5 });
+    expect(run([{ type: "load", unlockedStep: 5 }, { type: "back" }, { type: "back" }, { type: "back" }])).toEqual({
+      screenStep: 2,
+      unlockedStep: 5,
+    });
+  });
+
+  it("advances from the screen's own step, not the returned ceiling", () => {
+    const back = run([{ type: "load", unlockedStep: 5 }, { type: "back" }, { type: "back" }, { type: "back" }]);
+    const once = onboardingNav(back, { type: "saved", unlockedStep: 5 });
+    expect(once).toEqual({ screenStep: 3, unlockedStep: 5 });
+    expect(onboardingNav(once, { type: "saved", unlockedStep: 3 })).toEqual({ screenStep: 4, unlockedStep: 5 });
+  });
+
+  it("sets the screen on the first load only", () => {
+    expect(run([{ type: "load", unlockedStep: 3 }, { type: "back" }, { type: "load", unlockedStep: 4 }])).toEqual({
+      screenStep: 2,
+      unlockedStep: 4,
+    });
+  });
+
+  it("stays within 1 and 5", () => {
+    expect(run([{ type: "load", unlockedStep: 1 }, { type: "back" }])).toEqual({ screenStep: 1, unlockedStep: 1 });
+    expect(run([{ type: "load", unlockedStep: 5 }, { type: "saved", unlockedStep: 5 }])).toEqual({
+      screenStep: 5,
+      unlockedStep: 5,
+    });
+  });
+
+  it("reset goes back to the flock step at most", () => {
+    const at4 = run([{ type: "load", unlockedStep: 4 }]);
+    expect(onboardingNav(at4, { type: "reset" })).toEqual({ screenStep: 2, unlockedStep: 2 });
+    const at1 = run([{ type: "load", unlockedStep: 4 }, { type: "back" }, { type: "back" }, { type: "back" }]);
+    expect(onboardingNav(at1, { type: "reset" })).toEqual({ screenStep: 1, unlockedStep: 2 });
+  });
+});
+
+describe("createStepRunner", () => {
+  it("sends once for two concurrent submits", async () => {
+    const runner = createStepRunner<number>();
+    let sends = 0;
+    const send = deferred<number>();
+    const first = runner.submit(
+      () => {
+        sends++;
+        return send.promise;
+      },
+      () => Promise.resolve(),
+    );
+    const second = await runner.submit(
+      () => {
+        sends++;
+        return Promise.resolve(2);
+      },
+      () => Promise.resolve(),
+    );
+    expect(second).toBe("ignored");
+    expect(runner.phase()).toBe("sending");
+    send.resolve(1);
+    expect(await first).toBe("done");
+    expect(sends).toBe(1);
+  });
+
+  it("keeps the send's error and sends again on the next submit", async () => {
+    const runner = createStepRunner<number>();
+    let sends = 0;
+    const failing = () => {
+      sends++;
+      return Promise.reject({ data: { code: "PRECONDITION_FAILED" } });
+    };
+    expect(await runner.submit(failing, () => Promise.resolve())).toBe("sendFailed");
+    expect(runner.phase()).toBe("idle");
+    expect((runner.lastError() as { data: { code: string } }).data.code).toBe("PRECONDITION_FAILED");
+    expect(await runner.submit(failing, () => Promise.resolve())).toBe("sendFailed");
+    expect(sends).toBe(2);
+  });
+
+  it("retries only the transition after a save, then ignores everything once done", async () => {
+    const runner = createStepRunner<number>();
+    let sends = 0;
+    const seen: number[] = [];
+    const send = () => {
+      sends++;
+      return Promise.resolve(7);
+    };
+    let fail = true;
+    const transition = (r: number) => {
+      seen.push(r);
+      if (fail) {
+        fail = false;
+        return Promise.reject(new Error("read failed"));
+      }
+      return Promise.resolve();
+    };
+    expect(await runner.submit(send, transition)).toBe("transitionFailed");
+    expect(runner.phase()).toBe("saved");
+    expect(await runner.submit(send, transition)).toBe("done");
+    expect(sends).toBe(1);
+    expect(seen).toEqual([7, 7]);
+    expect(runner.phase()).toBe("done");
+    expect(await runner.submit(send, transition)).toBe("ignored");
+    expect(sends).toBe(1);
+  });
+
+  it("ignores a submit while the transition hangs", async () => {
+    const runner = createStepRunner<number>();
+    const hang = deferred<void>();
+    void runner.submit(
+      () => Promise.resolve(1),
+      () => hang.promise,
+    );
+    await tick();
+    expect(runner.phase()).toBe("transitioning");
+    expect(
+      await runner.submit(
+        () => Promise.resolve(1),
+        () => Promise.resolve(),
+      ),
+    ).toBe("ignored");
+  });
+});
+
+type FetchPlan = (() => Promise<FlowReadState>)[];
+
+function harness(opts: { fetches?: FetchPlan; fallback?: FlowReadState; resetFlock?: () => Promise<unknown> } = {}) {
+  const fetches = [...(opts.fetches ?? [])];
+  const counts = { fetch: 0, reset: 0 };
+  const toasts: string[] = [];
+  const flow = createOnboardingFlow({
+    fetchState: () => {
+      counts.fetch++;
+      const next = fetches.shift();
+      return next ? next() : Promise.resolve(opts.fallback ?? found(5));
+    },
+    resetFlock: () => {
+      counts.reset++;
+      return opts.resetFlock ? opts.resetFlock() : Promise.resolve({ reset: true });
+    },
+    toast: (m) => toasts.push(m),
+  });
+  return { flow, counts, toasts, fetches };
+}
+
+function counter(unlockedStep: number) {
+  const sent = { count: 0 };
+  const send = () => {
+    sent.count++;
+    return Promise.resolve({ unlockedStep });
+  };
+  return { sent, send };
+}
+
+describe("createOnboardingFlow: saving a step", () => {
+  it("a failed refresh after a save keeps the screen; Continue retries the read without sending again", async () => {
+    const { flow, counts } = harness({ fetches: [() => Promise.reject(new Error("offline"))], fallback: found(3) });
+    flow.load(found(2));
+    const { sent, send } = counter(3);
+
+    expect(await flow.submit(send)).toBe("transitionFailed");
+    expect(sent.count).toBe(1);
+    expect(flow.state().error).toBe(STEP_TRANSITION_FAILED);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(flow.holdContent()).toBe(true);
+    expect(flow.busy()).toBe(false);
+
+    expect(await flow.submit(send)).toBe("done");
+    expect(sent.count).toBe(1);
+    expect(counts.fetch).toBe(2);
+    expect(flow.state().nav).toEqual({ screenStep: 3, unlockedStep: 3 });
+    expect(flow.state().error).toBeNull();
+    expect(flow.holdContent()).toBe(false);
+  });
+
+  it("reads fresh once per attempt", async () => {
+    const { flow, counts } = harness({ fallback: found(2) });
+    flow.load(found(1));
+    await flow.submit(counter(2).send);
+    expect(counts.fetch).toBe(1);
+    await flow.submit(counter(3).send);
+    expect(counts.fetch).toBe(2);
+    expect(flow.state().nav).toEqual({ screenStep: 3, unlockedStep: 3 });
+  });
+
+  it("is busy and holds content while sending and transitioning", async () => {
+    const { flow } = harness({ fallback: found(2) });
+    flow.load(found(1));
+    const send = deferred<{ unlockedStep: number }>();
+    const run = flow.submit(() => send.promise);
+    expect(flow.busy()).toBe(true);
+    expect(flow.holdContent()).toBe(true);
+    expect(flow.state().phase).toBe("sending");
+    expect(flow.back()).toBe(false);
+    expect(await flow.submit(() => Promise.resolve({ unlockedStep: 9 }))).toBe("ignored");
+    send.resolve({ unlockedStep: 2 });
+    expect(await run).toBe("done");
+    expect(flow.busy()).toBe(false);
+    expect(flow.state().nav?.screenStep).toBe(2);
+  });
+
+  it("Back, then Continue again on a step that was done, sends the edit once more", async () => {
+    const { flow } = harness({ fallback: found(3) });
+    flow.load(found(2));
+    const { sent, send } = counter(3);
+    expect(await flow.submit(send)).toBe("done");
+    expect(flow.state().nav?.screenStep).toBe(3);
+    expect(flow.back()).toBe(true);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 3 });
+    expect(await flow.submit(send)).toBe("done");
+    expect(sent.count).toBe(2);
+    expect(flow.state().nav?.screenStep).toBe(3);
+  });
+
+  it("Back several steps, then Continue, moves one step from the screen shown", async () => {
+    const { flow } = harness({ fallback: found(5) });
+    flow.load(found(5));
+    flow.back();
+    flow.back();
+    flow.back();
+    expect(flow.state().nav?.screenStep).toBe(2);
+    expect(await flow.submit(counter(5).send)).toBe("done");
+    expect(flow.state().nav).toEqual({ screenStep: 3, unlockedStep: 5 });
+  });
+
+  it("submitFinish uses the finish as its transition", async () => {
+    const { flow, counts } = harness();
+    flow.load(found(5));
+    let finished = 0;
+    const result = await flow.submitFinish(
+      () => Promise.resolve({ unlockedStep: 5 }),
+      async () => {
+        finished++;
+      },
+    );
+    expect(result).toBe("done");
+    expect(finished).toBe(1);
+    expect(counts.fetch).toBe(0);
+  });
+
+  it("ignores submits before the first load", async () => {
+    const { flow } = harness();
+    expect(await flow.submit(counter(2).send)).toBe("ignored");
+  });
+});
+
+describe("createOnboardingFlow: send failures", () => {
+  const notFound = () => Promise.reject({ data: { code: "NOT_FOUND" } });
+
+  it("NOT_FOUND with the flock missing recovers once and resets", async () => {
+    const { flow, counts, toasts } = harness({ fetches: [() => Promise.resolve(missing(4))], fallback: found(2) });
+    flow.load(found(4));
+    expect(await flow.submit(notFound)).toBe("sendFailed");
+    expect(counts.reset).toBe(1);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(flow.state().error).toBeNull();
+    expect(toasts).toEqual([ONBOARDING_NO_FLOCK_MESSAGE]);
+  });
+
+  it("NOT_FOUND with the flock found is a save failure", async () => {
+    const { flow, counts } = harness({ fallback: found(4) });
+    flow.load(found(4));
+    await flow.submit(notFound);
+    expect(counts.reset).toBe(0);
+    expect(counts.fetch).toBe(1);
+    expect(flow.state().error).toBe(STEP_SAVE_FAILED);
+    expect(flow.state().nav?.screenStep).toBe(4);
+  });
+
+  it("PRECONDITION_FAILED whose read fails is a save failure", async () => {
+    const { flow } = harness({ fetches: [() => Promise.reject(new Error("offline"))] });
+    flow.load(found(3));
+    await flow.submit(() => Promise.reject({ data: { code: "PRECONDITION_FAILED" } }));
+    expect(flow.state().error).toBe(STEP_SAVE_FAILED);
+  });
+
+  it("any other error is a save failure, with no read", async () => {
+    const { flow, counts } = harness();
+    flow.load(found(3));
+    await flow.submit(() => Promise.reject(new TypeError("Network request failed")));
+    expect(counts.fetch).toBe(0);
+    expect(flow.state().error).toBe(STEP_SAVE_FAILED);
+    expect(flow.holdContent()).toBe(false);
+  });
+});
+
+describe("createOnboardingFlow: missing-flock recovery", () => {
+  for (const step of [2, 3, 4, 5]) {
+    it(`a load at step ${step} with the flock missing resets once`, async () => {
+      const { flow, counts, toasts } = harness({ fallback: found(2) });
+      flow.load(missing(step));
+      expect(flow.recovering()).not.toBeNull();
+      expect(flow.holdContent()).toBe(true);
+      await flow.recovering();
+      expect(counts.reset).toBe(1);
+      expect(counts.fetch).toBe(1);
+      expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+      expect(toasts).toEqual([ONBOARDING_NO_FLOCK_MESSAGE]);
+      expect(flow.recovering()).toBeNull();
+    });
+  }
+
+  it("concurrent recoveries share one reset", async () => {
+    const reset = deferred<unknown>();
+    const { flow, counts } = harness({ fallback: found(2), resetFlock: () => reset.promise });
+    flow.load(missing(4));
+    flow.load(missing(4));
+    reset.resolve({ reset: true });
+    await flow.recovering();
+    expect(counts.reset).toBe(1);
+  });
+
+  it("a fresh read after a save that says the flock is missing resets instead of advancing", async () => {
+    const { flow, counts } = harness({ fetches: [() => Promise.resolve(missing(3))], fallback: found(2) });
+    flow.load(found(2));
+    await flow.submit(counter(3).send);
+    expect(counts.reset).toBe(1);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(flow.state().error).toBeNull();
+  });
+
+  it("regression: step 2 can save the replacement flock after its own save found the flock gone", async () => {
+    const { flow, counts } = harness({
+      fetches: [() => Promise.resolve(missing(3)), () => Promise.resolve(found(2))],
+      fallback: found(3),
+    });
+    flow.load(found(2));
+    const { sent, send } = counter(3);
+    await flow.submit(send);
+    expect(counts.reset).toBe(1);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(flow.state().phase).toBe("idle");
+
+    expect(await flow.submit(send)).toBe("done");
+    expect(sent.count).toBe(2);
+    expect(flow.state().nav).toEqual({ screenStep: 3, unlockedStep: 3 });
+  });
+
+  it("a transition that started before a recovery does nothing when it ends after it", async () => {
+    const stale = deferred<FlowReadState>();
+    const { flow } = harness({ fetches: [() => stale.promise], fallback: found(2) });
+    flow.load(found(2));
+    const run = flow.submit(counter(3).send);
+    await tick();
+    expect(flow.state().phase).toBe("transitioning");
+
+    flow.load(missing(3));
+    await flow.recovering();
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+
+    stale.resolve(found(3));
+    await run;
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(flow.state().error).toBeNull();
+    expect(flow.state().phase).toBe("idle");
+  });
+
+  it("nothing is sent and Back does nothing until the whole recovery is done", async () => {
+    const reset = deferred<unknown>();
+    const finalRead = deferred<FlowReadState>();
+    const staleRead = deferred<FlowReadState>();
+    const { flow, counts } = harness({
+      fetches: [() => staleRead.promise, () => finalRead.promise],
+      fallback: found(3),
+      resetFlock: () => reset.promise,
+    });
+    flow.load(found(3));
+    const staleRun = flow.submit(counter(4).send);
+    await tick();
+
+    flow.load(missing(3));
+    const { sent, send } = counter(3);
+    expect(await flow.submit(send)).toBe("ignored");
+    expect(flow.back()).toBe(false);
+    expect(sent.count).toBe(0);
+    expect(flow.holdContent()).toBe(true);
+
+    // The earlier transition's fresh read also finds the flock gone: it joins the same recovery.
+    staleRead.resolve(missing(4));
+    await staleRun;
+    expect(counts.reset).toBe(1);
+
+    reset.resolve({ reset: true });
+    await tick();
+    expect(await flow.submit(send)).toBe("ignored");
+    expect(flow.state().nav?.screenStep).toBe(3);
+
+    finalRead.resolve(found(2));
+    await flow.recovering();
+    await tick();
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(await flow.submit(send)).toBe("done");
+    expect(sent.count).toBe(1);
+    expect(counts.reset).toBe(1);
+  });
+
+  it("a failed recovery holds every submit until Retry succeeds", async () => {
+    let failReset = true;
+    const { flow, counts } = harness({
+      fallback: missing(4),
+      resetFlock: () => (failReset ? Promise.reject(new Error("offline")) : Promise.resolve({ reset: true })),
+    });
+    flow.load(missing(4));
+    await flow.recovering();
+    expect(flow.recoveryFailed()).toBe(true);
+    expect(flow.state().recoveryFailed).toBe(true);
+    expect(flow.recovering()).toBeNull();
+    const { sent, send } = counter(3);
+    expect(await flow.submit(send)).toBe("ignored");
+    expect(sent.count).toBe(0);
+
+    failReset = false;
+    const fetchesBefore = counts.fetch;
+    await flow.retryRecovery();
+    expect(counts.fetch).toBeGreaterThan(fetchesBefore);
+    expect(flow.recoveryFailed()).toBe(false);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+  });
+
+  it("a retry after the reset landed but the read failed still moves to the flock step", async () => {
+    const { flow } = harness({
+      fetches: [() => Promise.reject(new Error("offline")), () => Promise.resolve(found(2))],
+      fallback: found(2),
+    });
+    flow.load(missing(4));
+    await flow.recovering();
+    expect(flow.recoveryFailed()).toBe(true);
+    await flow.retryRecovery();
+    expect(flow.recoveryFailed()).toBe(false);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+  });
+});
+
+describe("step forms", () => {
+  it("welcome starts on the first options and keeps saved answers", () => {
+    expect(welcomeFormFrom({})).toEqual({
+      setupIntent: SETUP_INTENT_OPTIONS[0].value,
+      primaryGoal: PRIMARY_GOAL_OPTIONS[0].value,
+    });
+    expect(
+      welcomeFormFrom({ welcome: { setupIntent: "backfilling_recent_activity", primaryGoal: "routine_planning" } }),
+    ).toEqual({ setupIntent: "backfilling_recent_activity", primaryGoal: "routine_planning" });
+  });
+
+  it("the flock form starts blank on chickens and keeps the saved flock", () => {
+    expect(flockFormFromContext({})).toEqual({ name: "", type: "chickens", description: "" });
+    expect(flockFormFromContext({ flock: { name: "Back yard", type: "quail", description: "Six birds" } })).toEqual({
+      name: "Back yard",
+      type: "quail",
+      description: "Six birds",
+    });
+  });
+});
