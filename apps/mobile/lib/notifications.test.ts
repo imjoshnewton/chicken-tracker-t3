@@ -131,6 +131,14 @@ describe("groupNotifications", () => {
     expect(group.rows[1].target).toEqual({ pathname: "/(app)/(tabs)/trends" });
     expect(group.rows[1].actionLabel).toBe("Open summary");
   });
+  it("trims the action label and falls back to View when it is blank", () => {
+    const [group] = groupNotifications(
+      [item({ id: "a", action: "  Open summary \n" }), item({ id: "b", action: "   " })],
+      today,
+    );
+    expect(group.rows[0].actionLabel).toBe("Open summary");
+    expect(group.rows[1].actionLabel).toBe("View");
+  });
   it("puts unread state in the accessibility label", () => {
     const [group] = groupNotifications([item({ id: "a" }), item({ id: "b", read: true })], today);
     expect(group.rows[0].unread).toBe(true);

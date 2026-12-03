@@ -114,7 +114,7 @@ function rowView(n: NotificationItem, instant: Date | null, isToday: boolean, to
     title: n.title,
     meta,
     unread,
-    actionLabel: n.action?.trim() ? n.action : "View",
+    actionLabel: n.action?.trim() || "View",
     target: notificationTarget(n.link),
     accessibilityLabel: label,
   };
