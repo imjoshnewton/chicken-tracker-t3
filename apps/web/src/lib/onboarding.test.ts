@@ -87,7 +87,7 @@ describe("appEntryRedirect", () => {
   });
   test("an established user (no onboarding timestamps, 2 flocks) is never sent in", () => {
     const established = { onboardingStartedAt: null, onboardingCompletedAt: null };
-    const needs = needsOnboarding(established, 2);
+    const needs = needsOnboarding(established, { activeFlockIds: ["a", "b"], onboardingFlockId: null });
     expect(appEntryRedirect({ needsOnboarding: needs, onOnboardingRoute: isOnboardingPath("/app/onboarding") })).toBe(
       "/app",
     );

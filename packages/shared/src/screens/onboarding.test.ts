@@ -95,15 +95,39 @@ describe("progress and copy", () => {
 
 describe("needsOnboarding", () => {
   const none = { onboardingStartedAt: null, onboardingCompletedAt: null };
-  it("follows the spec rule", () => {
-    expect(needsOnboarding(none, 2)).toBe(false);
-    expect(needsOnboarding(none, 0)).toBe(true);
-    expect(needsOnboarding({ onboardingStartedAt: "2026-12-01T10:00:00.000Z" }, 1)).toBe(true);
-    expect(needsOnboarding({ onboardingCompletedAt: "2026-12-01T10:00:00.000Z" }, 0)).toBe(false);
+  const started = { onboardingStartedAt: "2026-12-01T10:00:00.000Z", onboardingCompletedAt: null };
+  const flocks = (activeFlockIds: string[], onboardingFlockId: string | null = null) => ({
+    activeFlockIds,
+    onboardingFlockId,
+  });
+  it("a user with no active flock needs it, started or not", () => {
+    expect(needsOnboarding(none, flocks([]))).toBe(true);
+    expect(needsOnboarding(started, flocks([], "own"))).toBe(true);
+  });
+  it("a never-started user with active flocks is established", () => {
+    expect(needsOnboarding(none, flocks(["a", "b"]))).toBe(false);
+    expect(needsOnboarding(none, flocks(["own"], "own"))).toBe(false);
+  });
+  it("a started user whose only active flock is the onboarding's own resumes", () => {
+    expect(needsOnboarding(started, flocks(["own"], "own"))).toBe(true);
+    expect(needsOnboarding({ onboardingStartedAt: new Date("2026-12-01T10:00:00.000Z") }, flocks(["own"], "own"))).toBe(
+      true,
+    );
+  });
+  it("a started user who owns any other active flock is established", () => {
+    expect(needsOnboarding(started, flocks(["own", "other"], "own"))).toBe(false);
+    expect(needsOnboarding(started, flocks(["other"], "own"))).toBe(false);
+  });
+  it("a started user with active flocks but no onboarding flock is established", () => {
+    expect(needsOnboarding(started, flocks(["a"]))).toBe(false);
+    expect(needsOnboarding(started, flocks(["a"], ""))).toBe(false);
+  });
+  it("a completed user never needs it", () => {
+    expect(needsOnboarding({ onboardingCompletedAt: "2026-12-01T10:00:00.000Z" }, flocks([]))).toBe(false);
     expect(
       needsOnboarding(
         { onboardingStartedAt: new Date("2026-12-01T10:00:00.000Z"), onboardingCompletedAt: new Date() },
-        0,
+        flocks(["own"], "own"),
       ),
     ).toBe(false);
   });

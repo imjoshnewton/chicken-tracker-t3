@@ -45,15 +45,16 @@ export async function getFlocksByUserId(dbOrTx: DBOrTx, userId: string) {
 }
 
 /**
- * Every flock a user owns, deleted or not, as id and deleted flag only (read-only; the onboarding guard counts
- * the active ones). `getFlocksByUserId` neither filters nor selects `deleted`.
+ * Every flock a user owns, deleted or not, as id, name and deleted flag (read-only). The app layout's one flock read:
+ * the onboarding guard takes the active ids and the shell lists them all, as `getFlocksByUserId` does (it neither
+ * filters nor selects `deleted`).
  */
 export async function getFlockStatesByUserId(
   dbOrTx: DBOrTx,
   userId: string,
-): Promise<{ id: string; deleted: boolean | null }[]> {
+): Promise<{ id: string; name: string; deleted: boolean | null }[]> {
   return dbOrTx
-    .select({ id: flock.id, deleted: flock.deleted })
+    .select({ id: flock.id, name: flock.name, deleted: flock.deleted })
     .from(flock)
     .where(eq(flock.userId, userId));
 }

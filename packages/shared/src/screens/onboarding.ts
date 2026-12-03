@@ -98,13 +98,20 @@ export const PRIMARY_GOAL_OPTIONS = [
   { value: "routine_planning", label: "Planning chores" },
 ] as const satisfies readonly { value: string; label: string }[];
 
-/** The spec's rule: unfinished, and either flock-less or already started. */
+/**
+ * Who sees onboarding: unfinished, and either no active flock, or a started onboarding whose own flock is the only
+ * active one. A started user who owns any other active flock (or whose context names no flock) is established: the
+ * old onboarding sent everyone without a completion into it, so many established users have a start time.
+ */
 export function needsOnboarding(
   u: { onboardingStartedAt?: string | Date | null; onboardingCompletedAt?: string | Date | null },
-  flockCount: number,
+  flocks: { activeFlockIds: readonly string[]; onboardingFlockId: string | null | undefined },
 ): boolean {
   if (u.onboardingCompletedAt) return false;
-  return Boolean(u.onboardingStartedAt) || flockCount === 0;
+  if (flocks.activeFlockIds.length === 0) return true;
+  const own = flocks.onboardingFlockId;
+  if (!u.onboardingStartedAt || !own) return false;
+  return flocks.activeFlockIds.every((id) => id === own);
 }
 
 export type OnboardingBreed = { count: number; averageProduction: number; deleted?: boolean | null };

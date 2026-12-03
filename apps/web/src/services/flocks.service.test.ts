@@ -26,7 +26,7 @@ const getFlockBreedsRepo = mock(
 const getFlockById = mock(async (_db: unknown, _flockId: string) => ({ id: "f1", breeds: [] }));
 const getFlockTasks = mock(async (_db: unknown, _flockId: string) => []);
 const updateFlockRepo = mock(async (_tx: unknown, id: string, _data: unknown) => [{ id }]);
-let stateRows: { id: string; deleted: boolean | null }[] = [];
+let stateRows: { id: string; name: string; deleted: boolean | null }[] = [];
 const getFlockStatesByUserId = mock(async (_db: unknown, _userId: string) => stateRows);
 mock.module("../data/flocks.repository", () => ({
   getFlockBasic,
@@ -37,7 +37,7 @@ mock.module("../data/flocks.repository", () => ({
   updateFlock: updateFlockRepo,
 }));
 
-const { assertFlockOwner, countActiveUserFlocks, getFlockBreeds, getFlockWithTasks, updateFlock } = await import(
+const { assertFlockOwner, getUserFlockStates, getFlockBreeds, getFlockWithTasks, updateFlock } = await import(
   "./flocks.service"
 );
 
@@ -168,16 +168,20 @@ describe("updateFlock", () => {
   });
 });
 
-describe("countActiveUserFlocks", () => {
+describe("getUserFlockStates", () => {
   test.each([
-    ["active and legacy-null rows count", [{ deleted: false }, { deleted: null }], 2],
-    ["deleted-only rows count none", [{ deleted: true }], 0],
-    ["mixed rows count the active one", [{ deleted: true }, { deleted: false }], 1],
-    ["no rows", [], 0],
-  ] as const)("%s", async (_name, rows, expected) => {
-    stateRows = rows.map((r, i) => ({ id: `f${i}`, deleted: r.deleted }));
+    ["active and legacy-null rows are active", [{ deleted: false }, { deleted: null }], ["f0", "f1"]],
+    ["deleted-only rows have none active", [{ deleted: true }], []],
+    ["mixed rows keep the active one", [{ deleted: true }, { deleted: false }], ["f1"]],
+    ["no rows", [], []],
+  ] as const)("%s", async (_name, rows, expectedActive) => {
+    stateRows = rows.map((r, i) => ({ id: `f${i}`, name: `Flock ${i}`, deleted: r.deleted }));
     getFlockStatesByUserId.mockClear();
-    expect(await countActiveUserFlocks("u1")).toBe(expected);
+    const result = await getUserFlockStates("u1");
+    expect(result.activeFlockIds).toEqual([...expectedActive]);
+    // The shell lists every owned flock, as getUserFlocks did, from the same single read.
+    expect(result.flocks).toEqual(stateRows.map(({ id, name }) => ({ id, name })));
+    expect(getFlockStatesByUserId).toHaveBeenCalledTimes(1);
     expect(getFlockStatesByUserId.mock.calls[0]?.[1]).toBe("u1");
   });
 });

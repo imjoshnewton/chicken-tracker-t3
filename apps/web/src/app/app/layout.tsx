@@ -1,5 +1,5 @@
 import { currentUsr } from "@lib/auth";
-import { appEntryRedirect, isOnboardingPath } from "@lib/onboarding";
+import { appEntryRedirect, isOnboardingPath, normalizeFlockOnboardingContext } from "@lib/onboarding";
 import { auth } from "@clerk/nextjs/server";
 import { needsOnboarding, parseAppearance } from "@flocknerd/shared";
 import { cookies, headers } from "next/headers";
@@ -26,12 +26,18 @@ export default async function RootLayout({
   const user = await currentUsr();
   const pathname = (await headers()).get("x-pathname") ?? "/app";
   const onboardingActive = isOnboardingPath(pathname);
-  // The spec's rule: unfinished, and either no active (non-deleted) flock or an onboarding already started.
-  // Established users whose rows predate the onboarding columns have flocks and no timestamps, so they stay out.
-  // A completed onboarding never needs the count (needsOnboarding is false regardless).
-  const activeFlocks = user.onboardingCompletedAt ? 0 : await flocksService.countActiveUserFlocks(user.id);
+  // Unfinished, and either no active (non-deleted) flock, or a started onboarding whose own flock is the only active
+  // one. Established users (flocks, no timestamps, or a start from the old onboarding plus other flocks) stay out.
+  // One flock read serves the guard and the shell; a completed user on the onboarding route needs neither.
+  const completed = Boolean(user.onboardingCompletedAt);
+  const flockStates = completed && onboardingActive ? null : await flocksService.getUserFlockStates(user.id);
+  const ownFlockId = normalizeFlockOnboardingContext(user.onboardingContext).flock?.flockId;
   const to = appEntryRedirect({
-    needsOnboarding: needsOnboarding(user, activeFlocks),
+    // A completed user is never sent in (needsOnboarding checks completion first), so no read is missed above.
+    needsOnboarding: needsOnboarding(user, {
+      activeFlockIds: flockStates?.activeFlockIds ?? [],
+      onboardingFlockId: typeof ownFlockId === "string" ? ownFlockId : null,
+    }),
     onOnboardingRoute: onboardingActive,
   });
   if (to) redirect(to);
@@ -41,9 +47,7 @@ export default async function RootLayout({
   const notifications = onboardingActive
     ? []
     : await serverClient.auth.getUserNotifications();
-  const flocks = onboardingActive
-    ? []
-    : toShellFlocks(await flocksService.getUserFlocks(user.id));
+  const flocks = onboardingActive ? [] : toShellFlocks(flockStates?.flocks ?? []);
   const jar = await cookies();
   // The app's own profile (DB name and photo), so an Edit profile change shows in the shell.
   const profile = shellProfile(

@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-type Row = { id: string; deleted: boolean | null };
+type Row = { id: string; name: string; deleted: boolean | null };
 
-let user: { id: string; onboardingStartedAt: Date | null; onboardingCompletedAt: Date | null };
+let user: {
+  id: string;
+  onboardingStartedAt: Date | null;
+  onboardingCompletedAt: Date | null;
+  onboardingContext: unknown;
+};
 let pathname: string;
 let rows: Row[];
 
@@ -24,25 +29,30 @@ mock.module("../_trpc/serverClient", () => ({
 mock.module("./AppLayout", () => ({ default: () => null }));
 mock.module("./Provider", () => ({ TrpcProvider: () => null }));
 
-// The real flocks service, over a mocked repository: the guard's count is the service's own.
+// The real flocks service, over a mocked repository: the guard's active ids are the service's own.
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({
   withTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({}),
 }));
 const getFlockStatesByUserId = mock(async (_db: unknown, _userId: string) => rows);
-const getFlocksByUserId = mock(async (_db: unknown, _userId: string) =>
-  rows.map((r) => ({ id: r.id, name: r.id, description: null, imageUrl: null, type: null, userId: "u1" })),
-);
+// The layout reads flocks once; the legacy list read must not run alongside it.
+const getFlocksByUserId = mock(async (_db: unknown, _userId: string) => {
+  throw new Error("the layout reads flocks once, through getFlockStatesByUserId");
+});
 mock.module("../../data/flocks.repository", () => ({ getFlockStatesByUserId, getFlocksByUserId }));
 
 const RootLayout = (await import("./layout")).default;
 
-const ACTIVE: Row[] = [{ id: "a", deleted: false }];
-const DELETED: Row[] = [{ id: "d", deleted: true }];
-const MIXED: Row[] = [
-  { id: "d", deleted: true },
-  { id: "a", deleted: false },
-];
+const row = (id: string, deleted: boolean | null = false): Row => ({ id, name: `Flock ${id}`, deleted });
+const ACTIVE: Row[] = [row("a")];
+const DELETED: Row[] = [row("d", true)];
+const MIXED: Row[] = [row("d", true), row("a")];
+const STARTED = new Date("2026-12-01T00:00:00Z");
+/** A started onboarding whose step 2 made flock `own`. */
+const startedWith = (flockId?: string) => {
+  user.onboardingStartedAt = STARTED;
+  user.onboardingContext = flockId ? { flock: { flockId, name: "Mine" } } : {};
+};
 
 /** Runs the layout: the redirect it throws (`REDIRECT:<to>`), or the AppLayout props it renders. */
 async function enter(path: string) {
@@ -60,7 +70,7 @@ async function enter(path: string) {
 }
 
 beforeEach(() => {
-  user = { id: "u1", onboardingStartedAt: null, onboardingCompletedAt: null };
+  user = { id: "u1", onboardingStartedAt: null, onboardingCompletedAt: null, onboardingContext: null };
   rows = [];
   getFlockStatesByUserId.mockClear();
   getFlocksByUserId.mockClear();
@@ -79,7 +89,8 @@ describe("app layout onboarding guard", () => {
     const result = await enter("/app");
     expect(result.redirect).toBeNull();
     expect(result.appLayout?.onboardingActive).toBe(false);
-    expect(result.appLayout?.flocks).toHaveLength(1);
+    expect(result.appLayout?.flocks).toEqual([{ id: "a", name: "Flock a" }]);
+    expect(getFlockStatesByUserId).toHaveBeenCalledTimes(1);
   });
 
   test("an established user opening /app/onboarding goes to /app", async () => {
@@ -99,20 +110,47 @@ describe("app layout onboarding guard", () => {
 
   test("a started onboarding with deleted-only flocks renders onboarding", async () => {
     rows = DELETED;
-    user.onboardingStartedAt = new Date("2026-12-01T00:00:00Z");
+    startedWith();
     const result = await enter("/app/onboarding");
     expect(result.redirect).toBeNull();
     expect(result.appLayout?.onboardingActive).toBe(true);
     expect(result.appLayout?.flocks).toEqual([]);
     expect(getUserNotifications).not.toHaveBeenCalled();
-    expect(getFlocksByUserId).not.toHaveBeenCalled();
   });
 
-  test("a started onboarding with an active flock (made in step 2) stays in onboarding", async () => {
-    rows = ACTIVE;
-    user.onboardingStartedAt = new Date("2026-12-01T00:00:00Z");
+  test("a started onboarding whose only active flock is its own (made in step 2) stays in onboarding", async () => {
+    rows = [row("own")];
+    startedWith("own");
     expect((await enter("/app/onboarding")).redirect).toBeNull();
     expect((await enter("/app")).redirect).toBe("/app/onboarding");
+  });
+
+  test("a started onboarding with its own flock and another active one is established: /app", async () => {
+    rows = [row("own"), row("other")];
+    startedWith("own");
+    expect((await enter("/app")).redirect).toBeNull();
+    expect((await enter("/app/onboarding")).redirect).toBe("/app");
+  });
+
+  test("a started onboarding with active flocks and no flock in its context is established: /app", async () => {
+    rows = [row("a"), row("b")];
+    startedWith();
+    expect((await enter("/app")).redirect).toBeNull();
+    expect((await enter("/app/onboarding")).redirect).toBe("/app");
+  });
+
+  test("a started onboarding with its own flock and only a deleted other one stays in onboarding", async () => {
+    rows = [row("own"), row("other", true)];
+    startedWith("own");
+    expect((await enter("/app")).redirect).toBe("/app/onboarding");
+    expect((await enter("/app/onboarding")).redirect).toBeNull();
+  });
+
+  test("a never-started established user stays on /app", async () => {
+    rows = [row("a"), row("b")];
+    user.onboardingContext = { flock: { flockId: "a" } };
+    expect((await enter("/app")).redirect).toBeNull();
+    expect((await enter("/app/onboarding")).redirect).toBe("/app");
   });
 
   test("a completed user with no flocks opening /app/onboarding goes to /app", async () => {
@@ -121,11 +159,23 @@ describe("app layout onboarding guard", () => {
     expect((await enter("/app")).redirect).toBeNull();
   });
 
-  test("a completed user's active flocks aren't counted", async () => {
+  test("a completed user on /app/onboarding goes to /app without a flock read", async () => {
     rows = ACTIVE;
     user.onboardingCompletedAt = new Date("2026-12-02T00:00:00Z");
-    expect((await enter("/app")).redirect).toBeNull();
+    startedWith("a");
     expect((await enter("/app/onboarding")).redirect).toBe("/app");
     expect(getFlockStatesByUserId).not.toHaveBeenCalled();
+  });
+
+  test("a completed user on /app reads flocks once, for the shell", async () => {
+    rows = MIXED;
+    user.onboardingCompletedAt = new Date("2026-12-02T00:00:00Z");
+    const result = await enter("/app");
+    expect(result.redirect).toBeNull();
+    expect(result.appLayout?.flocks).toEqual([
+      { id: "d", name: "Flock d" },
+      { id: "a", name: "Flock a" },
+    ]);
+    expect(getFlockStatesByUserId).toHaveBeenCalledTimes(1);
   });
 });

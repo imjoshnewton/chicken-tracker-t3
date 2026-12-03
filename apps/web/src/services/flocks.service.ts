@@ -8,10 +8,18 @@ export const getUserFlocks = async (userId: string) => {
   return flocksRepo.getFlocksByUserId(db, userId);
 };
 
-/** The user's flocks that aren't deleted (a legacy `null` counts as active), for the onboarding guard. */
-export const countActiveUserFlocks = async (userId: string): Promise<number> => {
+/**
+ * The app layout's flocks from one read: every owned flock for the shell (the same list `getUserFlocks` gives) and the
+ * ids of the active (non-deleted; a legacy `null` counts as active) ones for the onboarding guard.
+ */
+export const getUserFlockStates = async (
+  userId: string,
+): Promise<{ flocks: { id: string; name: string }[]; activeFlockIds: string[] }> => {
   const rows = await flocksRepo.getFlockStatesByUserId(db, userId);
-  return rows.filter((row) => !row.deleted).length;
+  return {
+    flocks: rows.map(({ id, name }) => ({ id, name })),
+    activeFlockIds: rows.filter((row) => !row.deleted).map((row) => row.id),
+  };
 };
 
 export const getUserFlockLandingPath = async (userId: string) => {
