@@ -62,6 +62,9 @@ export function StatStrip(props: StatStripProps) {
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.6}
+            // Capped like the labels: uncapped, short values grew huge while longer ones ("29 of 30", "$3.36") shrank
+            // to fit and ran into the separators and the strip's edge.
+            maxFontSizeMultiplier={1.4}
           >
             {item.value}
           </Text>
@@ -73,6 +76,6 @@ export function StatStrip(props: StatStripProps) {
 
 const styles = StyleSheet.create({
   strip: { flexDirection: "row", paddingVertical: 10 },
-  cell: { flex: 1, alignItems: "center", gap: 2 },
+  cell: { flex: 1, alignItems: "center", gap: 2, paddingHorizontal: 4 },
   value: { fontVariant: ["tabular-nums"] },
 });
