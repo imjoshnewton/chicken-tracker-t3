@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import {
+  bestDayLabel,
+  breedRateA11yLabel,
   breedRateRows,
   buildTrendBars,
+  trendStats,
+  trendsAxisLabels,
   topCategories,
   trendChartA11y,
   trendsSummary,
@@ -220,5 +224,74 @@ describe("trendChartA11y", () => {
   it("describes the value", () => {
     expect(trendChartA11y("30d", s, 12).value).toBe("250 eggs, 8.3 a day, best day 13 on November 15");
     expect(trendChartA11y("30d", { ...s, bestDay: null }, 12).value).toBe("250 eggs, 8.3 a day");
+  });
+});
+
+describe("breedRateRows name and count", () => {
+  it("carries the breed name and count, null count for Unattributed", () => {
+    const rows = breedRateRows([{ breedId: "a", total: 30 }, { breedId: null, total: 3 }], breeds, 30);
+    expect(rows[0]).toMatchObject({ name: "Rhode Island Red", count: 6 });
+    expect(rows[rows.length - 1]).toMatchObject({ name: "Unattributed", count: null });
+  });
+});
+
+describe("breedRateA11yLabel", () => {
+  it("reads name, hens and eggs a day", () => {
+    const rows = breedRateRows([{ breedId: "a", total: 102 }], breeds, 30);
+    expect(breedRateA11yLabel(rows[0]!)).toBe("Rhode Island Red, 6 hens, 3.4 eggs a day");
+  });
+  it("uses hen for one", () => {
+    const rows = breedRateRows([], [{ id: "x", label: "Silkie", count: 1, averageProduction: 0.5, deleted: false }], 7);
+    expect(breedRateA11yLabel(rows[0]!)).toBe("Silkie, 1 hen, 0.0 eggs a day");
+  });
+  it("leaves out hens for Unattributed", () => {
+    const rows = breedRateRows([{ breedId: null, total: 63 }], [], 30);
+    expect(breedRateA11yLabel(rows[0]!)).toBe("Unattributed, 2.1 eggs a day");
+  });
+});
+
+describe("trendStats", () => {
+  const summary = { total: 248, avgPerDay: 248 / 30, bestDay: { date: "2026-11-14", total: 13 } };
+  it("computes per dozen, dozens, spent, note and lay rate", () => {
+    const s = trendStats(summary, [{ category: "feed", total: 50 }, { category: "bedding", total: 21 }], 16);
+    expect(s.spent).toBe(71);
+    expect(s.dozens).toBeCloseTo(20.667, 2);
+    expect(s.perDozen).toBeCloseTo(71 / (248 / 12), 5);
+    expect(s.spentNote).toBe("feed, bedding");
+    expect(s.layRate).toBe(52);
+  });
+  it("no eggs gives per dozen null, no birds gives lay rate null", () => {
+    const s = trendStats({ total: 0, avgPerDay: 0, bestDay: null }, [{ category: "feed", total: 10 }], 0);
+    expect(s.perDozen).toBeNull();
+    expect(s.dozens).toBe(0);
+    expect(s.layRate).toBeNull();
+  });
+  it("no expenses gives spent 0 and an empty note; zero-total rows are not named", () => {
+    expect(trendStats(summary, [], 16)).toMatchObject({ spent: 0, spentNote: "", perDozen: 0 });
+    expect(trendStats(summary, [{ category: "feed", total: 0 }], 16).spentNote).toBe("");
+    expect(trendStats(summary, [{ category: "feed", total: 0 }, { category: "bedding", total: 5 }], 16).spentNote).toBe(
+      "bedding",
+    );
+  });
+});
+
+describe("trendsAxisLabels", () => {
+  it("labels the first and last day of the window", () => {
+    expect(trendsAxisLabels("30d", trendsWindow("30d", "2026-11-30"))).toEqual({ fromLabel: "Nov 1", toLabel: "Nov 30" });
+    expect(trendsAxisLabels("7d", trendsWindow("7d", "2026-01-02"))).toEqual({ fromLabel: "Dec 27", toLabel: "Jan 2" });
+  });
+  it("uses month and year for a year", () => {
+    expect(trendsAxisLabels("1y", trendsWindow("1y", "2026-12-03"))).toEqual({ fromLabel: "Dec 2025", toLabel: "Dec 2026" });
+  });
+});
+
+describe("bestDayLabel", () => {
+  it("names the best day", () => {
+    expect(bestDayLabel({ total: 248, avgPerDay: 8.3, bestDay: { date: "2026-11-14", total: 13 } })).toBe(
+      "Best day: 13 on Nov 14",
+    );
+  });
+  it("says when nothing was logged", () => {
+    expect(bestDayLabel({ total: 0, avgPerDay: 0, bestDay: null })).toBe("No eggs logged");
   });
 });

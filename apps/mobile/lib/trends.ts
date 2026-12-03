@@ -1,6 +1,8 @@
 import {
   addDaysDateOnly,
   averagePerDay,
+  layRate,
+  perDozen,
   compareDateOnly,
   formatDateOnly,
   type DateOnly,
@@ -122,6 +124,10 @@ export type BreedInfo = { id: string; label: string; count: number; averageProdu
 export type BreedRateRow = {
   key: string;
   label: string;
+  /** The breed's name ("Unattributed" for eggs with no known breed). */
+  name: string;
+  /** Hens of that breed; null for Unattributed. */
+  count: number | null;
   perDay: number;
   ratio: number;
   tone: "warm" | "primary" | "alt" | "unattributed";
@@ -142,13 +148,15 @@ export function breedRateRows(
     else unattributed += r.total;
   }
   const safeDays = days > 0 ? days : 1;
-  const items: { key: string; label: string; perDay: number; capacity: number }[] = [];
+  const items: { key: string; label: string; name: string; count: number; perDay: number; capacity: number }[] = [];
   for (const b of breeds) {
     const total = eggs.get(b.id) ?? 0;
     if (b.deleted && total <= 0) continue;
     items.push({
       key: b.id,
       label: `${b.label} · ${b.count}`,
+      name: b.label,
+      count: b.count,
       perDay: total / safeDays,
       capacity: b.count * b.averageProduction,
     });
@@ -161,6 +169,8 @@ export function breedRateRows(
   const rows: BreedRateRow[] = sorted.map(({ it }, i) => ({
     key: it.key,
     label: it.label,
+    name: it.name,
+    count: it.count,
     perDay: it.perDay,
     ratio: ratioOf(it.perDay),
     tone: TONES[i % TONES.length]!,
@@ -169,6 +179,8 @@ export function breedRateRows(
     rows.push({
       key: unattributedRow.key,
       label: unattributedRow.label,
+      name: unattributedRow.label,
+      count: null,
       perDay: unattributedRow.perDay,
       ratio: ratioOf(unattributedRow.perDay),
       tone: "unattributed",
@@ -183,4 +195,44 @@ export function topCategories(rows: { category: string; total: number }[], n = 2
     .slice(0, n)
     .map(r => categoryLabel(r.category).toLowerCase())
     .join(", ");
+}
+
+/** One breed row read as a single accessibility element: "Rhode Island Red, 6 hens, 3.4 eggs a day". */
+export function breedRateA11yLabel(row: BreedRateRow): string {
+  const hens = row.count === null ? "" : `, ${row.count} ${row.count === 1 ? "hen" : "hens"}`;
+  return `${row.name}${hens}, ${formatPerDay(row.perDay)} eggs a day`;
+}
+
+export type TrendStatsValues = {
+  perDozen: number | null;
+  dozens: number;
+  spent: number;
+  spentNote: string;
+  layRate: number | null;
+};
+
+/** The three Trends stats from the range's summary, its expenses by category and the flock's hens. */
+export function trendStats(
+  summary: TrendsSummary,
+  expenses: { category: string; total: number }[],
+  birds: number,
+): TrendStatsValues {
+  const spent = expenses.reduce((sum, e) => sum + (Number.isFinite(e.total) ? e.total : 0), 0);
+  return {
+    perDozen: perDozen(spent, summary.total),
+    dozens: summary.total / 12,
+    spent,
+    spentNote: topCategories(expenses.filter(e => e.total > 0)),
+    layRate: layRate(summary.avgPerDay, birds),
+  };
+}
+
+/** Chart footer labels: the window's first and last day; month and year for a year. */
+export function trendsAxisLabels(range: TrendsRange, w: TrendsWindow): { fromLabel: string; toLabel: string } {
+  const pattern = range === "1y" ? "MMM yyyy" : "MMM d";
+  return { fromLabel: formatDateOnly(w.from, pattern), toLabel: formatDateOnly(addDaysDateOnly(w.to, -1), pattern) };
+}
+
+export function bestDayLabel(s: TrendsSummary): string {
+  return s.bestDay ? `Best day: ${s.bestDay.total} on ${formatDateOnly(s.bestDay.date, "MMM d")}` : "No eggs logged";
 }
