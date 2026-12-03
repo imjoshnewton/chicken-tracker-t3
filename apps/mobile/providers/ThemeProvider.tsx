@@ -1,10 +1,17 @@
 import { palette, radius, size, space, typeScale, type Palette } from "@flocknerd/shared";
 import * as SecureStore from "expo-secure-store";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useColorScheme, type TextStyle } from "react-native";
 
 import { fontFamily } from "../constants/theme";
-import { APPEARANCE_KEY, parseAppearance, resolveScheme, type Appearance, type Scheme } from "../lib/appearance";
+import {
+  APPEARANCE_KEY,
+  createAppearanceController,
+  resolveScheme,
+  type Appearance,
+  type AppearanceController,
+  type Scheme,
+} from "../lib/appearance";
 
 export type Theme = {
   scheme: Scheme;
@@ -44,23 +51,20 @@ const AppearanceContext = createContext<AppearanceContextValue>({
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [appearance, setAppearanceState] = useState<Appearance>("system");
+  const controller = useRef<AppearanceController | null>(null);
+  if (!controller.current) {
+    controller.current = createAppearanceController({
+      load: () => SecureStore.getItemAsync(APPEARANCE_KEY),
+      save: (value) => SecureStore.setItemAsync(APPEARANCE_KEY, value),
+      onChange: (value) => setAppearanceState(value),
+    });
+  }
 
   useEffect(() => {
-    let cancelled = false;
-    SecureStore.getItemAsync(APPEARANCE_KEY)
-      .then((raw) => {
-        if (!cancelled) setAppearanceState(parseAppearance(raw));
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+    void controller.current?.start();
   }, []);
 
-  const setAppearance = useCallback(async (next: Appearance) => {
-    setAppearanceState(next);
-    await SecureStore.setItemAsync(APPEARANCE_KEY, next);
-  }, []);
+  const setAppearance = useCallback((next: Appearance) => controller.current!.set(next), []);
 
   const theme = themes[resolveScheme(appearance, systemScheme)];
   const appearanceValue = useMemo(() => ({ appearance, setAppearance }), [appearance, setAppearance]);
