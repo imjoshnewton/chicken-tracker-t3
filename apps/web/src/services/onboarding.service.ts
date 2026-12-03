@@ -20,7 +20,35 @@ import * as breedsRepo from "../data/breeds.repository";
 import * as flocksRepo from "../data/flocks.repository";
 import * as logsRepo from "../data/logs.repository";
 import * as onboardingRepo from "../data/onboarding.repository";
+import { TRPCError } from "@trpc/server";
 import { getUserFlockLandingPath } from "./flocks.service";
+
+type DBOrTx = Parameters<typeof flocksRepo.getFlockBasic>[0];
+
+/**
+ * The first candidate that is one of the user's own (not deleted) flocks, or
+ * null. Saved onboarding context and the default flock are re-checked on use:
+ * they may predate ownership checks on setDefaultFlock.
+ */
+async function ownedFlockId(
+  dbOrTx: DBOrTx,
+  userId: string,
+  ...candidates: Array<string | null | undefined>
+): Promise<string | null> {
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const found = await flocksRepo.getFlockBasic(dbOrTx, candidate);
+    if (found && !found.deleted && found.userId === userId) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/** True when the breed is stored in the given flock. */
+async function breedInFlock(dbOrTx: DBOrTx, breedId: string, flockId: string) {
+  return (await breedsRepo.getBreedFlockId(dbOrTx, breedId)) === flockId;
+}
 
 function nowIsoString() {
   return new Date().toISOString();
@@ -81,9 +109,11 @@ export async function saveFirstFlock(userId: string, input: FirstFlockInput) {
     }
 
     const context = normalizeFlockOnboardingContext(existing.onboardingContext);
-    const flockId = context.flock?.flockId || createId();
+    // A saved flock that isn't the user's own is treated as no saved flock.
+    const savedFlockId = await ownedFlockId(tx, userId, context.flock?.flockId);
+    const flockId = savedFlockId || createId();
 
-    if (context.flock?.flockId) {
+    if (savedFlockId) {
       await flocksRepo.updateFlock(tx, flockId, {
         name: validated.name,
         description: validated.description,
@@ -112,7 +142,7 @@ export async function saveFirstFlock(userId: string, input: FirstFlockInput) {
     };
 
     const [updated] = await onboardingRepo.updateUserOnboardingState(tx, userId, {
-      defaultFlock: existing.defaultFlock || flockId,
+      defaultFlock: (await ownedFlockId(tx, userId, existing.defaultFlock)) || flockId,
       onboardingStartedAt: existing.onboardingStartedAt ?? nowIsoString(),
       onboardingCurrentStep: getNextUnlockedStep(existing.onboardingCurrentStep, 3),
       onboardingContext: nextContext,
@@ -137,7 +167,7 @@ export async function saveBreedGroups(userId: string, input: BreedGroupListInput
     }
 
     const context = normalizeFlockOnboardingContext(existing.onboardingContext);
-    const flockId = context.flock?.flockId || existing.defaultFlock;
+    const flockId = await ownedFlockId(tx, userId, context.flock?.flockId, existing.defaultFlock);
 
     if (!flockId) {
       throw new Error("Create a flock before adding breed groups");
@@ -154,6 +184,9 @@ export async function saveBreedGroups(userId: string, input: BreedGroupListInput
       submittedIds.add(breedId);
 
       if (group.id) {
+        if (!(await breedInFlock(tx, group.id, flockId))) {
+          throw new TRPCError({ code: "NOT_FOUND" });
+        }
         await breedsRepo.updateBreed(tx, {
           id: breedId,
           flockId,
@@ -188,7 +221,8 @@ export async function saveBreedGroups(userId: string, input: BreedGroupListInput
     }
 
     for (const staleBreedId of previousBreedIds) {
-      if (!submittedIds.has(staleBreedId)) {
+      // Only a breed still stored in this flock may be removed.
+      if (!submittedIds.has(staleBreedId) && (await breedInFlock(tx, staleBreedId, flockId))) {
         await breedsRepo.deleteBreed(tx, staleBreedId);
       }
     }
@@ -223,10 +257,14 @@ export async function saveFirstEggLog(userId: string, input: FirstEggLogInput) {
     }
 
     const context = normalizeFlockOnboardingContext(existing.onboardingContext);
-    const flockId = context.flock?.flockId || existing.defaultFlock;
+    const flockId = await ownedFlockId(tx, userId, context.flock?.flockId, existing.defaultFlock);
 
     if (!flockId) {
       throw new Error("Create a flock before logging eggs");
+    }
+
+    if (!validated.skipped && validated.breedId && !(await breedInFlock(tx, validated.breedId, flockId))) {
+      throw new TRPCError({ code: "NOT_FOUND" });
     }
 
     let firstEggLog = {
@@ -280,9 +318,16 @@ export async function completeOnboarding(userId: string) {
   const existing = await getRequiredState(userId);
   const handoffPath = await getUserFlockLandingPath(userId);
 
+  const defaultFlock =
+    (await ownedFlockId(
+      db,
+      userId,
+      existing.defaultFlock,
+      existing.onboardingContext.flock?.flockId,
+    )) ?? "";
+
   const [updated] = await onboardingRepo.updateUserOnboardingState(db, userId, {
-    defaultFlock:
-      existing.defaultFlock || existing.onboardingContext.flock?.flockId || "",
+    defaultFlock,
     onboardingStartedAt: existing.onboardingStartedAt ?? nowIsoString(),
     onboardingCompletedAt: nowIsoString(),
     onboardingCurrentStep: clampFlockOnboardingStep(5),
