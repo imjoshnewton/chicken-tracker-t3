@@ -39,3 +39,11 @@ export const recurrenceOptions = [
   { label: "Monthly", value: "monthly" },
   { label: "Yearly", value: "yearly" },
 ] as const;
+
+/** Stored values the web app charts on (`suplements` is the stored spelling). */
+export const expenseCategoryOptions: readonly { value: string; label: string }[] = [
+  { value: "feed", label: "Feed" },
+  { value: "suplements", label: "Supplements" },
+  { value: "medication", label: "Medication" },
+  { value: "other", label: "Other" },
+];
