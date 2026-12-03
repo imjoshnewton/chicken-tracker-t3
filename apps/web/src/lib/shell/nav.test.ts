@@ -165,10 +165,30 @@ describe("unread badge", () => {
 });
 
 describe("isHomesteadPath", () => {
-  test.each(["/app", "/app/", "/app/trends", "/app/trends/", "/app/history", "/app/history/"])("%s -> true", (path) => {
+  test.each([
+    "/app",
+    "/app/",
+    "/app/trends",
+    "/app/trends/",
+    "/app/history",
+    "/app/history/",
+    "/app/notifications",
+    "/app/notifications/",
+  ])("%s -> true", (path) => {
     expect(isHomesteadPath(path)).toBe(true);
   });
-  test.each(["/app/flocks", "/app/history/x", "/app/trendsx", "/app/settings", "/app//", "/", "", "/apps"])(
+  test.each([
+    "/app/flocks",
+    "/app/history/x",
+    "/app/trendsx",
+    "/app/notificationsx",
+    "/app/notifications/x",
+    "/app/settings",
+    "/app//",
+    "/",
+    "",
+    "/apps",
+  ])(
     "%p -> false",
     (path) => {
       expect(isHomesteadPath(path)).toBe(false);

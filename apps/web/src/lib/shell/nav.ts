@@ -60,7 +60,12 @@ export function activeNavKey(pathname: string): NavKey | null {
  * The redesigned screens, which render without the legacy light island: one anchored pattern per
  * route, each tolerating one trailing slash.
  */
-export const HOMESTEAD_ROUTES: readonly RegExp[] = [/^\/app\/?$/, /^\/app\/trends\/?$/, /^\/app\/history\/?$/];
+export const HOMESTEAD_ROUTES: readonly RegExp[] = [
+  /^\/app\/?$/,
+  /^\/app\/trends\/?$/,
+  /^\/app\/history\/?$/,
+  /^\/app\/notifications\/?$/,
+];
 
 export function isHomesteadPath(pathname: string): boolean {
   return HOMESTEAD_ROUTES.some((route) => route.test(pathname));
