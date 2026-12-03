@@ -9,8 +9,11 @@ export const flocksRouter = router({
         flockId: z.string(),
       }),
     )
-    .query(async ({ input }) => {
-      const { flockData, taskData } = await flocksService.getFlockWithTasks(input.flockId);
+    .query(async ({ input, ctx }) => {
+      const { flockData, taskData } = await flocksService.getFlockWithTasks(
+        input.flockId,
+        ctx.session.user.id,
+      );
 
       if (!flockData) {
         throw new Error("Flock not found");
@@ -106,8 +109,8 @@ export const flocksRouter = router({
         default: z.boolean().optional(),
       }),
     )
-    .mutation(async ({ input }) => {
-      const result = await flocksService.updateFlock(input.id, {
+    .mutation(async ({ input, ctx }) => {
+      const result = await flocksService.updateFlock(input.id, ctx.session.user.id, {
         name: input.name,
         description: input.description,
         type: input.type,

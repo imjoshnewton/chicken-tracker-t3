@@ -8,7 +8,9 @@ const getFlockBasic = mock(async (_db: unknown, _flockId: string) => row);
 
 // Stub the database and the repository so the service runs without a connection.
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
-mock.module("@lib/db/utils", () => ({ withTransaction: async () => undefined }));
+mock.module("@lib/db/utils", () => ({
+  withTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({}),
+}));
 type BreedRow = {
   id: string;
   name: string | null;
@@ -21,12 +23,20 @@ let breedRows: BreedRow[] = [];
 const getFlockBreedsRepo = mock(
   async (_db: unknown, _flockId: string, _includeDeleted: boolean) => breedRows,
 );
+const getFlockById = mock(async (_db: unknown, _flockId: string) => ({ id: "f1", breeds: [] }));
+const getFlockTasks = mock(async (_db: unknown, _flockId: string) => []);
+const updateFlockRepo = mock(async (_tx: unknown, id: string, _data: unknown) => [{ id }]);
 mock.module("../data/flocks.repository", () => ({
   getFlockBasic,
   getFlockBreeds: getFlockBreedsRepo,
+  getFlockById,
+  getFlockTasks,
+  updateFlock: updateFlockRepo,
 }));
 
-const { assertFlockOwner, getFlockBreeds } = await import("./flocks.service");
+const { assertFlockOwner, getFlockBreeds, getFlockWithTasks, updateFlock } = await import(
+  "./flocks.service"
+);
 
 async function notFound(promise: Promise<unknown>) {
   const error = await promise.then(
@@ -95,5 +105,62 @@ describe("getFlockBreeds", () => {
     expect(result.map((b) => b.label)).toEqual(["Ruby", "Barred Rock"]);
     expect(result.map((b) => b.deleted)).toEqual([false, true]);
     expect(result[0]).toEqual({ id: "b1", label: "Ruby", count: 3, averageProduction: 0.8, deleted: false });
+  });
+});
+
+describe("getFlockWithTasks", () => {
+  beforeEach(() => {
+    getFlockBasic.mockClear();
+    getFlockById.mockClear();
+    getFlockTasks.mockClear();
+  });
+
+  test("another user's flock is NOT_FOUND and nothing is read", async () => {
+    row = { id: "f2", userId: "u2", deleted: false };
+    await notFound(getFlockWithTasks("f2", "u1"));
+    expect(getFlockBasic.mock.calls[0]?.[1]).toBe("f2");
+    expect(getFlockById).not.toHaveBeenCalled();
+    expect(getFlockTasks).not.toHaveBeenCalled();
+  });
+
+  test("the owner's flock is read with its tasks", async () => {
+    row = { id: "f1", userId: "u1", deleted: false };
+    const result = await getFlockWithTasks("f1", "u1");
+    expect(getFlockById.mock.calls[0]?.[1]).toBe("f1");
+    expect(getFlockTasks.mock.calls[0]?.[1]).toBe("f1");
+    expect(result.flockData?.id).toBe("f1");
+    expect(result.taskData).toEqual([]);
+  });
+});
+
+describe("updateFlock", () => {
+  const data = { name: "Coop", description: "", type: "chicken", imageUrl: "https://x/y.jpg" };
+
+  beforeEach(() => {
+    getFlockBasic.mockClear();
+    updateFlockRepo.mockClear();
+  });
+
+  test("another user's flock is NOT_FOUND and nothing is written", async () => {
+    row = { id: "f2", userId: "u2", deleted: false };
+    await notFound(updateFlock("f2", "u1", data));
+    expect(updateFlockRepo).not.toHaveBeenCalled();
+  });
+
+  test("a deleted or missing flock is NOT_FOUND and nothing is written", async () => {
+    row = undefined;
+    await notFound(updateFlock("f2", "u1", data));
+    row = { id: "f2", userId: "u1", deleted: true };
+    await notFound(updateFlock("f2", "u1", data));
+    expect(updateFlockRepo).not.toHaveBeenCalled();
+  });
+
+  test("the owner's flock is updated with the input unchanged", async () => {
+    row = { id: "f1", userId: "u1", deleted: false };
+    const result = await updateFlock("f1", "u1", data);
+    expect(updateFlockRepo).toHaveBeenCalledTimes(1);
+    expect(updateFlockRepo.mock.calls[0]?.[1]).toBe("f1");
+    expect(updateFlockRepo.mock.calls[0]?.[2]).toEqual(data);
+    expect(result?.id).toBe("f1");
   });
 });

@@ -10,8 +10,8 @@ export const tasksRouter = router({
         recurrence: z.string().default(""),
       })
     )
-    .mutation(async ({ input }) => {
-      return tasksService.markTaskAsComplete(input.id, input.recurrence);
+    .mutation(async ({ input, ctx }) => {
+      return tasksService.markTaskAsComplete(input.id, input.recurrence, ctx.session.user.id);
     }),
   updateTask: protectedProcedure
     .input(
@@ -25,12 +25,12 @@ export const tasksRouter = router({
         completed: z.boolean().default(false),
       })
     )
-    .mutation(async ({ input }) => {
-      return tasksService.updateTask(input);
+    .mutation(async ({ input, ctx }) => {
+      return tasksService.updateTask(input, ctx.session.user.id);
     }),
   deleteTask: protectedProcedure
     .input(z.object({ id: z.string() }))
-    .mutation(async ({ input }) => {
-      return tasksService.deleteTask(input.id);
+    .mutation(async ({ input, ctx }) => {
+      return tasksService.deleteTask(input.id, ctx.session.user.id);
     }),
 });

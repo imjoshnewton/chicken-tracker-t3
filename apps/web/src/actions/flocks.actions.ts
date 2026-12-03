@@ -35,8 +35,7 @@ export async function updateFlock(input: {
   imageUrl: string;
 }) {
   const userId = await requireUserId();
-  await flocksService.assertFlockOwner(input.id, userId);
-  const result = await flocksService.updateFlock(input.id, {
+  const result = await flocksService.updateFlock(input.id, userId, {
     name: input.name,
     description: input.description,
     type: input.type,
