@@ -11,7 +11,11 @@ const assertFlockOwner = mock(async (flockId: string, userId: string) => {
   if (owners[flockId] !== userId) throw new TRPCError({ code: "NOT_FOUND" });
 });
 const createFlock = mock(async (data: Record<string, unknown>) => ({ id: "new", ...data }));
-const updateFlock = mock(async (id: string, data: Record<string, unknown>) => ({ id, ...data }));
+// The service asserts ownership itself (NOT_FOUND for another user's flock).
+const updateFlock = mock(async (id: string, userId: string, data: Record<string, unknown>) => {
+  if (owners[id] !== userId) throw new TRPCError({ code: "NOT_FOUND" });
+  return { id, ...data };
+});
 const deleteFlock = mock(async (flockId: string) => ({ id: flockId, name: "Flock" }));
 mock.module("../services/flocks.service", () => ({
   assertFlockOwner,
@@ -56,14 +60,14 @@ describe("updateFlock", () => {
     expect(updateFlock).not.toHaveBeenCalled();
   });
 
-  test("another user's flock is NOT_FOUND and not updated", async () => {
+  test("the service's NOT_FOUND for another user's flock propagates", async () => {
     await expect(actions.updateFlock({ id: "f2", ...flockInput })).rejects.toBeInstanceOf(TRPCError);
-    expect(updateFlock).not.toHaveBeenCalled();
+    expect(updateFlock.mock.calls[0]?.[1]).toBe("u1");
   });
 
-  test("the owner updates only the editable fields", async () => {
+  test("passes the session user, not a client userId, and only the editable fields", async () => {
     await actions.updateFlock({ id: "f1", ...flockInput, userId: "u2" } as never);
-    expect(updateFlock.mock.calls[0]).toEqual(["f1", flockInput]);
+    expect(updateFlock.mock.calls[0]).toEqual(["f1", "u1", flockInput]);
   });
 });
 
