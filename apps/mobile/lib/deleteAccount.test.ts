@@ -10,6 +10,7 @@ import {
 import { authRoute, createDeletedMark, finishDeletedAccount, type DeletedNotice } from "./accountDeleted";
 import {
   DELETE_FALLBACK_MESSAGE,
+  DELETE_UNFINISHED_MESSAGE,
   appleCodeFor,
   createDeleteAccountFlow,
   deleteAccountError,
@@ -36,6 +37,7 @@ function setup(over: Partial<Parameters<typeof createDeleteAccountFlow>[0]> = {}
     sent: [] as (string | undefined)[],
     finished: [] as Result[],
     errors: [] as unknown[],
+    unfinished: [] as unknown[],
     deleting: [] as boolean[],
     appleCalls: 0,
   };
@@ -55,6 +57,9 @@ function setup(over: Partial<Parameters<typeof createDeleteAccountFlow>[0]> = {}
     },
     onError: (e) => {
       log.errors.push(e);
+    },
+    onUnfinished: (e) => {
+      log.unfinished.push(e);
     },
     setDeleting: (b) => {
       log.deleting.push(b);
@@ -237,17 +242,66 @@ describe("createDeleteAccountFlow", () => {
     expect(log.errors).toEqual([]);
   });
 
-  it("is failed, not deleted, when finish rejects", async () => {
+  it("is unfinished, not deleted or failed, when finish rejects after the server deleted", async () => {
     const boom = new Error("mark");
     const { flow, log } = setup({
       finish: async () => {
         throw boom;
       },
     });
-    expect(await flow.request("DELETE")).toBe("failed");
-    expect(log.errors).toEqual([boom]);
+    expect(flow.serverDeleted()).toBe(false);
+    expect(await flow.request("DELETE")).toBe("unfinished");
+    expect(log.unfinished).toEqual([boom]);
+    expect(log.errors).toEqual([]);
     expect(log.deleting).toEqual([true, false]);
     expect(flow.inFlight()).toBe(false);
+    expect(flow.serverDeleted()).toBe(true);
+  });
+
+  it("a retry after the server deleted re-runs only the local cleanup with the kept result", async () => {
+    const result: Result = { revocation: "manual-required", completion: "done" };
+    let failFinish = true;
+    const finished: Result[] = [];
+    // Saves are pending after the first request, so only a retry that skips the guards gets through.
+    let busyCalls = 0;
+    const busyFlow = setup({
+      send: async (code) => {
+        busyFlow.log.sent.push(code);
+        return result;
+      },
+      busy: () => busyCalls++ > 0,
+      finish: async (r) => {
+        finished.push(r);
+        if (failFinish) throw new Error("mark");
+      },
+    });
+    const f = busyFlow.flow;
+    expect(await f.request("DELETE")).toBe("unfinished");
+    expect(await f.request("DELETE")).toBe("unfinished");
+    failFinish = false;
+    // Even with saves pending or the text changed, the retry only finishes on the phone.
+    expect(await f.request("")).toBe("deleted");
+    expect(busyFlow.log.sent).toHaveLength(1);
+    expect(busyFlow.log.appleCalls).toBe(1);
+    expect(finished).toEqual([result, result, result]);
+    expect(finished.every((r) => r === result)).toBe(true);
+  });
+
+  it("a retry while finishing is in flight is ignored", async () => {
+    const gate = deferred<void>();
+    let fail = true;
+    const { flow } = setup({
+      finish: async () => {
+        if (fail) throw new Error("mark");
+        return gate.promise;
+      },
+    });
+    expect(await flow.request("DELETE")).toBe("unfinished");
+    fail = false;
+    const retry = flow.request("DELETE");
+    expect(await flow.request("DELETE")).toBe("ignored");
+    gate.resolve();
+    expect(await retry).toBe("deleted");
   });
 });
 
@@ -286,7 +340,17 @@ describe("deleting with a sign out that fails", () => {
         ),
     });
 
-    expect(await flow.request("DELETE")).toBe("deleted");
+    const warn = console.warn;
+    const warnings: unknown[][] = [];
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+    try {
+      expect(await flow.request("DELETE")).toBe("deleted");
+    } finally {
+      console.warn = warn;
+    }
+    expect(warnings).toHaveLength(1);
     expect(log.errors).toEqual([]);
     expect(routes).toEqual(["/(auth)/sign-in"]);
     expect(notified).toBe(1);
@@ -329,5 +393,76 @@ describe("hasAppleSignIn", () => {
     expect(hasAppleSignIn(["oauth_apple"])).toBe(true);
     expect(hasAppleSignIn(["oauth_google"])).toBe(false);
     expect(hasAppleSignIn([])).toBe(false);
+  });
+});
+
+describe("deleted on the server, but the mark couldn't be saved", () => {
+  it("finishes on the phone without asking the server again, keeping Apple's manual steps", async () => {
+    let stored: string | null = null;
+    let storageFails = true;
+    const mark = createDeletedMark({
+      get: async () => stored,
+      set: async (v) => {
+        if (storageFails) throw new Error("keychain");
+        stored = v;
+      },
+      clear: async () => {
+        stored = null;
+      },
+    });
+    const isSignedIn = true;
+    const routes: string[] = [];
+    const signOuts: number[] = [];
+    let serverCalls = 0;
+    const { flow, log, codes } = setup({
+      send: async (code) => {
+        serverCalls += 1;
+        log.sent.push(code);
+        return { revocation: "manual-required", completion: "done" };
+      },
+      finish: (r) =>
+        finishDeletedAccount(
+          { revocation: r.revocation, appleLinked: true },
+          {
+            mark: (n: DeletedNotice) => mark.mark(n),
+            clearQueries: () => {},
+            signOut: async () => {
+              signOuts.push(1);
+            },
+            toSignIn: () => routes.push("/(auth)/sign-in"),
+            notify: () => {},
+          },
+        ),
+    });
+    codes.push({ kind: "code", code: "abc" });
+
+    expect(await flow.request("DELETE")).toBe("unfinished");
+    expect(serverCalls).toBe(1);
+    expect(log.unfinished).toHaveLength(1);
+    expect(log.errors).toEqual([]);
+    expect(routes).toEqual([]);
+    expect(signOuts).toEqual([]);
+    expect(deleteAccountError(log.unfinished[0], { serverDeleted: true })).toEqual({
+      toast: DELETE_UNFINISHED_MESSAGE,
+      inline: DELETE_UNFINISHED_MESSAGE,
+    });
+
+    storageFails = false;
+    expect(await flow.request("DELETE")).toBe("deleted");
+    expect(serverCalls).toBe(1);
+    expect(log.appleCalls).toBe(1);
+    expect(stored as string | null).toBe("manual-apple");
+    expect(routes).toEqual(["/(auth)/sign-in"]);
+    expect(signOuts).toHaveLength(1);
+    expect(authRoute({ isSignedIn, deleted: mark.isMarked(), inAuthGroup: false })).toBe("toSignIn");
+  });
+
+  it("says the account was deleted", () => {
+    expect(DELETE_UNFINISHED_MESSAGE).toBe(
+      "Your account was deleted, but FlockNerd couldn't finish signing you out on this phone. Try again.",
+    );
+    expect(deleteAccountError(new Error(DELETE_ACCOUNT_FAILED), { serverDeleted: true }).toast).toBe(
+      DELETE_UNFINISHED_MESSAGE,
+    );
   });
 });

@@ -48,28 +48,61 @@ export type DeleteAccountFlowDeps = {
   /** Local cleanup after the server deleted the account; it sets the deleted mark first. */
   finish(r: DeleteAccountResult): Promise<void>;
   onError(e: unknown): void;
+  /** `finish` failed after the server deleted the account: a retry only re-runs `finish` with the kept result. */
+  onUnfinished(e: unknown): void;
   setDeleting(b: boolean): void;
 };
 
-export type DeleteRequestOutcome = "deleted" | "failed" | "ignored" | "blocked" | "mismatch" | "cancelled";
+export type DeleteRequestOutcome =
+  | "deleted"
+  | "unfinished"
+  | "failed"
+  | "ignored"
+  | "blocked"
+  | "mismatch"
+  | "cancelled";
 
 /**
  * One delete per press: a synchronous in-flight flag, released once on every path that leaves the person on the
- * screen. Apple is asked on every request, since its code is single-use.
+ * screen. Apple is asked on every request, since its code is single-use. Once the server has deleted the account its
+ * result is kept: if the local cleanup fails, a retry re-runs only the cleanup with that result (so a manual Apple
+ * step isn't lost), and never asks Apple or the server again.
  */
 export function createDeleteAccountFlow(deps: DeleteAccountFlowDeps) {
   let running = false;
+  let deleted: DeleteAccountResult | null = null;
 
-  const fail = (e: unknown): DeleteRequestOutcome => {
+  const release = () => {
     running = false;
     deps.setDeleting(false);
+  };
+
+  const fail = (e: unknown): DeleteRequestOutcome => {
+    release();
     deps.onError(e);
     return "failed";
   };
 
+  async function finishUp(result: DeleteAccountResult): Promise<DeleteRequestOutcome> {
+    try {
+      await deps.finish(result);
+    } catch (e) {
+      release();
+      deps.onUnfinished(e);
+      return "unfinished";
+    }
+    // The account is gone and the screen is leaving: the flag stays held so nothing sends again.
+    return "deleted";
+  }
+
   async function request(text: string): Promise<DeleteRequestOutcome> {
-    if (!deleteConfirmationMatches(text)) return "mismatch";
     if (running) return "ignored";
+    if (deleted) {
+      running = true;
+      deps.setDeleting(true);
+      return finishUp(deleted);
+    }
+    if (!deleteConfirmationMatches(text)) return "mismatch";
     if (deps.busy()) return "blocked";
     running = true;
     deps.setDeleting(true);
@@ -81,8 +114,7 @@ export function createDeleteAccountFlow(deps: DeleteAccountFlowDeps) {
       return fail(e);
     }
     if (apple.kind === "cancelled") {
-      running = false;
-      deps.setDeleting(false);
+      release();
       return "cancelled";
     }
 
@@ -92,20 +124,18 @@ export function createDeleteAccountFlow(deps: DeleteAccountFlowDeps) {
     } catch (e) {
       return fail(e);
     }
-
-    try {
-      await deps.finish(result);
-    } catch (e) {
-      return fail(e);
-    }
-    // The account is gone and the screen is leaving: the flag stays held so nothing sends again.
-    return "deleted";
+    deleted = result;
+    return finishUp(result);
   }
 
-  return { request, inFlight: () => running };
+  return { request, inFlight: () => running, serverDeleted: () => deleted !== null };
 }
 
 export const DELETE_FALLBACK_MESSAGE = "Couldn't delete your account. Try again.";
+
+/** The server deleted the account but the phone couldn't finish (save the mark, sign out). */
+export const DELETE_UNFINISHED_MESSAGE =
+  "Your account was deleted, but FlockNerd couldn't finish signing you out on this phone. Try again.";
 
 /** Shown under the button when the person cancels Apple's confirmation. */
 export const APPLE_NEEDED_MESSAGE = "Sign in with Apple is needed to delete this account. Try again.";
@@ -114,9 +144,14 @@ const SERVER_MESSAGES = new Set<string>([DELETE_ACCOUNT_FAILED, APPLE_REVOKE_FAI
 
 /**
  * What a failed delete shows: the server's own message for the deletion errors, else a generic one. A different
- * Apple ID also shows under the button, since only signing in with the right one fixes it.
+ * Apple ID also shows under the button, since only signing in with the right one fixes it. Once the server deleted
+ * the account, any failure says so, under the button too.
  */
-export function deleteAccountError(e: unknown): { toast: string; inline: string | null } {
+export function deleteAccountError(
+  e: unknown,
+  state: { serverDeleted: boolean } = { serverDeleted: false },
+): { toast: string; inline: string | null } {
+  if (state.serverDeleted) return { toast: DELETE_UNFINISHED_MESSAGE, inline: DELETE_UNFINISHED_MESSAGE };
   const message = e instanceof Error ? e.message : null;
   if (message !== null && SERVER_MESSAGES.has(message)) {
     return { toast: message, inline: message === APPLE_ID_MISMATCH ? message : null };

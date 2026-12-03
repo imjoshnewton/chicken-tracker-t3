@@ -12,6 +12,8 @@ type PushedHeaderProps = {
   right?: ReactNode;
   /** false hides the back button (the wide sidebar is the way out); the title keeps its left edge. */
   showBack?: boolean;
+  /** Shows Back as disabled (and ignores presses), e.g. while the screen can't be left. */
+  backDisabled?: boolean;
 };
 
 function defaultBack() {
@@ -20,12 +22,26 @@ function defaultBack() {
 }
 
 /** Header for pushed screens (no native header): back button, title, optional control on the right. */
-export function PushedHeader({ title, onBack = defaultBack, right, showBack = true }: PushedHeaderProps) {
+export function PushedHeader({
+  title,
+  onBack = defaultBack,
+  right,
+  showBack = true,
+  backDisabled = false,
+}: PushedHeaderProps) {
   const { colors, type } = useTheme();
   return (
     <View style={styles.row}>
       {showBack ? (
-        <IconButton icon="back" onPress={onBack} accessibilityLabel="Back" size={44} iconSize={18} iconStrokeWidth={2.5} />
+        <IconButton
+          icon="back"
+          onPress={onBack}
+          accessibilityLabel="Back"
+          size={44}
+          iconSize={18}
+          iconStrokeWidth={2.5}
+          disabled={backDisabled}
+        />
       ) : null}
       <Text
         accessibilityRole="header"

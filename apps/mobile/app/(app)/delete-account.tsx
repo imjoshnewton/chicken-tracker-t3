@@ -70,6 +70,15 @@ export default function DeleteAccountScreen() {
   const [text, setText] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
+  const [unfinished, setUnfinished] = useState(false);
+
+  // An inline message is announced by its effect below; a toast-only one is announced here.
+  const report = (e: unknown, serverDeleted: boolean) => {
+    const { toast: message, inline } = deleteAccountError(e, { serverDeleted });
+    showErrorToast(message);
+    if (inline) setInlineError(inline);
+    else AccessibilityInfo.announceForAccessibility(message);
+  };
 
   const appleLinked = hasAppleSignIn((user?.externalAccounts ?? []).map((a) => a.provider));
   const pending = isSaving() || Object.keys(chores.states).length > 0;
@@ -110,11 +119,11 @@ export default function DeleteAccountScreen() {
             notify: notifyDeleted,
           },
         ),
-      onError: (e) => {
-        const { toast: message, inline } = deleteAccountError(e);
-        showErrorToast(message);
-        AccessibilityInfo.announceForAccessibility(message);
-        setInlineError(inline);
+      onError: (e) => report(e, false),
+      // The account is gone; the next press only finishes on this phone with the server's kept answer.
+      onUnfinished: (e) => {
+        setUnfinished(true);
+        report(e, true);
       },
       setDeleting: (b) => {
         if (b) setInlineError(null);
@@ -136,15 +145,18 @@ export default function DeleteAccountScreen() {
     if (inlineError) AccessibilityInfo.announceForAccessibility(inlineError);
   }, [inlineError]);
 
-  // Android back is swallowed while deleting.
+  // The screen can't be left while deleting, or once the account is gone (only finishing signs out).
+  const locked = deleting || unfinished;
   useEffect(() => {
-    if (!deleting) return;
+    if (!locked) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
     return () => sub.remove();
-  }, [deleting]);
+  }, [locked]);
 
   const matches = deleteConfirmationMatches(text);
-  const disabled = !matches || pending || deleting;
+  // After the server deleted the account, finishing on the phone needs neither the text nor idle saves.
+  const disabled = deleting || (!unfinished && (!matches || pending));
+  const buttonLabel = unfinished ? "Finish signing out" : "Delete account";
 
   const onDelete = async () => {
     try {
@@ -165,12 +177,12 @@ export default function DeleteAccountScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
-      {/* No swipe back while deleting: the screen leaves only when the deletion settles. */}
-      <Stack.Screen options={{ gestureEnabled: !deleting }} />
+      {/* No swipe back while locked: the screen leaves only when the deletion settles. */}
+      <Stack.Screen options={{ gestureEnabled: !locked }} />
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
           <ScreenColumn style={[styles.column, { paddingTop: 24 + top }]} wideMaxWidth={640}>
-            <PushedHeader title="Delete account" onBack={deleting ? () => {} : goBack} />
+            <PushedHeader title="Delete account" onBack={goBack} backDisabled={locked} />
 
             <Text style={bodyText} maxFontSizeMultiplier={1.4}>
               This permanently deletes your FlockNerd account and everything in it:
@@ -187,7 +199,7 @@ export default function DeleteAccountScreen() {
                 </View>
               ))}
             </View>
-            <Text style={[type.rowTitle, styles.body, { color: colors.warmText }]} maxFontSizeMultiplier={1.4}>
+            <Text style={[type.body, styles.body, styles.strong, { color: colors.warmText }]} maxFontSizeMultiplier={1.4}>
               This can't be undone.
             </Text>
             {appleLinked ? (
@@ -218,7 +230,7 @@ export default function DeleteAccountScreen() {
                 ]}
                 value={text}
                 onChangeText={setText}
-                editable={!deleting}
+                editable={!locked}
                 autoCapitalize="characters"
                 autoCorrect={false}
                 autoComplete="off"
@@ -234,7 +246,6 @@ export default function DeleteAccountScreen() {
               <Text
                 style={[type.body, styles.body, { color: colors.textMuted }]}
                 maxFontSizeMultiplier={1.4}
-                accessibilityLiveRegion="polite"
               >
                 {WAITING_TEXT}
               </Text>
@@ -244,8 +255,8 @@ export default function DeleteAccountScreen() {
               onPress={() => void onDelete()}
               disabled={disabled}
               accessibilityRole="button"
-              accessibilityLabel="Delete account"
-              accessibilityHint={matches ? undefined : "Type DELETE above first"}
+              accessibilityLabel={buttonLabel}
+              accessibilityHint={unfinished || matches ? undefined : "Type DELETE above first"}
               accessibilityState={{ disabled, busy: deleting }}
               style={({ pressed }) => [
                 styles.button,
@@ -260,7 +271,7 @@ export default function DeleteAccountScreen() {
                 numberOfLines={1}
                 maxFontSizeMultiplier={1.3}
               >
-                Delete account
+                {buttonLabel}
               </Text>
             </Pressable>
 
@@ -268,7 +279,6 @@ export default function DeleteAccountScreen() {
               <Text
                 style={[type.body, styles.body, { color: colors.warmText }]}
                 maxFontSizeMultiplier={1.4}
-                accessibilityLiveRegion="assertive"
               >
                 {inlineError}
               </Text>
@@ -284,6 +294,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { paddingHorizontal: 20, gap: 12 },
   body: { lineHeight: 22 },
+  strong: { fontFamily: fontFamily.bodySemi },
   list: { gap: 6, paddingLeft: 4 },
   item: { flexDirection: "row", gap: 8 },
   bullet: { width: 12 },
