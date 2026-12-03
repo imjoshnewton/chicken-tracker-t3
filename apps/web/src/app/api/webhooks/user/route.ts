@@ -6,9 +6,7 @@ import { db } from "@lib/db";
 import { user as Users } from "@lib/db/schema-postgres";
 import { createId } from "@paralleldrive/cuid2";
 import { eq } from "drizzle-orm";
-
-const webhookSecret = "whsec_ITq1TGfSvKy1eKVfFnUkkLTDuwHWR1Rp";
-
+import { getWebhookSecret } from "@lib/clerk-webhook-secret";
 
 async function handler(request: Request) {
   const payload = await request.json();
@@ -20,7 +18,7 @@ async function handler(request: Request) {
     "svix-timestamp": headersList.get("svix-timestamp"),
     "svix-signature": headersList.get("svix-signature"),
   };
-  const wh = new Webhook(webhookSecret);
+  const wh = new Webhook(getWebhookSecret());
   let evt: Event | null = null;
 
   try {
