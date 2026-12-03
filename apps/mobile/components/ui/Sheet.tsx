@@ -106,7 +106,7 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
       handleStyle={styles.handleArea}
       handleIndicatorStyle={[styles.handle, { backgroundColor: colors.handle }]}
     >
-      <View accessibilityViewIsModal style={styles.modal}>
+      <View accessibilityViewIsModal>
         <BottomSheetScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
@@ -140,7 +140,6 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
 });
 
 const styles = StyleSheet.create({
-  modal: { flex: 1 },
   handleArea: { paddingTop: 10, paddingBottom: 0 },
   handle: { width: 36, height: 5, borderRadius: 3 },
   content: { paddingTop: 10, paddingHorizontal: 20, gap: 14 },

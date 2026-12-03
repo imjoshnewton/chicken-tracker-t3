@@ -176,10 +176,12 @@ export function FloatingTabBar({
     const options = descriptors[route.key]?.options;
     const badge = options?.tabBarBadge;
     const known = TAB_ICONS[route.name];
-    if (!known && __DEV__)
+    if (!known && __DEV__ && !warnedRoutes.has(route.name)) {
+      warnedRoutes.add(route.name);
       console.warn(
         `FloatingTabBar: no icon for route "${route.name}", falling back to "flock"`,
       );
+    }
     return {
       key: route.key,
       title: options?.title ?? route.name,

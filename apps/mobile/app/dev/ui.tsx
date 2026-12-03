@@ -331,6 +331,7 @@ function Gallery() {
           {section("Sheet and UndoToast")}
           <PrimaryButton
             label="Sheet"
+            tone="primary"
             onPress={() => sheetRef.current?.present()}
           />
           <Chip
