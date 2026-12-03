@@ -102,9 +102,15 @@ export function EggHero({ count, onChange, onOpenPad, readouts, status, onLog, l
 
       <Pressable
         onPress={onAddDetails}
+        disabled={logging}
         accessibilityRole="link"
         accessibilityLabel="Add details"
-        style={({ pressed }) => [styles.detailsLink, pressed && pressedStyle.pressed]}
+        accessibilityState={{ disabled: logging }}
+        style={({ pressed }) => [
+          styles.detailsLink,
+          logging && styles.detailsDisabled,
+          pressed && !logging && pressedStyle.pressed,
+        ]}
       >
         <Text style={[type.label, { color: hero.muted }]}>Add details</Text>
       </Pressable>
@@ -121,5 +127,6 @@ const styles = StyleSheet.create({
   countRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   countPress: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 80 },
   count: { fontVariant: ["tabular-nums"], textAlign: "center" },
+  detailsDisabled: { opacity: 0.5 },
   detailsLink: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: -4 },
 });

@@ -10,7 +10,6 @@ import {
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { useToday } from "../../hooks/useToday";
 import { showErrorToast } from "../../lib/toast";
 import { trpc } from "../../lib/trpc";
 import { useCurrentFlock } from "../../providers/CurrentFlockProvider";
@@ -22,6 +21,7 @@ export type LoggedDetails = { flockId: string; date: DateOnly; count: number; to
 type Breed = { id: string; name: string | null; breed: string };
 
 type LogDetailsSheetProps = {
+  today: DateOnly;
   flockId: string;
   initialCount: number;
   breeds: Breed[];
@@ -117,7 +117,6 @@ function DetailsForm({
           accessibilityRole="button"
           accessibilityLabel={`Date, ${pillLabel}`}
           accessibilityState={{ expanded: showPicker, disabled: saving }}
-          hitSlop={4}
           style={[styles.datePill, { backgroundColor: colors.surfaceMuted }]}
         >
           <Text style={[type.label, { fontSize: 14, color: colors.primary }]} maxFontSizeMultiplier={1.4}>
@@ -149,7 +148,8 @@ function DetailsForm({
                   key={b.id}
                   label={b.name || b.breed}
                   selected={selected}
-                  onPress={() => !saving && onBreed(selected ? null : b.id)}
+                  disabled={saving}
+                  onPress={() => onBreed(selected ? null : b.id)}
                 />
               );
             })}
@@ -188,10 +188,9 @@ function DetailsForm({
 }
 
 export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(function LogDetailsSheet(
-  { flockId, initialCount, breeds, onLogged, dayTotal },
+  { today, flockId, initialCount, breeds, onLogged, dayTotal },
   ref,
 ) {
-  const today = useToday();
   const { beginSave } = useCurrentFlock();
   const utils = trpc.useUtils();
   const createLog = trpc.logs.createLog.useMutation();
@@ -201,6 +200,7 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
+  const countRef = useRef(0);
 
   // Latest values for the imperative handle and the async save.
   const latest = useRef({ initialCount, today, onLogged, dayTotal });
@@ -218,6 +218,7 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
           breedId: null,
           notes: "",
         });
+        countRef.current = Math.max(0, Math.min(MAX_COUNT, Math.round(latest.current.initialCount)));
         setShowPicker(false);
         sheet.current?.present();
       },
@@ -228,11 +229,10 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
 
   const setCount = useCallback((n: number) => {
     const next = Math.max(0, Math.min(MAX_COUNT, Math.round(n)));
-    setDraft((d) => {
-      if (d.count === next) return d;
-      AccessibilityInfo.announceForAccessibility(`${next} ${next === 1 ? "egg" : "eggs"}`);
-      return { ...d, count: next };
-    });
+    if (next === countRef.current) return;
+    countRef.current = next;
+    setDraft((d) => ({ ...d, count: next }));
+    AccessibilityInfo.announceForAccessibility(`${next} ${next === 1 ? "egg" : "eggs"}`);
   }, []);
 
   const save = async () => {
@@ -242,7 +242,8 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
       flockId,
       date: draft.date,
       count: draft.count,
-      breedId: draft.breedId,
+      // Only a breed that still exists is sent.
+      breedId: draft.breedId && breeds.some((b) => b.id === draft.breedId) ? draft.breedId : null,
       notes: draft.notes.trim(),
       totalBefore: latest.current.dayTotal(draft.date),
     };
@@ -279,17 +280,16 @@ export const LogDetailsSheet = forwardRef<SheetHandle, LogDetailsSheetProps>(fun
         refreshed,
       );
       sheet.current?.dismiss();
-      try {
-        await Promise.all([
-          utils.stats.getDailyTotals.invalidate(),
-          utils.stats.getStats.invalidate(),
-          utils.flocks.getFlock.invalidate(),
-          utils.logs.getLogs.invalidate(),
-          utils.logs.getLogsByFlock.invalidate(),
-        ]);
-      } catch {
+      // Not awaited: the save is done, so the lock and the sheet's busy state are released now.
+      void Promise.all([
+        utils.stats.getDailyTotals.invalidate(),
+        utils.stats.getStats.invalidate(),
+        utils.flocks.getFlock.invalidate(),
+        utils.logs.getLogs.invalidate(),
+        utils.logs.getLogsByFlock.invalidate(),
+      ]).catch(() => {
         // The log is saved; stale lists refresh on their next fetch.
-      }
+      });
     } finally {
       inFlight.current = false;
       setSaving(false);
@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 6,
   },
-  datePill: { height: 36, paddingHorizontal: 12, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  datePill: { minHeight: 44, paddingHorizontal: 12, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   field: { gap: 6 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   notes: { minHeight: 48, borderWidth: 1, paddingHorizontal: 14, paddingTop: 13, paddingBottom: 13, textAlignVertical: "top" },

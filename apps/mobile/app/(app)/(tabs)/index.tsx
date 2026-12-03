@@ -1,5 +1,5 @@
 import { useUser } from "@clerk/clerk-expo";
-import { addDaysDateOnly, dailyTarget, type DateOnly } from "@flocknerd/shared";
+import { addDaysDateOnly, dailyTarget, formatDateOnly, type DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -38,7 +38,7 @@ export default function TodayScreen() {
   const inset = useTabBarInset();
   const { user } = useUser();
   const today = useTodayOnFocus();
-  const { flockId, flock, flocks, isLoading, error, retry, beginSave } = useCurrentFlock();
+  const { flockId, flock, flocks, isLoading, error, retry, beginSave, saving } = useCurrentFlock();
 
   const switcher = useRef<SheetHandle>(null);
   const pad = useRef<SheetHandle>(null);
@@ -139,17 +139,16 @@ export default function TodayScreen() {
         refreshed = false;
       }
       recordLogged(captured, refreshed);
-      try {
-        await Promise.all([
-          utils.stats.getDailyTotals.invalidate(),
-          utils.stats.getStats.invalidate(),
-          utils.flocks.getFlock.invalidate(),
-          utils.logs.getLogs.invalidate(),
-          utils.logs.getLogsByFlock.invalidate(),
-        ]);
-      } catch {
+      // Not awaited: the save is done, so the lock and the hero are released now.
+      void Promise.all([
+        utils.stats.getDailyTotals.invalidate(),
+        utils.stats.getStats.invalidate(),
+        utils.flocks.getFlock.invalidate(),
+        utils.logs.getLogs.invalidate(),
+        utils.logs.getLogsByFlock.invalidate(),
+      ]).catch(() => {
         // The log is saved; stale queries refresh on their next fetch.
-      }
+      });
     } finally {
       inFlight.current = false;
       setLogging(false);
@@ -238,7 +237,7 @@ export default function TodayScreen() {
             }}
             status={status}
             onLog={onLog}
-            logging={logging}
+            logging={logging || saving}
             onAddDetails={() => {
               if (!inFlight.current) details.current?.present();
             }}
@@ -268,12 +267,21 @@ export default function TodayScreen() {
       {flockId && flock ? (
         <LogDetailsSheet
           ref={details}
+          today={today}
           flockId={flockId}
           initialCount={count}
           breeds={detailBreeds}
           dayTotal={dayTotal}
           onLogged={(c, refreshed) => {
-            if (c.date === today && c.flockId === flockId) recordLogged(c, refreshed);
+            if (c.date === today && c.flockId === flockId) {
+              recordLogged(c, refreshed);
+              return;
+            }
+            // A log for another day or flock doesn't change today's hero; confirm it another way.
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            AccessibilityInfo.announceForAccessibility(
+              `Logged ${c.count} ${c.count === 1 ? "egg" : "eggs"} for ${formatDateOnly(c.date, "EEE, MMM d")}`,
+            );
           }}
         />
       ) : null}
