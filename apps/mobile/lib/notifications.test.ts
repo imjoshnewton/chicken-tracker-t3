@@ -138,4 +138,17 @@ describe("groupNotifications", () => {
     expect(group.rows[1].unread).toBe(false);
     expect(group.rows[1].accessibilityLabel).toBe("Title. Message. 12:00 PM");
   });
+  it("doesn't double the full stop when the title or message already ends a sentence", () => {
+    const [group] = groupNotifications(
+      [
+        item({ id: "a", title: "Summary ready!", message: "Check out your flock stats for November." }),
+        item({ id: "b", title: "Due?", message: "Refill feeder" }),
+      ],
+      today,
+    );
+    expect(group.rows[0].accessibilityLabel).toBe(
+      "Unread. Summary ready! Check out your flock stats for November. 12:00 PM",
+    );
+    expect(group.rows[1].accessibilityLabel).toBe("Unread. Due? Refill feeder. 12:00 PM");
+  });
 });

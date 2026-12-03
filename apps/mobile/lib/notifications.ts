@@ -91,6 +91,12 @@ export type NotificationGroup = {
   rows: NotificationRowView[];
 };
 
+/** Ends `text` with a full stop unless it already ends a sentence (the cron's messages do). */
+function sentence(text: string): string {
+  const t = text.trim();
+  return /[.!?…]$/.test(t) ? t : `${t}.`;
+}
+
 function rowView(n: NotificationItem, instant: Date | null, isToday: boolean, today: DateOnly): NotificationRowView {
   let when = "";
   if (instant) {
@@ -102,7 +108,7 @@ function rowView(n: NotificationItem, instant: Date | null, isToday: boolean, to
   }
   const unread = !n.read;
   const meta = when ? `${when} · ${n.message}` : n.message;
-  const label = `${unread ? "Unread. " : ""}${n.title}. ${n.message}.${when ? ` ${when}` : ""}`;
+  const label = `${unread ? "Unread. " : ""}${sentence(n.title)} ${sentence(n.message)}${when ? ` ${when}` : ""}`;
   return {
     id: n.id,
     title: n.title,
