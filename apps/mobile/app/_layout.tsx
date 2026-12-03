@@ -1,4 +1,5 @@
 import { ClerkProvider, ClerkLoaded, useAuth } from "@clerk/clerk-expo";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { useFonts } from "expo-font";
 import { Slot, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -70,15 +71,20 @@ export default function RootLayout() {
   }
 
   return (
-    <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY} tokenCache={tokenCache}>
+    <ClerkProvider
+      publishableKey={CLERK_PUBLISHABLE_KEY}
+      tokenCache={tokenCache}
+    >
       <ClerkLoaded>
         <GestureHandlerRootView style={{ flex: 1 }}>
           <ThemeProvider>
             <AppStatusBar />
             <TRPCProvider>
-              <AuthGate>
-                <Slot />
-              </AuthGate>
+              <BottomSheetModalProvider>
+                <AuthGate>
+                  <Slot />
+                </AuthGate>
+              </BottomSheetModalProvider>
             </TRPCProvider>
           </ThemeProvider>
         </GestureHandlerRootView>

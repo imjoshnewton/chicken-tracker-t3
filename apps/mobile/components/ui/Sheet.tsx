@@ -1,0 +1,135 @@
+import {
+  BottomSheetBackdrop,
+  BottomSheetModal,
+  BottomSheetScrollView,
+  type BottomSheetBackdropProps,
+} from "@gorhom/bottom-sheet";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { BackHandler, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useTheme } from "../../providers/ThemeProvider";
+import { IconButton } from "./IconButton";
+
+export type SheetHandle = { present(): void; dismiss(): void };
+
+type SheetProps = {
+  title: string;
+  /** While true the sheet cannot be dismissed by the user (close button, backdrop, swipe, Android back). */
+  busy?: boolean;
+  /** Fires after any dismissal. */
+  onDismiss?: () => void;
+  children: ReactNode;
+  accessibilityLabel?: string;
+};
+
+export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
+  { title, busy = false, onDismiss, children, accessibilityLabel },
+  ref,
+) {
+  const { colors, type, radius } = useTheme();
+  const { bottom } = useSafeAreaInsets();
+  const modalRef = useRef<BottomSheetModal>(null);
+  const [presented, setPresented] = useState(false);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      present: () => {
+        setPresented(true);
+        modalRef.current?.present();
+      },
+      dismiss: () => modalRef.current?.dismiss(),
+    }),
+    [],
+  );
+
+  // Swallow the Android back button while a save is in flight.
+  useEffect(() => {
+    if (!presented || !busy) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    return () => sub.remove();
+  }, [presented, busy]);
+
+  const renderBackdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop
+        {...props}
+        appearsOnIndex={0}
+        disappearsOnIndex={-1}
+        pressBehavior={busy ? "none" : "close"}
+        style={[props.style, { backgroundColor: colors.scrim }]}
+        opacity={1}
+      />
+    ),
+    [busy, colors.scrim],
+  );
+
+  const handleDismiss = useCallback(() => {
+    setPresented(false);
+    onDismiss?.();
+  }, [onDismiss]);
+
+  return (
+    <BottomSheetModal
+      ref={modalRef}
+      enableDynamicSizing
+      enablePanDownToClose={!busy}
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
+      android_keyboardInputMode="adjustResize"
+      backdropComponent={renderBackdrop}
+      onDismiss={handleDismiss}
+      accessibilityLabel={accessibilityLabel ?? title}
+      backgroundStyle={{
+        backgroundColor: colors.sheet,
+        borderTopLeftRadius: radius.sheet,
+        borderTopRightRadius: radius.sheet,
+      }}
+      handleStyle={styles.handleArea}
+      handleIndicatorStyle={[styles.handle, { backgroundColor: colors.handle }]}
+    >
+      <BottomSheetScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.content, { paddingBottom: 28 + bottom }]}
+      >
+        <View style={styles.titleRow}>
+          <Text
+            accessibilityRole="header"
+            style={[type.pushedTitle, styles.title, { color: colors.primary }]}
+          >
+            {title}
+          </Text>
+          <IconButton
+            icon="close"
+            onPress={() => modalRef.current?.dismiss()}
+            accessibilityLabel="Close"
+            disabled={busy}
+          />
+        </View>
+        {children}
+      </BottomSheetScrollView>
+    </BottomSheetModal>
+  );
+});
+
+const styles = StyleSheet.create({
+  handleArea: { paddingTop: 10, paddingBottom: 0 },
+  handle: { width: 36, height: 5, borderRadius: 3 },
+  content: { paddingTop: 10, paddingHorizontal: 20, gap: 14 },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  title: { flex: 1 },
+});
