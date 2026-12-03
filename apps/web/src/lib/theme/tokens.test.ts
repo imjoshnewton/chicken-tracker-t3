@@ -72,9 +72,10 @@ describe("homesteadBase", () => {
     );
   });
   test("system dark media block uses dark vars", () => {
-    expect(base["@media (prefers-color-scheme: dark)"]["[data-appearance=system]"]).toEqual(
-      schemeVars(palette.dark, "dark"),
-    );
+    expect(base["@media (prefers-color-scheme: dark)"]["[data-appearance=system]"]).toEqual({
+      ...schemeVars(palette.dark, "dark"),
+      "color-scheme": "dark",
+    });
   });
   test("root carries light and hero vars", () => {
     const root = base[":root, [data-appearance=light], .hs-light"];
@@ -83,8 +84,14 @@ describe("homesteadBase", () => {
     expect(root["--hs-hero-inset"]).toBe(palette.hero.inset);
   });
   test("dark scope and island", () => {
-    expect(base["[data-appearance=dark]"]).toEqual(schemeVars(palette.dark, "dark"));
-    expect(base[".hs-light"]).toEqual(schemeVars(palette.light, "light"));
+    expect(base["[data-appearance=dark]"]).toEqual({
+      ...schemeVars(palette.dark, "dark"),
+      "color-scheme": "dark",
+    });
+    expect(base[".hs-light"]).toEqual({ ...schemeVars(palette.light, "light"), "color-scheme": "light" });
+  });
+  test("color-scheme follows the scheme", () => {
+    expect(base[":root, [data-appearance=light], .hs-light"]["color-scheme"]).toBe("light");
   });
 });
 

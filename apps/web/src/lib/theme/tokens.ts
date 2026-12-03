@@ -61,14 +61,16 @@ export function heroVars(): Record<string, string> {
  * system scope when the OS is dark. The trailing `.hs-light` entry keeps the legacy light
  * island light when it sits inside a dark scope, whatever the rule order.
  */
-export function homesteadBase() {
+export function homesteadBase(): Record<string, any> {
   const light = schemeVars(palette.light, "light");
   const dark = schemeVars(palette.dark, "dark");
   return {
-    ":root, [data-appearance=light], .hs-light": { ...light, ...heroVars() },
-    "[data-appearance=dark]": dark,
-    "@media (prefers-color-scheme: dark)": { "[data-appearance=system]": dark },
-    ".hs-light": schemeVars(palette.light, "light"),
+    ":root, [data-appearance=light], .hs-light": { ...light, ...heroVars(), "color-scheme": "light" },
+    "[data-appearance=dark]": { ...dark, "color-scheme": "dark" },
+    "@media (prefers-color-scheme: dark)": {
+      "[data-appearance=system]": { ...dark, "color-scheme": "dark" },
+    },
+    ".hs-light": { ...light, "color-scheme": "light" },
   };
 }
 
