@@ -32,6 +32,8 @@ type OnboardingFrameProps = {
   onSignOut: () => void;
   onContinue: () => void;
   busy?: boolean;
+  /** Back is refused even when nothing is in flight (the last step once `finish` has landed). */
+  backDisabled?: boolean;
   error?: string | null;
   totals?: ReactNode;
   children?: ReactNode;
@@ -42,7 +44,21 @@ type OnboardingFrameProps = {
  * the title and explanation, the step's content and totals, and a footer with the error, Continue and a footnote.
  */
 export const OnboardingFrame = forwardRef<OnboardingFrameHandle, OnboardingFrameProps>(function OnboardingFrame(
-  { step, title, explanation, footnote, continueLabel, onBack, onSignOut, onContinue, busy = false, error, totals, children },
+  {
+    step,
+    title,
+    explanation,
+    footnote,
+    continueLabel,
+    onBack,
+    onSignOut,
+    onContinue,
+    busy = false,
+    backDisabled = false,
+    error,
+    totals,
+    children,
+  },
   ref,
 ) {
   const { colors, type } = useTheme();
@@ -82,7 +98,13 @@ export const OnboardingFrame = forwardRef<OnboardingFrameHandle, OnboardingFrame
         </Text>
       </Pressable>
     ) : (
-      <IconButton icon="back" onPress={onBack} accessibilityLabel="Back" disabled={busy} iconStrokeWidth={2.5} />
+      <IconButton
+        icon="back"
+        onPress={onBack}
+        accessibilityLabel="Back"
+        disabled={busy || backDisabled}
+        iconStrokeWidth={2.5}
+      />
     );
 
   const progressRow = (

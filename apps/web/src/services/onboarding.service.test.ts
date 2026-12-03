@@ -209,6 +209,39 @@ describe("saveFirstEggLog", () => {
     expect(named("createLog")[0]?.[1]).toMatchObject({ flockId: "mine", breedId: "myBreed", count: 3 });
   });
 
+  test("saving the first log again replaces it: the earlier log is deleted, so there is only ever one", async () => {
+    state = { ...state, defaultFlock: "mine", onboardingContext: { flock: { flockId: "mine" } } };
+    await service.saveFirstEggLog("u1", log);
+    const firstId = (named("createLog")[0]?.[1] as { id: string }).id;
+    const savedContext = (named("updateState")[0]?.[1] as { onboardingContext: { firstEggLog: { logId: string } } })
+      .onboardingContext;
+    expect(savedContext.firstEggLog.logId).toBe(firstId);
+    expect(named("deleteLog")).toEqual([]);
+
+    // Back to step 4, then Continue with the same log: the server reads the stored context.
+    state = { ...state, onboardingContext: savedContext };
+    await service.saveFirstEggLog("u1", log);
+    const created = named("createLog").map((c) => (c[1] as { id: string }).id);
+    expect(created).toHaveLength(2);
+    expect(named("deleteLog").map((c) => c[1])).toEqual([firstId]);
+    const secondContext = (named("updateState")[1]?.[1] as { onboardingContext: { firstEggLog: { logId: string } } })
+      .onboardingContext;
+    expect(secondContext.firstEggLog.logId).toBe(created[1]!);
+    // Live logs: everything created minus everything deleted.
+    expect(created.filter((id) => !named("deleteLog").some((c) => c[1] === id))).toEqual([created[1]!]);
+  });
+
+  test("skipping after a logged first log deletes it", async () => {
+    state = {
+      ...state,
+      defaultFlock: "mine",
+      onboardingContext: { flock: { flockId: "mine" }, firstEggLog: { logId: "old" } },
+    };
+    await service.saveFirstEggLog("u1", { skipped: true });
+    expect(named("deleteLog").map((c) => c[1])).toEqual(["old"]);
+    expect(named("createLog")).toEqual([]);
+  });
+
   test("the log keeps the day as sent, whatever the server's zone", async () => {
     state = { ...state, defaultFlock: "mine" };
     await service.saveFirstEggLog("u1", { skipped: false, date: "2026-12-01", count: 3 });

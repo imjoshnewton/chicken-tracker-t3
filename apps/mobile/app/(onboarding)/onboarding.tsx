@@ -1,4 +1,4 @@
-import { onboardingStepCopy } from "@flocknerd/shared";
+import { ONBOARDING_STEP_COUNT, onboardingStepCopy } from "@flocknerd/shared";
 import { Redirect } from "expo-router";
 import { useEffect, useRef, type ReactNode } from "react";
 
@@ -48,6 +48,9 @@ export default function OnboardingScreen() {
     previousStep.current = shownStep;
   }, [shownStep]);
 
+  // Once the hand-off ran, the summary's own navigation owns leaving: no second replace from here.
+  const handedOff = state.nav?.screenStep === ONBOARDING_STEP_COUNT && state.phase === "done";
+  if (handedOff) return <GateViews view="loading" onRetry={() => void query.refetch()} />;
   if (!state.holdContent) {
     if (view === "app") return <Redirect href="/(app)/(tabs)" />;
     if (view !== "onboarding") return <GateViews view={view} onRetry={() => void query.refetch()} />;
@@ -70,6 +73,7 @@ export default function OnboardingScreen() {
       onSignOut={() => void signOut()}
       onContinue={onContinue}
       busy={state.busy || signingOut}
+      backDisabled={state.backDisabled}
       error={state.error}
       totals={totals}
     >

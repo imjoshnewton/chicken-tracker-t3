@@ -1,5 +1,6 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { dateOnlyToLocalDate, formatDateOnly, toDateOnly, type DateOnly } from "@flocknerd/shared";
+import type { Ref } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useTheme } from "../../providers/ThemeProvider";
@@ -14,10 +15,23 @@ type DateRowProps = {
   showPicker: boolean;
   onDate(d: DateOnly): void;
   onTogglePicker(open?: boolean): void;
+  /** The date pill, for moving focus to it (a date error). */
+  pillRef?: Ref<View>;
+  /** Read after the pill's label (a date error). */
+  accessibilityHint?: string;
 };
 
 // Rendered inside a Sheet portal: everything arrives as props.
-export function DateRow({ date, today, disabled, showPicker, onDate, onTogglePicker }: DateRowProps) {
+export function DateRow({
+  date,
+  today,
+  disabled,
+  showPicker,
+  onDate,
+  onTogglePicker,
+  pillRef,
+  accessibilityHint,
+}: DateRowProps) {
   const { colors, type, radius, scheme } = useTheme();
   const pillLabel = dateLabel(date, today);
   return (
@@ -32,10 +46,12 @@ export function DateRow({ date, today, disabled, showPicker, onDate, onTogglePic
           Date
         </Text>
         <Pressable
+          ref={pillRef}
           onPress={() => onTogglePicker()}
           disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel={`Date, ${pillLabel}`}
+          accessibilityHint={accessibilityHint}
           accessibilityState={{ expanded: showPicker, disabled }}
           style={[styles.datePill, { backgroundColor: colors.surfaceMuted }]}
         >

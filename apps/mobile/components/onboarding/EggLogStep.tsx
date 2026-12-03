@@ -1,6 +1,6 @@
 import { ONBOARDING_EGG_LOG_MESSAGES, eggLogSubmission, onboardingTotals, type EggLogForm } from "@flocknerd/shared";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, Text, TextInput, View, findNodeHandle } from "react-native";
 
 import { useTodayOnFocus } from "../../hooks/useToday";
 import type { OnboardingState } from "../../lib/freshQuery";
@@ -54,6 +54,7 @@ export function EggLogStep({
   const [showPicker, setShowPicker] = useState(false);
   const countRef = useRef<TextInput>(null);
   const notesRef = useRef<TextInput>(null);
+  const dateRef = useRef<View>(null);
   const save = trpc.onboarding.saveFirstEggLog.useMutation();
   // Read-only while a save is in flight or has landed without moving on: a retry then only repeats the read.
   const disabled = state.holdContent;
@@ -86,7 +87,10 @@ export function EggLogStep({
       AccessibilityInfo.announceForAccessibility(message);
       if (field === "count") countRef.current?.focus();
       else if (field === "notes") notesRef.current?.focus();
-      else setShowPicker(true);
+      else {
+        const node = findNodeHandle(dateRef.current);
+        if (node) AccessibilityInfo.setAccessibilityFocus(node);
+      }
       return;
     }
     // The day goes exactly as the form holds it: a `YYYY-MM-DD` string, never a Date.
@@ -149,6 +153,8 @@ export function EggLogStep({
               showPicker={showPicker}
               onDate={(date) => change({ date })}
               onTogglePicker={(open) => setShowPicker((v) => open ?? !v)}
+              pillRef={dateRef}
+              accessibilityHint={errorFor("date") ?? undefined}
             />
             {errorText("date")}
           </View>

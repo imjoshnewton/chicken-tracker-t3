@@ -96,7 +96,7 @@ export function SummaryStep({
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 12, minHeight: 52, paddingVertical: 10 },
-  label: { width: 84 },
+  label: { minWidth: 84 },
   values: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0, gap: 2 },
   value: { fontSize: 15, fontVariant: ["tabular-nums"] },
   detail: { fontSize: 13 },

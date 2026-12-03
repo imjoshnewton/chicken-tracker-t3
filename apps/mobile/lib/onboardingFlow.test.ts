@@ -938,3 +938,59 @@ describe("summary rows", () => {
     );
   });
 });
+
+describe("createOnboardingFlow: nothing re-sends after finish", () => {
+  it("finish lands, the read fails: Back does nothing, Continue retries only the read, finish is sent once", async () => {
+    const { flow } = harness();
+    flow.load(found(5));
+    let finishes = 0;
+    let reads = 0;
+    const send = () => {
+      finishes++;
+      return Promise.resolve({ completedAt: "now" });
+    };
+    const handOff = async () => {
+      reads++;
+      if (reads < 3) throw new Error("offline");
+    };
+
+    expect(await flow.submitFinish(send, handOff)).toBe("transitionFailed");
+    expect(flow.state().phase).toBe("saved");
+    expect(flow.state().backDisabled).toBe(true);
+    expect(flow.back()).toBe(false);
+    expect(flow.state().nav?.screenStep).toBe(5);
+    // Even a plain submit on step 5 retries the stored hand-off: it never sends, and never runs a step move.
+    expect(await flow.submit(() => Promise.resolve({ unlockedStep: 5 }))).toBe("transitionFailed");
+    expect(finishes).toBe(1);
+    expect(reads).toBe(2);
+    expect(flow.state().nav?.screenStep).toBe(5);
+    expect(await flow.submitFinish(send, handOff)).toBe("done");
+    expect(finishes).toBe(1);
+    expect(reads).toBe(3);
+    expect(flow.back()).toBe(false);
+    expect(flow.state().backDisabled).toBe(true);
+  });
+
+  it("Back stays enabled on step 5 before finish is sent, and after a finish that failed to send", async () => {
+    const { flow } = harness({ fallback: found(5) });
+    flow.load(found(5));
+    expect(flow.state().backDisabled).toBe(false);
+    expect(await flow.submitFinish(() => Promise.reject(new TypeError("Network request failed")), async () => {})).toBe(
+      "sendFailed",
+    );
+    expect(flow.state().backDisabled).toBe(false);
+    expect(flow.back()).toBe(true);
+    expect(flow.state().nav?.screenStep).toBe(4);
+  });
+
+  it("Back is disabled while a step saves", async () => {
+    const { flow } = harness({ fallback: found(3) });
+    flow.load(found(2));
+    const send = deferred<{ unlockedStep: number }>();
+    const run = flow.submit(() => send.promise);
+    expect(flow.state().backDisabled).toBe(true);
+    send.resolve({ unlockedStep: 3 });
+    await run;
+    expect(flow.state().backDisabled).toBe(false);
+  });
+});

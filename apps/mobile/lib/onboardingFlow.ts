@@ -129,6 +129,8 @@ export type OnboardingFlowState = {
   fieldErrors: Record<string, string>;
   busy: boolean;
   holdContent: boolean;
+  /** Back is refused: while a save is in flight, and on the last step once `finish` has landed. */
+  backDisabled: boolean;
   recovering: boolean;
   recoveryFailed: boolean;
 };
@@ -151,7 +153,13 @@ export type OnboardingFlow = {
   retryRecovery(): Promise<boolean>;
 };
 
-type Entry = { runner: StepRunner<{ unlockedStep: number }>; epoch: number; screen: number };
+type Entry = {
+  runner: StepRunner<{ unlockedStep: number }>;
+  epoch: number;
+  screen: number;
+  /** Set on the finish runner: every later attempt on it runs this hand-off, never a step move. */
+  finish?: () => Promise<void>;
+};
 
 /**
  * Everything about saving onboarding steps, kept above the step content so a remounted step (or a gate refetch)
@@ -172,6 +180,15 @@ export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
   const currentPhase = (): RunnerPhase => (nav ? (runners.get(nav.screenStep)?.runner.phase() ?? "idle") : "idle");
   const busy = () => recovering !== null || currentPhase() === "sending" || currentPhase() === "transitioning";
   const holdContent = () => busy() || currentPhase() === "saved";
+  const currentEntry = () => (nav ? runners.get(nav.screenStep) : undefined);
+  /** `finish` landed (its hand-off may still be failing): nothing on this screen may send again. */
+  const finishLanded = () => {
+    const entry = currentEntry();
+    if (!entry?.finish || entry.epoch !== epoch) return false;
+    const phase = entry.runner.phase();
+    return phase === "transitioning" || phase === "saved" || phase === "done";
+  };
+  const backDisabled = () => busy() || finishLanded();
 
   const build = (): OnboardingFlowState => ({
     nav,
@@ -180,6 +197,7 @@ export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
     fieldErrors,
     busy: busy(),
     holdContent: holdContent(),
+    backDisabled: backDisabled(),
     recovering: recovering !== null,
     recoveryFailed,
   });
@@ -197,8 +215,10 @@ export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
     if (nav && nav.screenStep !== before) {
       error = null;
       fieldErrors = {};
-      const phase = runners.get(nav.screenStep)?.runner.phase();
-      if (phase === "done" || phase === "saved") runners.delete(nav.screenStep);
+      const entry = runners.get(nav.screenStep);
+      const phase = entry?.runner.phase();
+      // A landed finish is never dropped: its runner is what keeps `finish` from being sent twice.
+      if ((phase === "done" || phase === "saved") && !entry?.finish) runners.delete(nav.screenStep);
     }
   };
 
@@ -276,6 +296,7 @@ export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
   const run = async (
     send: StepSave,
     transition: (entry: Entry) => (r: { unlockedStep: number }) => Promise<void>,
+    finish?: () => Promise<void>,
   ): Promise<RunResult> => {
     if (recovering || recoveryFailed || !nav) return "ignored";
     const screen = nav.screenStep;
@@ -288,6 +309,13 @@ export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
     }
     const phase = entry.runner.phase();
     if (phase === "sending" || phase === "transitioning" || phase === "done") return "ignored";
+    // The finish runner keeps the hand-off it was first given; a new one is taken only before anything landed.
+    if (phase === "idle") entry.finish = finish;
+    const handOff = entry.finish;
+    if (handOff) transition = (en) => async () => {
+      if (en.epoch !== epoch) return;
+      await handOff();
+    };
     const e = entry;
     error = null;
     fieldErrors = {};
@@ -331,15 +359,12 @@ export function createOnboardingFlow(deps: OnboardingFlowDeps): OnboardingFlow {
           await send();
           return { unlockedStep: ONBOARDING_STEP_COUNT };
         },
-        (entry) => async () => {
-          if (entry.epoch !== epoch) return;
-          await finish();
-        },
+        stepTransition,
+        finish,
       ),
     back() {
       if (recovering || !nav) return false;
-      const phase = currentPhase();
-      if (phase === "sending" || phase === "transitioning") return false;
+      if (backDisabled()) return false;
       dispatch({ type: "back" });
       notify();
       return true;
