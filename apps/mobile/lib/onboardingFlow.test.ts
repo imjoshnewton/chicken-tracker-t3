@@ -5,12 +5,18 @@ import {
   SETUP_INTENT_OPTIONS,
   STEP_SAVE_FAILED,
   STEP_TRANSITION_FAILED,
+  blankGroupForm,
+  groupFormsFrom,
+  groupsSubmission,
+  type GroupForm,
 } from "@flocknerd/shared";
 
 import {
   createOnboardingFlow,
   createStepRunner,
   flockFormFromContext,
+  groupSheetError,
+  groupsReducer,
   onboardingNav,
   welcomeFormFrom,
   type FlowReadState,
@@ -537,5 +543,92 @@ describe("step forms", () => {
       type: "quail",
       description: "Six birds",
     });
+  });
+});
+
+describe("groupsReducer", () => {
+  const form = (key: string, over: Partial<GroupForm> = {}): GroupForm => ({ ...blankGroupForm(key), ...over });
+
+  it("steps one group's count within 1 to 999 and leaves the others alone", () => {
+    const forms = [form("a", { countText: "3" }), form("b", { countText: "5" })];
+    expect(groupsReducer(forms, { type: "step", key: "a", delta: 1 }).map((f) => f.countText)).toEqual(["4", "5"]);
+    expect(groupsReducer(forms, { type: "step", key: "b", delta: -1 }).map((f) => f.countText)).toEqual(["3", "4"]);
+    expect(groupsReducer([form("a", { countText: "1" })], { type: "step", key: "a", delta: -1 })[0]!.countText).toBe(
+      "1",
+    );
+    expect(groupsReducer([form("a", { countText: "abc" })], { type: "step", key: "a", delta: 1 })[0]!.countText).toBe(
+      "1",
+    );
+  });
+
+  it("a step for an unknown key changes nothing", () => {
+    const forms = [form("a", { countText: "3" })];
+    expect(groupsReducer(forms, { type: "step", key: "zz", delta: 1 })).toEqual(forms);
+  });
+
+  it("put replaces the group with that key in place, else appends", () => {
+    const forms = [form("a", { breed: "Silkie" }), form("b", { breed: "Orpington" })];
+    expect(groupsReducer(forms, { type: "put", form: form("a", { breed: "Brahma" }) }).map((f) => f.breed)).toEqual([
+      "Brahma",
+      "Orpington",
+    ]);
+    expect(groupsReducer(forms, { type: "put", form: form("c", { breed: "Ameraucana" }) }).map((f) => f.key)).toEqual(
+      ["a", "b", "c"],
+    );
+  });
+
+  it("remove drops the group, but never the last one", () => {
+    const forms = [form("a"), form("b")];
+    expect(groupsReducer(forms, { type: "remove", key: "a" }).map((f) => f.key)).toEqual(["b"]);
+    const one = [form("a")];
+    expect(groupsReducer(one, { type: "remove", key: "a" })).toEqual(one);
+  });
+});
+
+describe("groupSheetError", () => {
+  const valid = (): GroupForm => ({ ...blankGroupForm("k"), breed: "Silkie", countText: "4", yearText: "250" });
+
+  it("names the first failing field", () => {
+    expect(groupSheetError({ ...valid(), breed: "  " })).toBe("breed");
+    expect(groupSheetError({ ...valid(), countText: "0" })).toBe("count");
+    expect(groupSheetError({ ...valid(), yearText: "abc", yearEdited: true })).toBe("rate");
+    expect(groupSheetError({ ...valid(), yearText: "abc" })).toBe("rate");
+  });
+
+  it("is null for a valid form", () => {
+    expect(groupSheetError(valid())).toBeNull();
+    expect(groupSheetError({ ...valid(), yearText: "250–300" })).toBeNull();
+  });
+});
+
+describe("breed groups: stored rates", () => {
+  it("an untouched prefilled rate is submitted exactly, even after a count step", () => {
+    let n = 0;
+    const newKey = () => `k${n++}`;
+    const stored = 0.7397260273972602;
+    const forms = groupFormsFrom(
+      [{ id: "b1", name: "Girls", breed: "Silkie", description: "", count: 3, averageProduction: stored }],
+      null,
+      newKey,
+    );
+    const stepped = groupsReducer(forms, { type: "step", key: forms[0]!.key, delta: 1 });
+    const result = groupsSubmission(stepped);
+    expect(result).toEqual({
+      ok: true,
+      groups: [{ id: "b1", name: "Girls", breed: "Silkie", description: "", count: 4, averageProduction: stored }],
+    });
+  });
+});
+
+describe("createOnboardingFlow: step 3 with the flock gone", () => {
+  it("a NOT_FOUND save (a stale breed id) with the flock missing resets to the flock step", async () => {
+    const { flow, counts, toasts } = harness({ fetches: [() => Promise.resolve(missing(3))], fallback: found(2) });
+    flow.load(found(3));
+    expect(flow.state().nav?.screenStep).toBe(3);
+    expect(await flow.submit(() => Promise.reject({ data: { code: "NOT_FOUND" } }))).toBe("sendFailed");
+    expect(counts.reset).toBe(1);
+    expect(flow.state().nav).toEqual({ screenStep: 2, unlockedStep: 2 });
+    expect(flow.state().error).toBeNull();
+    expect(toasts).toEqual([ONBOARDING_NO_FLOCK_MESSAGE]);
   });
 });

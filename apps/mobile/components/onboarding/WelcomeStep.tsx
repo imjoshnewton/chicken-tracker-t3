@@ -9,7 +9,8 @@ import { useTheme } from "../../providers/ThemeProvider";
 import { Card } from "../ui/Card";
 import { ChoiceList } from "../ui/ChoiceList";
 
-export type RenderStepFrame = (content: ReactNode, onContinue: () => void) => ReactElement;
+/** Wraps a step's content in the shared frame; `totals` sits beside the heading on wide and under the content on phone. */
+export type RenderStepFrame = (content: ReactNode, onContinue: () => void, totals?: ReactNode) => ReactElement;
 
 const INTENT_CHOICES = [...SETUP_INTENT_OPTIONS];
 const GOAL_CHOICES = [...PRIMARY_GOAL_OPTIONS];

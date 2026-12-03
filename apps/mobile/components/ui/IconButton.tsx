@@ -8,7 +8,7 @@ type IconButtonProps = {
   icon: IconName;
   onPress: () => void;
   accessibilityLabel: string;
-  variant?: "surface" | "primary" | "warm" | "heroInset";
+  variant?: "surface" | "muted" | "primary" | "warm" | "heroInset";
   size?: number;
   /** Defaults to 45% of `size`. */
   iconSize?: number;
@@ -38,6 +38,12 @@ export function IconButton({
       backgroundColor: colors.surface,
       borderColor: colors.border,
       borderWidth: 1,
+      color: colors.primary,
+    },
+    muted: {
+      backgroundColor: colors.surfaceMuted,
+      borderColor: colors.surfaceMuted,
+      borderWidth: 0,
       color: colors.primary,
     },
     primary: {

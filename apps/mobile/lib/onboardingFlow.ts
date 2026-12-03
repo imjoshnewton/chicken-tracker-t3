@@ -6,6 +6,10 @@ import {
   STEP_SAVE_FAILED,
   STEP_TRANSITION_FAILED,
   clampOnboardingStep,
+  groupsSubmission,
+  stepGroupCount,
+  type GroupField,
+  type GroupForm,
 } from "@flocknerd/shared";
 
 import type { OnboardingState } from "./freshQuery";
@@ -379,4 +383,32 @@ export function flockFormFromContext(ctx: OnboardingContext | null | undefined):
     type: flock?.type?.trim() ? flock.type : "chickens",
     description: flock?.description ?? "",
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Breed groups (step 3)
+
+export type GroupEvent =
+  | { type: "step"; key: string; delta: 1 | -1 }
+  | { type: "put"; form: GroupForm }
+  | { type: "remove"; key: string };
+
+/** The breed step's list: a stepper press, a sheet's Done (replace, else append) and Remove (never the last one). */
+export function groupsReducer(forms: GroupForm[], e: GroupEvent): GroupForm[] {
+  switch (e.type) {
+    case "step":
+      return forms.map((f) => (f.key === e.key ? { ...f, countText: stepGroupCount(f, e.delta) } : f));
+    case "put":
+      return forms.some((f) => f.key === e.form.key)
+        ? forms.map((f) => (f.key === e.form.key ? e.form : f))
+        : [...forms, e.form];
+    case "remove":
+      return forms.length <= 1 ? forms : forms.filter((f) => f.key !== e.key);
+  }
+}
+
+/** The sheet's check before Done: the first error the whole-step check would give this one group. */
+export function groupSheetError(f: GroupForm): GroupField | null {
+  const result = groupsSubmission([f]);
+  return result.ok ? null : (result.errors[0]?.field ?? null);
 }

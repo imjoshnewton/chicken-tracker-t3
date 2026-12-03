@@ -3,6 +3,7 @@ import { Redirect } from "expo-router";
 import { useEffect, useRef, type ReactNode } from "react";
 import { StyleSheet, Text } from "react-native";
 
+import { BreedsStep } from "../../components/onboarding/BreedsStep";
 import { FlockStep } from "../../components/onboarding/FlockStep";
 import { OnboardingFrame, type OnboardingFrameHandle } from "../../components/onboarding/OnboardingFrame";
 import { WelcomeStep, type RenderStepFrame } from "../../components/onboarding/WelcomeStep";
@@ -58,7 +59,7 @@ export default function OnboardingScreen() {
   const step = state.nav.screenStep;
   const copy = onboardingStepCopy(step, data.flock?.name ?? null);
 
-  const renderFrame: RenderStepFrame = (content: ReactNode, onContinue: () => void) => (
+  const renderFrame: RenderStepFrame = (content: ReactNode, onContinue: () => void, totals?: ReactNode) => (
     <OnboardingFrame
       ref={frame}
       step={step}
@@ -71,6 +72,7 @@ export default function OnboardingScreen() {
       onContinue={onContinue}
       busy={state.busy || signingOut}
       error={state.error}
+      totals={totals}
     >
       {content}
     </OnboardingFrame>
@@ -78,8 +80,20 @@ export default function OnboardingScreen() {
 
   if (step === 1) return <WelcomeStep key="welcome" context={data.context} flow={flow} renderFrame={renderFrame} />;
   if (step === 2) return <FlockStep key="flock" context={data.context} flow={flow} renderFrame={renderFrame} />;
+  if (step === 3) {
+    return (
+      <BreedsStep
+        key="breeds"
+        context={data.context}
+        flock={data.flock}
+        flockName={data.flock?.name ?? null}
+        flow={flow}
+        renderFrame={renderFrame}
+      />
+    );
+  }
 
-  // Steps 3–5 are still placeholders: Continue moves on through the flow without a write.
+  // Steps 4–5 are still placeholders: Continue moves on through the flow without a write.
   return renderFrame(
     <Text style={[type.body, styles.placeholder, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
       {`Step ${step} of ${ONBOARDING_STEP_COUNT}`}
