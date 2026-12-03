@@ -10,19 +10,7 @@ export const authRouter = router({
   getUser: protectedProcedure
     .input(z.object({ clerkId: z.string() }))
     .query(async ({ input, ctx }) => {
-      // First, handle empty clerkId case
-      if (!input.clerkId) {
-        // If clerkId is empty, return the currently authenticated user
-        return ctx.session.user;
-      }
-
-      const dbUser = await usersService.getUserByClerkId(input.clerkId);
-
-      if (!dbUser) {
-        throw new Error("User not found");
-      }
-
-      return dbUser;
+      return usersService.sessionUserFor(input.clerkId, ctx.session.user);
     }),
   updateUser: protectedProcedure
     .input(
@@ -67,7 +55,7 @@ export const authRouter = router({
   }),
   markNotificationasRead: protectedProcedure
     .input(z.object({ id: z.string() }))
-    .mutation(async ({ input }) => {
-      return notificationsService.markNotificationAsRead(input.id);
+    .mutation(async ({ input, ctx }) => {
+      return notificationsService.markNotificationAsRead(input.id, ctx.session.user.id);
     }),
 });

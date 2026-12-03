@@ -14,12 +14,11 @@ const updateUser = mock(async (userId: string, data: Record<string, unknown>) =>
 }));
 mock.module("../services/users.service", () => ({ updateUser }));
 
-const assertNotificationOwner = mock(async (id: string, userId: string) => {
+// The service filters by id and user, and throws NOT_FOUND for someone else's row.
+const markNotificationAsRead = mock(async (id: string, userId: string) => {
   if (notificationOwners[id] !== userId) throw new TRPCError({ code: "NOT_FOUND" });
+  return { id, read: true };
 });
-mock.module("../services/ownership.service", () => ({ assertNotificationOwner }));
-
-const markNotificationAsRead = mock(async (id: string) => ({ id, read: true }));
 mock.module("../services/notifications.service", () => ({ markNotificationAsRead }));
 
 const users = await import("./users.actions");
@@ -27,7 +26,7 @@ const notifications = await import("./notifications.actions");
 
 beforeEach(() => {
   sessionUser = { id: "u1" };
-  for (const m of [updateUser, assertNotificationOwner, markNotificationAsRead]) m.mockClear();
+  for (const m of [updateUser, markNotificationAsRead]) m.mockClear();
 });
 
 describe("updateUser", () => {
@@ -58,7 +57,7 @@ describe("markNotificationAsRead", () => {
     await expect(
       notifications.markNotificationAsRead({ notificationId: "n2" }),
     ).rejects.toBeInstanceOf(TRPCError);
-    expect(markNotificationAsRead).not.toHaveBeenCalled();
+    expect(markNotificationAsRead.mock.calls[0]).toEqual(["n2", "u1"]);
   });
 
   test("the owner marks their notification read", async () => {
@@ -66,5 +65,6 @@ describe("markNotificationAsRead", () => {
       id: "n1",
       read: true,
     });
+    expect(markNotificationAsRead.mock.calls[0]).toEqual(["n1", "u1"]);
   });
 });
