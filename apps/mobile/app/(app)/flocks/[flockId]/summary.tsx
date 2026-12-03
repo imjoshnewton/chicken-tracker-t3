@@ -53,6 +53,7 @@ export default function SummaryScreen() {
   const flockId = typeof params.flockId === "string" ? params.flockId : "";
   const enabled = flockId !== "";
   const currentFlock = useCurrentFlock();
+  const utils = trpc.useUtils();
   // The name only falls back once the flock list has loaded without this flock; before that it is unknown.
   const flocksReady = !currentFlock.isLoading && !currentFlock.error;
   const flockName = flocksReady
@@ -89,7 +90,8 @@ export default function SummaryScreen() {
     if (!enabled) return;
     setRefreshing(true);
     try {
-      await Promise.all([summaryQuery.refetch(), breedsQuery.refetch()]);
+      // The provider's flock list too, so a renamed flock's name in the headline updates.
+      await Promise.all([summaryQuery.refetch(), breedsQuery.refetch(), utils.flocks.getFlocks.refetch()]);
     } finally {
       setRefreshing(false);
     }
