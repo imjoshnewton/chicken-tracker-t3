@@ -8,14 +8,24 @@ const updateExpense = mock(async (..._args: unknown[]) => ({ id: "e1" }));
 
 const createTaskForUser = mock(async (..._args: unknown[]) => ({ id: "t1" }));
 
+const createBreedPhotoUpload = mock(async (..._args: unknown[]) => ({
+  uploadUrl: "https://signed",
+  headers: {},
+  downloadUrl: "https://download",
+  expiresAt: "2026-12-03T12:10:00.000Z",
+}));
+
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("../../../services/logs.service", () => ({ updateLog }));
 mock.module("../../../services/expenses.service", () => ({ updateExpense }));
 mock.module("../../../services/tasks.service", () => ({ createTaskForUser }));
+mock.module("../../../services/breeds.service", () => ({}));
+mock.module("../../../services/photos.service", () => ({ createBreedPhotoUpload }));
 
 const { logsRouter } = await import("./logs");
 const { expensesRouter } = await import("./expenses");
 const { tasksRouter } = await import("./tasks");
+const { breedsRouter } = await import("./breeds");
 
 /** Resolves the session user for the known Clerk id, nobody otherwise. */
 const fakeDb = (clerkId: string | null) => ({
@@ -32,6 +42,7 @@ const ctx = (userId: string | null) => ({ auth: { userId }, db: fakeDb(userId) }
 const logs = (userId: string | null = "clerk_u1") => logsRouter.createCaller(ctx(userId));
 const expenses = (userId: string | null = "clerk_u1") => expensesRouter.createCaller(ctx(userId));
 const tasks = (userId: string | null = "clerk_u1") => tasksRouter.createCaller(ctx(userId));
+const breeds = (userId: string | null = "clerk_u1") => breedsRouter.createCaller(ctx(userId));
 
 async function code(promise: Promise<unknown>) {
   const error = await promise.then(
@@ -205,5 +216,51 @@ describe("tasks.createTask", () => {
     expect(createTaskForUser).not.toHaveBeenCalled();
     await tasks().createTask({ ...valid, recurrence: "a".repeat(16) });
     expect(createTaskForUser).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("breeds.createPhotoUpload", () => {
+  const valid = { flockId: "f1", breedId: "b1", contentType: "image/jpeg", size: 1024 };
+
+  beforeEach(() => createBreedPhotoUpload.mockClear());
+
+  test("no session is UNAUTHORIZED and the service is never called", async () => {
+    expect(await code(breeds(null).createPhotoUpload(valid))).toBe("UNAUTHORIZED");
+    expect(await code(breeds("clerk_unknown").createPhotoUpload(valid))).toBe("UNAUTHORIZED");
+    expect(createBreedPhotoUpload).not.toHaveBeenCalled();
+  });
+
+  test("the service gets the session user, never one from the input", async () => {
+    await breeds().createPhotoUpload({ ...valid, userId: "u2" } as never);
+    expect(createBreedPhotoUpload.mock.calls[0]?.[1]).toBe("u1");
+    expect(createBreedPhotoUpload.mock.calls[0]?.[0]).toEqual(valid);
+  });
+
+  test("a schema violation is BAD_REQUEST and the service is never called", async () => {
+    expect(await code(breeds().createPhotoUpload({ ...valid, flockId: "" }))).toBe("BAD_REQUEST");
+    expect(await code(breeds().createPhotoUpload({ ...valid, breedId: "" }))).toBe("BAD_REQUEST");
+    expect(createBreedPhotoUpload).not.toHaveBeenCalled();
+  });
+
+  test("only uploadable image types pass", async () => {
+    for (const contentType of ["image/heic", "text/plain"]) {
+      expect(await code(breeds().createPhotoUpload({ ...valid, contentType }))).toBe("BAD_REQUEST");
+    }
+    expect(createBreedPhotoUpload).not.toHaveBeenCalled();
+  });
+
+  test("size is a whole number from 1 byte to 5 MB", async () => {
+    for (const size of [0, 5242881, 1.5]) {
+      expect(await code(breeds().createPhotoUpload({ ...valid, size }))).toBe("BAD_REQUEST");
+    }
+    expect(createBreedPhotoUpload).not.toHaveBeenCalled();
+    await breeds().createPhotoUpload({ ...valid, size: 5242880 });
+    expect(createBreedPhotoUpload).toHaveBeenCalledTimes(1);
+  });
+
+  test("breedId is optional for a breed that isn't saved yet", async () => {
+    const { breedId: _omit, ...draft } = valid;
+    await breeds().createPhotoUpload(draft);
+    expect(createBreedPhotoUpload.mock.calls[0]?.[0]).toEqual(draft);
   });
 });

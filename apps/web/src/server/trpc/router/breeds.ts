@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { IMAGE_MAX_BYTES, UPLOADABLE_IMAGE_TYPES } from "@flocknerd/shared";
 import { router, protectedProcedure } from "../trpc";
 import * as breedsService from "../../../services/breeds.service";
+import * as photosService from "../../../services/photos.service";
 
 export const breedsRouter = router({
   createBreed: protectedProcedure
@@ -42,5 +44,18 @@ export const breedsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       return breedsService.deleteBreed(input.id, ctx.session.user.id);
+    }),
+  /** A short-lived signed upload for a breed photo in the caller's own flock. */
+  createPhotoUpload: protectedProcedure
+    .input(
+      z.object({
+        flockId: z.string().min(1),
+        breedId: z.string().min(1).optional(),
+        contentType: z.enum(UPLOADABLE_IMAGE_TYPES as [string, ...string[]]),
+        size: z.number().int().positive().max(IMAGE_MAX_BYTES),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      return photosService.createBreedPhotoUpload(input, ctx.session.user.id);
     }),
 });

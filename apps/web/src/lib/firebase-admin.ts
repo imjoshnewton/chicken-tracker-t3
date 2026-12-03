@@ -1,0 +1,112 @@
+/**
+ * Server-only Firebase Storage access for photo uploads. The service-account credentials are
+ * read here and never leave the server: callers get a short-lived signed URL, nothing more.
+ */
+
+/** The app's existing Storage bucket, used unless FIREBASE_STORAGE_BUCKET names another. */
+export const PHOTO_BUCKET_DEFAULT = "chicken-tracker-83ef8.appspot.com";
+
+export type FirebaseCredentials = {
+  projectId: string;
+  clientEmail: string;
+  privateKey: string;
+  bucket: string;
+};
+
+const present = (value: string | undefined): value is string => typeof value === "string" && value.trim() !== "";
+
+/** The admin credentials from an environment, or null when any of them is missing or blank. */
+export function firebaseCredentials(source: Record<string, string | undefined>): FirebaseCredentials | null {
+  const projectId = source.FIREBASE_PROJECT_ID;
+  const clientEmail = source.FIREBASE_CLIENT_EMAIL;
+  const privateKey = source.FIREBASE_PRIVATE_KEY;
+  if (!present(projectId) || !present(clientEmail) || !present(privateKey)) return null;
+  const bucket = source.FIREBASE_STORAGE_BUCKET;
+  return {
+    projectId,
+    clientEmail,
+    privateKey: privateKey.replace(/\\n/g, "\n"),
+    bucket: present(bucket) ? bucket : PHOTO_BUCKET_DEFAULT,
+  };
+}
+
+/** The public download URL Firebase serves for an object carrying the given download token. */
+export function firebaseDownloadUrl(bucket: string, path: string, token: string): string {
+  return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media&token=${encodeURIComponent(token)}`;
+}
+
+/** The part of a Storage bucket the signer uses. */
+export type PhotoBucket = {
+  name: string;
+  file(path: string): {
+    getSignedUrl(opts: {
+      version: "v4";
+      action: "write";
+      expires: Date;
+      contentType: string;
+      extensionHeaders: Record<string, string>;
+    }): Promise<[string]>;
+  };
+};
+
+export type PhotoSignParams = {
+  path: string;
+  contentType: string;
+  maxBytes: number;
+  token: string;
+  expiresAt: Date;
+};
+
+export type SignedPhotoUpload = { url: string; headers: Record<string, string>; bucket: string };
+
+/**
+ * A signer for single-object PUT uploads. The signature covers the content type, the download
+ * token metadata and the allowed size range, so the uploader must send exactly those headers.
+ * Null when no bucket is configured.
+ */
+export function createPhotoSigner(
+  getBucket: () => Promise<PhotoBucket | null>,
+): (p: PhotoSignParams) => Promise<SignedPhotoUpload | null> {
+  return async ({ path, contentType, maxBytes, token, expiresAt }) => {
+    const bucket = await getBucket();
+    if (!bucket) return null;
+    const extensionHeaders = {
+      "x-goog-meta-firebaseStorageDownloadTokens": token,
+      "x-goog-content-length-range": `0,${maxBytes}`,
+    };
+    const [url] = await bucket.file(path).getSignedUrl({
+      version: "v4",
+      action: "write",
+      expires: expiresAt,
+      contentType,
+      extensionHeaders,
+    });
+    return { url, headers: { ...extensionHeaders, "Content-Type": contentType }, bucket: bucket.name };
+  };
+}
+
+const PHOTO_APP_NAME = "flocknerd-photos";
+
+/** The configured photo bucket, or null when the admin credentials aren't set. */
+async function adminBucket(): Promise<PhotoBucket | null> {
+  const creds = firebaseCredentials(process.env);
+  if (!creds) return null;
+  const { cert, getApps, initializeApp } = await import("firebase-admin/app");
+  const { getStorage } = await import("firebase-admin/storage");
+  const app =
+    getApps().find((existing) => existing.name === PHOTO_APP_NAME) ??
+    initializeApp(
+      {
+        credential: cert({
+          projectId: creds.projectId,
+          clientEmail: creds.clientEmail,
+          privateKey: creds.privateKey,
+        }),
+        storageBucket: creds.bucket,
+      },
+      PHOTO_APP_NAME,
+    );
+  return getStorage(app).bucket(creds.bucket) as unknown as PhotoBucket;
+}
+
+export const signPhotoUpload = createPhotoSigner(adminBucket);

@@ -19,6 +19,8 @@ export const serverSchema = z.object({
   FIREBASE_PROJECT_ID: z.string(),
   FIREBASE_PRIVATE_KEY: z.string(),
   FIREBASE_CLIENT_EMAIL: z.string(),
+  /** Storage bucket for photo uploads; defaults to the app's existing bucket. */
+  FIREBASE_STORAGE_BUCKET: z.string().optional(),
   DATABASE_HOST: z.string(),
   DATABASE_USERNAME: z.string(),
   DATABASE_PASSWORD: z.string(),
