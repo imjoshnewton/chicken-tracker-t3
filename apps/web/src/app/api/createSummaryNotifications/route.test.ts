@@ -63,7 +63,8 @@ mock.module("../../../data/user-lock", () => ({
   },
 }));
 
-const { POST } = await import("./route");
+const route = await import("./route");
+const { POST } = route;
 const run = () => POST(new NextRequest("http://x/api/createSummaryNotifications", { method: "POST" }));
 
 beforeEach(() => {
@@ -85,7 +86,7 @@ describe("POST /api/createSummaryNotifications", () => {
     tombstoned.add("u_dead");
     const res = await run();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ inserted: 2 });
+    expect(await res.json()).toEqual({ inserted: 2, failed: 0 });
     expect(lockCalls).toEqual([
       { userId: "u_live", opts: { ifTombstoned: "skip" } },
       { userId: "u_dead", opts: { ifTombstoned: "skip" } },
@@ -105,15 +106,20 @@ describe("POST /api/createSummaryNotifications", () => {
   test("the flocks are re-read under the lock: one deleted since the listing gets nothing", async () => {
     current = [{ ...listed[0]!, deleted: true }, listed[1]!, listed[2]!];
     const res = await run();
-    expect(await res.json()).toEqual({ inserted: 2 });
+    expect(await res.json()).toEqual({ inserted: 2, failed: 0 });
     expect(inserts.flatMap((i) => i.values.map((v) => String(v.link).split("/")[3]))).toEqual(["f2", "f3"]);
   });
 
-  test("one user's failure is logged and the others still get theirs", async () => {
+  test("one user's failure is counted and logged, the others still get theirs, and the run answers 200", async () => {
+    // 200, not 5xx: a QStash retry would re-run every user and duplicate the notifications already inserted.
     failing.add("u_live");
     const res = await run();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ inserted: 1 });
+    expect(await res.json()).toEqual({ inserted: 1, failed: 1 });
     expect(inserts.map((i) => i.user)).toEqual(["u_dead"]);
+  });
+
+  test("the function may run for 60 s (one transaction per user)", () => {
+    expect(route.maxDuration).toBe(60);
   });
 });

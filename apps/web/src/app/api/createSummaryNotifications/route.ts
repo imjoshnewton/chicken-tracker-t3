@@ -5,7 +5,11 @@ import { verifyQStashRequest } from "@lib/qstash-verify";
 import { subMonths } from "date-fns";
 import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
+import { describeError } from "@lib/describe-error";
 import { withUserWriteLock } from "../../../data/user-lock";
+
+// One short transaction per user; the default limit is too tight once there are many users.
+export const maxDuration = 60;
 
 async function handler(_req: NextRequest) {
   const today = new Date();
@@ -31,6 +35,7 @@ async function handler(_req: NextRequest) {
   const userIds = [...new Set(listed.map((row) => row.userId))];
 
   let inserted = 0;
+  let failed = 0;
   for (const userId of userIds) {
     try {
       const result = await withUserWriteLock(
@@ -58,14 +63,16 @@ async function handler(_req: NextRequest) {
       );
       if (typeof result === "number") inserted += result;
     } catch (error) {
-      // One user's failure doesn't stop the others.
-      console.error(`Summary notifications failed for user ${userId}:`, error);
+      // One user's failure doesn't stop the others. It is counted, not retried: QStash retries a whole run, which
+      // would duplicate every notification already inserted.
+      failed += 1;
+      console.error("summary_notifications_failed", { userId, error: describeError(error) });
     }
   }
 
-  console.log("New notifications: ", inserted);
+  console.log("New notifications: ", inserted, "failed users: ", failed);
 
-  return NextResponse.json({ inserted }, { status: 200 });
+  return NextResponse.json({ inserted, failed }, { status: 200 });
 }
 
 // The route is public in middleware, so only a request signed by QStash may
