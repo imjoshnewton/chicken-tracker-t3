@@ -9,6 +9,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
   fill = false,
+  locked = false,
 }: {
   label: string;
   /** `ariaLabel` names a terse label in full (e.g. "30d" as "30 days"). */
@@ -17,6 +18,8 @@ export function Segmented<T extends string>({
   onChange(value: T): void;
   /** Stretch across the container, items sharing the width. */
   fill?: boolean;
+  /** Can't change for now (aria-disabled, so a focused button keeps focus); clicks are ignored. */
+  locked?: boolean;
 }) {
   return (
     <div
@@ -32,10 +35,13 @@ export function Segmented<T extends string>({
             type="button"
             aria-pressed={active}
             aria-label={o.ariaLabel}
-            onClick={() => onChange(o.value)}
+            aria-disabled={locked || undefined}
+            onClick={() => {
+              if (!locked) onChange(o.value);
+            }}
             className={`${fill ? "flex-1" : ""} min-h-11 min-w-0 rounded-full px-4 text-[0.8125rem] font-semibold ${
               active ? "bg-hs-hero text-hs-hero-text" : "text-hs-text-accent"
-            } ${FOCUS_RING} ${COLOR_TRANSITION}`}
+            } aria-disabled:cursor-not-allowed ${FOCUS_RING} ${COLOR_TRANSITION}`}
           >
             {o.label}
           </button>

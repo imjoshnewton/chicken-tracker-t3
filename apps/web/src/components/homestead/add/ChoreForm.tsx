@@ -14,6 +14,7 @@ import {
   type ChoreFormState,
   type EditableTask,
 } from "../../../lib/screens/add-forms";
+import type { SaveLock } from "../../../lib/screens/save-lock";
 import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
 import { PrimaryButton } from "../ui/Buttons";
 import { Chip } from "../ui/Chip";
@@ -37,14 +38,15 @@ export function ChoreForm({
   task,
   onSaved,
   onDeleted,
-  onSavingChange,
+  saveLock,
 }: {
   flockId: string;
   task?: EditableTask;
   onSaved(): void;
   /** After a confirmed delete; defaults to `onSaved`. */
   onDeleted?(): void;
-  onSavingChange(saving: boolean): void;
+  /** The dialog-wide lock: one save in flight across its forms. */
+  saveLock: SaveLock;
 }) {
   const id = useId();
   const router = useRouter();
@@ -68,15 +70,17 @@ export function ChoreForm({
     setFailure(null);
   };
 
+  /** False when another form in the dialog is saving: don't start. */
   const begin = (set: (v: boolean) => void) => {
+    if (!saveLock.acquire()) return false;
     inFlight.current = true;
     set(true);
-    onSavingChange(true);
+    return true;
   };
   const end = (set: (v: boolean) => void) => {
     inFlight.current = false;
     set(false);
-    onSavingChange(false);
+    saveLock.release();
   };
 
   const refresh = () => {
@@ -93,9 +97,9 @@ export function ChoreForm({
       ({ title: titleRef, due: dayRef, note: noteRef })[result.error].current?.focus();
       return;
     }
+    if (!begin(setSaving)) return;
     setFieldError(null);
     setFailure(null);
-    begin(setSaving);
     try {
       if (task) await updateTask(choreUpdateInput(task, result.input));
       else await createNewTask({ ...result.input, flockId });
@@ -114,8 +118,8 @@ export function ChoreForm({
 
   async function confirmDelete() {
     if (!task || inFlight.current) return;
+    if (!begin(setDeleting)) return;
     setFailure(null);
-    begin(setDeleting);
     try {
       await deleteTask({ taskId: task.id });
     } catch {
