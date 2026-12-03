@@ -106,8 +106,10 @@ export function createAccountService(deps: AccountDeps) {
     if (subjects.length === 0) return "not-apple";
     if (!code) return "manual-required";
     try {
-      const outcome = await deps.appleRevoker.revokeCode(code, [...new Set(subjects)]);
-      return outcome === "revoked" ? "revoked" : "manual-required";
+      const distinct = [...new Set(subjects)];
+      const outcome = await deps.appleRevoker.revokeCode(code, distinct);
+      // One code revokes one Apple ID: with a second one linked, the person still has to stop using it by hand.
+      return outcome === "revoked" && distinct.length === 1 ? "revoked" : "manual-required";
     } catch (cause) {
       if (cause instanceof AppleRevokeError && cause.kind === "mismatch") {
         throw new TRPCError({ code: "BAD_REQUEST", message: APPLE_ID_MISMATCH, cause });

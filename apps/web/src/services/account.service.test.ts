@@ -329,6 +329,25 @@ describe("deleteAccount", () => {
     expect(appleRevoker.revokeCode.mock.calls[0]?.[1]).toEqual(["apple-A", "apple-B"]);
   });
 
+  test("two Apple identities, one code: only one is revoked, so the answer is manual-required", async () => {
+    seed({ id: "u1", clerkId: "c1", secondaryClerkId: "c2" });
+    appleSubs.c1 = ["apple-A"];
+    appleSubs.c2 = ["apple-B"];
+    expect(await service.deleteAccount("c1", { appleAuthorizationCode: "code-1" })).toEqual({
+      revocation: "manual-required",
+      completion: "done",
+    });
+    expect(appleRevoker.revokeCode).toHaveBeenCalledTimes(1);
+    expect(rows.has("u1")).toBe(false);
+  });
+
+  test("one Apple identity on both Clerk ids (same subject): revoked", async () => {
+    seed({ id: "u1", clerkId: "c1", secondaryClerkId: "c2" });
+    appleSubs.c1 = ["apple-A"];
+    appleSubs.c2 = ["apple-A"];
+    expect((await service.deleteAccount("c1", { appleAuthorizationCode: "code-1" })).revocation).toBe("revoked");
+  });
+
   test("Apple with no code is manual-required and the deletion completes", async () => {
     seedAppleUser();
     expect(await service.deleteAccount("c1", {})).toEqual({ revocation: "manual-required", completion: "done" });
