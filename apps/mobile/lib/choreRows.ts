@@ -27,11 +27,6 @@ export function choreRowView(item: ChoreItem, pending: CompletionState | null | 
   };
 }
 
-/** A chore with a completion waiting out its undo window or saving: it can't be ticked again or edited. */
-export function isChorePending(states: Readonly<Record<string, CompletionState>>, id: string): boolean {
-  return !!states[id];
-}
-
 export type TaskRowView = { checked: boolean; tickable: boolean; editable: boolean; hint: string | undefined };
 
 /** A task row on the flock detail screen: a pending completion shows as done and blocks ticking and editing. */

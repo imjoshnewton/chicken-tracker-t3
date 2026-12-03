@@ -6,7 +6,6 @@ import {
   choresLeft,
   choreToggleAction,
   idsToSettle,
-  isChorePending,
   taskRowView,
   withTaskCompleted,
 } from "./choreRows";
@@ -132,16 +131,6 @@ describe("withTaskCompleted", () => {
     const items = choresForToday(next.tasks, todayDateOnly());
     expect(items.map((i) => i.state)).toEqual(["done"]);
     expect(idsToSettle(new Map([["a", "f1"]]), { a: "saving" }, "f1", next.tasks)).toEqual(["a"]);
-  });
-});
-
-describe("isChorePending", () => {
-  it("undoable and saving ids are pending; others are not", () => {
-    const states = { a: "undoable", b: "saving" } as const;
-    expect(isChorePending(states, "a")).toBe(true);
-    expect(isChorePending(states, "b")).toBe(true);
-    expect(isChorePending(states, "c")).toBe(false);
-    expect(isChorePending({}, "a")).toBe(false);
   });
 });
 
