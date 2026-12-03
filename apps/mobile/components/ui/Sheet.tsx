@@ -31,6 +31,11 @@ type SheetProps = {
   accessibilityLabel?: string;
 };
 
+/**
+ * Children render in a portal at the nearest BottomSheetModalProvider: read app context (current flock, add sheet,
+ * navigation) in the component that owns the sheet and pass values down as props; don't call those hooks inside
+ * sheet children.
+ */
 export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
   { title, busy = false, onDismiss, children, accessibilityLabel },
   ref,
@@ -52,10 +57,13 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
     [],
   );
 
-  // Swallow the Android back button while a save is in flight.
+  // Android back closes the sheet, except while a save is in flight, when it is swallowed.
   useEffect(() => {
-    if (!presented || !busy) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    if (!presented) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!busy) modalRef.current?.dismiss();
+      return true;
+    });
     return () => sub.remove();
   }, [presented, busy]);
 
@@ -82,6 +90,7 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
     <BottomSheetModal
       ref={modalRef}
       enableDynamicSizing
+      accessible={false}
       enablePanDownToClose={!busy}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
@@ -97,31 +106,41 @@ export const Sheet = forwardRef<SheetHandle, SheetProps>(function Sheet(
       handleStyle={styles.handleArea}
       handleIndicatorStyle={[styles.handle, { backgroundColor: colors.handle }]}
     >
-      <BottomSheetScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingBottom: 28 + bottom }]}
-      >
-        <View style={styles.titleRow}>
-          <Text
-            accessibilityRole="header"
-            style={[type.pushedTitle, styles.title, { color: colors.primary }]}
-          >
-            {title}
-          </Text>
-          <IconButton
-            icon="close"
-            onPress={() => modalRef.current?.dismiss()}
-            accessibilityLabel="Close"
-            disabled={busy}
-          />
-        </View>
-        {children}
-      </BottomSheetScrollView>
+      <View accessibilityViewIsModal style={styles.modal}>
+        <BottomSheetScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: 28 + bottom },
+          ]}
+        >
+          <View style={styles.titleRow}>
+            <Text
+              accessibilityRole="header"
+              style={[
+                type.pushedTitle,
+                styles.title,
+                { color: colors.primary },
+              ]}
+            >
+              {title}
+            </Text>
+            <IconButton
+              icon="close"
+              onPress={() => modalRef.current?.dismiss()}
+              accessibilityLabel="Close"
+              disabled={busy}
+            />
+          </View>
+          {children}
+        </BottomSheetScrollView>
+      </View>
     </BottomSheetModal>
   );
 });
 
 const styles = StyleSheet.create({
+  modal: { flex: 1 },
   handleArea: { paddingTop: 10, paddingBottom: 0 },
   handle: { width: 36, height: 5, borderRadius: 3 },
   content: { paddingTop: 10, paddingHorizontal: 20, gap: 14 },

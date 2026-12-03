@@ -152,6 +152,8 @@ export function TabBarView({
   );
 }
 
+const warnedRoutes = new Set<string>();
+
 const TAB_ICONS: Record<string, IconName> = {
   index: "today",
   logs: "history",

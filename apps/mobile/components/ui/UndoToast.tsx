@@ -14,11 +14,11 @@ import { useTabBarInset } from "./useTabBarInset";
 type UndoToastProps = { message: string; onUndo: () => void; visible: boolean };
 
 export function UndoToast({ message, onUndo, visible }: UndoToastProps) {
-  const { colors, hero, type, radius } = useTheme();
+  const { colors, hero, type } = useTheme();
   const { barTop } = useTabBarInset();
 
   useEffect(() => {
-    if (visible) AccessibilityInfo.announceForAccessibility(message);
+    if (visible) AccessibilityInfo.announceForAccessibility(`${message}. Undo available.`);
   }, [visible, message]);
 
   if (!visible) return null;
@@ -47,14 +47,16 @@ export function UndoToast({ message, onUndo, visible }: UndoToastProps) {
         <Text style={[type.label, { color: colors.action }]}>Undo</Text>
       </Pressable>
     </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: { position: "absolute", left: 16, right: 16, alignItems: "center" },
   toast: {
-    position: "absolute",
-    left: 16,
-    right: 16,
+    width: "100%",
+    maxWidth: 640,
+    borderRadius: 16,
     minHeight: 52,
     flexDirection: "row",
     alignItems: "center",
