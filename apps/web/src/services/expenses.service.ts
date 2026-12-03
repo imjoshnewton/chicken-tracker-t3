@@ -21,18 +21,26 @@ export const getExpenses = async (userId: string, page: number, flockId?: string
   return [expenses, totalPages] as const;
 };
 
-export const createExpense = async (data: {
-  flockId: string;
-  date: Date | string;
-  amount: number;
-  memo?: string;
-  category: string;
-}) => {
+/** Creates an entry only in one of the user's own flocks (NOT_FOUND otherwise). */
+export const createExpense = async (
+  data: {
+    flockId: string;
+    date: Date | string;
+    amount: number;
+    memo?: string;
+    category: string;
+  },
+  userId: string,
+) => {
+  await assertFlockOwner(data.flockId, userId);
   const id = createId();
   return expensesRepo.createExpense(db, {
     id,
-    ...data,
+    flockId: data.flockId,
     date: toDbDate(data.date),
+    amount: data.amount,
+    memo: data.memo,
+    category: data.category,
   });
 };
 

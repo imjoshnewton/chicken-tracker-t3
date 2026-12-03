@@ -30,8 +30,8 @@ export const logsRouter = router({
         notes: z.string().optional(),
       }),
     )
-    .mutation(async ({ input }) => {
-      return logsService.createLog(input);
+    .mutation(async ({ input, ctx }) => {
+      return logsService.createLog(input, ctx.session.user.id);
     }),
   deleteLog: protectedProcedure
     .input(

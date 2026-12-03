@@ -26,7 +26,12 @@ const executeWithRetry = mock(async <T>(fn: () => Promise<T>) => {
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({ executeWithRetry, withTransaction: async () => undefined }));
-mock.module("../data/expenses.repository", () => ({ getFlockExpensePage, deleteExpense }));
+const createExpenseRepo = mock(async (..._args: unknown[]) => []);
+mock.module("../data/expenses.repository", () => ({
+  getFlockExpensePage,
+  deleteExpense,
+  createExpense: createExpenseRepo,
+}));
 mock.module("../data/flocks.repository", () => ({}));
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
 
@@ -108,5 +113,29 @@ describe("expenses service deleteExpense", () => {
     expect(await code(service.deleteExpense("e1", "u1"))).toBe("NOT_FOUND");
     expect(deleteExpense).toHaveBeenCalledTimes(1);
     expect(executeWithRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("expenses service createExpense", () => {
+  const input = { flockId: "f1", date: "2026-12-01", amount: 12.5, category: "feed" };
+
+  beforeEach(() => {
+    ownerError = null;
+    assertFlockOwner.mockClear();
+    createExpenseRepo.mockClear();
+  });
+
+  test("another user's flock is NOT_FOUND and nothing is inserted", async () => {
+    ownerError = new TRPCError({ code: "NOT_FOUND" });
+    expect(await code(service.createExpense(input, "u2"))).toBe("NOT_FOUND");
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u2"]);
+    expect(createExpenseRepo).not.toHaveBeenCalled();
+  });
+
+  test("the owner's expense is inserted with only the expected fields", async () => {
+    await service.createExpense({ ...input, memo: "m", id: "x" } as never, "u1");
+    const row = createExpenseRepo.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(row).toMatchObject({ flockId: "f1", amount: 12.5, category: "feed", memo: "m" });
+    expect(row.id).not.toBe("x");
   });
 });
