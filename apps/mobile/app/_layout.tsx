@@ -3,11 +3,14 @@ import { ClerkProvider, ClerkLoaded, useAuth } from "@clerk/clerk-expo";
 import { useFonts } from "expo-font";
 import { Slot, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 
+import { fontAssets } from "../constants/theme";
 import { tokenCache } from "../lib/auth";
+import { ThemeProvider, useTheme } from "../providers/ThemeProvider";
 import { TRPCProvider } from "../providers/TRPCProvider";
 
 const CLERK_PUBLISHABLE_KEY = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
@@ -40,9 +43,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function ThemedStatusBar() {
+  const { scheme } = useTheme();
+  return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
+}
+
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
+    ...fontAssets,
     ...FontAwesome.font,
   });
 
@@ -64,11 +72,14 @@ export default function RootLayout() {
     <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY} tokenCache={tokenCache}>
       <ClerkLoaded>
         <GestureHandlerRootView style={{ flex: 1 }}>
-          <TRPCProvider>
-            <AuthGate>
-              <Slot />
-            </AuthGate>
-          </TRPCProvider>
+          <ThemeProvider>
+            <ThemedStatusBar />
+            <TRPCProvider>
+              <AuthGate>
+                <Slot />
+              </AuthGate>
+            </TRPCProvider>
+          </ThemeProvider>
         </GestureHandlerRootView>
       </ClerkLoaded>
     </ClerkProvider>

@@ -7,11 +7,15 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "build:ios": "./scripts/build-ios.sh",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "test": "bun test lib"
   },
   "dependencies": {
     "@clerk/clerk-expo": "^2.19.22",
+    "@expo-google-fonts/bricolage-grotesque": "^0.4.1",
+    "@expo-google-fonts/instrument-sans": "^0.4.2",
     "@expo/vector-icons": "^15.0.3",
+    "@flocknerd/shared": "workspace:*",
     "@gorhom/bottom-sheet": "^5.2.8",
     "@hookform/resolvers": "^5.2.2",
     "@react-native-community/datetimepicker": "^8.6.0",
