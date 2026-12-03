@@ -186,7 +186,9 @@ export default function SummaryScreen() {
       );
     }
 
-    const spendWait = waitFor([summaryQuery], "spending");
+    // A failed summary already shows its error card (with retry) at the head; the spending card doesn't repeat it.
+    const summaryFailed = summaryQuery.data === undefined && summaryQuery.isError && !summaryQuery.isFetching;
+    const spendWait = summaryFailed ? null : waitFor([summaryQuery], "spending");
     let spending: React.ReactNode = spendWait;
     if (!spendWait && summary) {
       const rows = spendingRows(summary);
@@ -217,10 +219,12 @@ export default function SummaryScreen() {
       <>
         <MonthStepper stepper={monthStepper(month, today)} onChange={changeMonth} />
         {head}
-        <View style={styles.section}>
-          <SectionHeader title="Spending" note={summary ? spendingTotal(summary) : null} />
-          {spending}
-        </View>
+        {spending ? (
+          <View style={styles.section}>
+            <SectionHeader title="Spending" note={summary ? spendingTotal(summary) : null} />
+            {spending}
+          </View>
+        ) : null}
         {byBreed ? (
           <View style={styles.section}>
             <SectionHeader title="By breed" note="eggs a day" />
