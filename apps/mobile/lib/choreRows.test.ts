@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { todayDateOnly, utcTimestampToDateOnly } from "@flocknerd/shared";
 
-import { choreRowView, choresLeft, choreToggleAction, idsToSettle } from "./choreRows";
-import type { ChoreItem, ChoreTask } from "./today";
+import { choreRowView, choresLeft, choreToggleAction, idsToSettle, utcTimestamp, withTaskCompleted } from "./choreRows";
+import { choresForToday, type ChoreItem, type ChoreTask } from "./today";
 
 function task(id: string, over: Partial<ChoreTask> = {}): ChoreTask {
   return { id, title: `Task ${id}`, dueDate: "2026-12-02 00:00:00", recurrence: null, completed: false, completedAt: null, ...over };
@@ -102,5 +103,38 @@ describe("idsToSettle", () => {
   it("never settles a chore that is not saving", () => {
     expect(idsToSettle(new Map([["a", "f1"]]), { a: "undoable" }, "f1", [])).toEqual([]);
     expect(idsToSettle(new Map([["a", "f1"]]), {}, "f1", [])).toEqual([]);
+  });
+});
+
+describe("utcTimestamp", () => {
+  it("formats an instant as the server's UTC timestamp string", () => {
+    expect(utcTimestamp(new Date(Date.UTC(2026, 11, 2, 23, 30, 0, 5)))).toBe("2026-12-02 23:30:00.005");
+  });
+  it("round-trips through utcTimestampToDateOnly to the local day", () => {
+    const now = new Date(2026, 11, 2, 0, 30);
+    expect(utcTimestampToDateOnly(utcTimestamp(now))).toBe("2026-12-02");
+    const late = new Date(2026, 11, 2, 23, 30);
+    expect(utcTimestampToDateOnly(utcTimestamp(late))).toBe("2026-12-02");
+  });
+});
+
+describe("withTaskCompleted", () => {
+  const flock = { name: "f", tasks: [task("a"), task("b")] };
+  it("marks only the matching task completed with the given completedAt", () => {
+    const next = withTaskCompleted(flock, "b", "2026-12-02 10:00:00.000");
+    expect(next?.tasks[1]).toEqual({ ...task("b"), completed: true, completedAt: "2026-12-02 10:00:00.000" });
+    expect(next?.tasks[0]).toBe(flock.tasks[0]);
+    expect(next?.name).toBe("f");
+    expect(flock.tasks[1]!.completed).toBe(false);
+  });
+  it("leaves missing data alone", () => {
+    expect(withTaskCompleted(undefined, "a", "x")).toBeUndefined();
+  });
+  it("a completed task from today shows as done and settles", () => {
+    const stamp = utcTimestamp(new Date());
+    const next = withTaskCompleted({ tasks: [task("a", { dueDate: stamp })] }, "a", stamp)!;
+    const items = choresForToday(next.tasks, todayDateOnly());
+    expect(items.map((i) => i.state)).toEqual(["done"]);
+    expect(idsToSettle(new Map([["a", "f1"]]), { a: "saving" }, "f1", next.tasks)).toEqual(["a"]);
   });
 });

@@ -69,3 +69,21 @@ export function idsToSettle(
   });
   return out;
 }
+
+/** `YYYY-MM-DD HH:mm:ss.SSS` in UTC, the format the server stores `completedAt` in. */
+export function utcTimestamp(now: Date): string {
+  return now.toISOString().replace("T", " ").replace("Z", "");
+}
+
+/** The cached flock with one task marked completed at `completedAt`, so the list reflects a confirmed save at once. */
+export function withTaskCompleted<T extends { id: string }, F extends { tasks: T[] }>(
+  flock: F | undefined,
+  id: string,
+  completedAt: string,
+): F | undefined {
+  if (!flock) return flock;
+  return {
+    ...flock,
+    tasks: flock.tasks.map((t) => (t.id === id ? { ...t, completed: true, completedAt } : t)),
+  };
+}

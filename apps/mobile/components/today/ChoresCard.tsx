@@ -50,9 +50,8 @@ export function ChoresCard({ items, states, onToggle, onOpen }: ChoresCardProps)
                     accessibilityLabel={view.checkboxLabel}
                   />
                 }
-                onPress={() => {
-                  if (view.openable) onOpen(item.task);
-                }}
+                onPress={() => onOpen(item.task)}
+                disabled={!view.openable}
                 accessibilityLabel={`${item.task.title}, ${item.meta}`}
                 accessibilityHint={view.hint}
               />

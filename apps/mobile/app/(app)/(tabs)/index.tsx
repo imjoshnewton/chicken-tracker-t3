@@ -33,7 +33,7 @@ import {
 } from "../../../components/ui";
 import { useTodayOnFocus } from "../../../hooks/useToday";
 import { createChoreCompletions, type ChoreCompletion, type CompletionState } from "../../../lib/choreCompletions";
-import { choreToggleAction, idsToSettle } from "../../../lib/choreRows";
+import { choreToggleAction, idsToSettle, utcTimestamp, withTaskCompleted } from "../../../lib/choreRows";
 import { logStatus, type JustLogged } from "../../../lib/logStatus";
 import { showErrorToast } from "../../../lib/toast";
 import { buildDailySeries, choresForToday, prefillCount, sevenDayAverage, type ChoreTask } from "../../../lib/today";
@@ -80,19 +80,20 @@ export default function TodayScreen() {
   commitChore.current = async (c) => {
     const release = beginSave();
     try {
+      let saved: { completedAt: string | null } | undefined;
       try {
-        await markComplete.mutateAsync({ id: c.id, recurrence: c.recurrence });
+        saved = await markComplete.mutateAsync({ id: c.id, recurrence: c.recurrence });
       } catch (e) {
         showErrorToast("Couldn't update the chore.");
         throw e;
       }
-      try {
-        await utils.flocks.getFlock.invalidate();
-      } catch {
-        // The chore is saved; it settles once a later fetch shows it completed.
-      }
+      // The saved result goes straight into the cached list, so the chore settles without waiting for a refetch.
+      const completedAt = saved?.completedAt ?? utcTimestamp(new Date());
+      utils.flocks.getFlock.setData({ flockId: c.flockId }, (old) => withTaskCompleted(old, c.id, completedAt));
       committed.current.set(c.id, c.flockId);
       setCommittedTick((n) => n + 1);
+      // Not awaited: the save is done, so the lock isn't held through the refetch (and its retries).
+      void utils.flocks.getFlock.invalidate().catch(() => {});
     } finally {
       release();
     }
@@ -119,6 +120,8 @@ export default function TodayScreen() {
     };
   }, [chores]);
   useFocusEffect(useCallback(() => () => chores.flush(), [chores]));
+  // A switch to another flock commits the previous flock's pending ticks, so their toast doesn't linger.
+  useEffect(() => () => chores.flush(), [chores, flockId]);
 
   // A saving chore settles only after its request resolved and the refreshed list shows it completed.
   useEffect(() => {

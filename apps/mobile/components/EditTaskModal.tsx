@@ -14,8 +14,16 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import {
+  dateOnlyToLocalDate,
+  toDateOnly,
+  todayDateOnly,
+  utcTimestampToDateOnly,
+  type DateOnly,
+} from "@flocknerd/shared";
 import { trpc } from "../lib/trpc";
 import { showErrorToast } from "../lib/toast";
+import { useCurrentFlock } from "../providers/CurrentFlockProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { Chip } from "./ui";
 import { pressedStyle } from "./ui/pressed";
@@ -37,42 +45,61 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
   const { colors, type, radius, scheme } = useTheme();
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [dueDate, setDueDate] = React.useState(new Date());
+  // The due day is a local calendar day; the server stores timestamps in UTC.
+  const [dueDay, setDueDay] = React.useState<DateOnly>(() => todayDateOnly());
   const [recurrence, setRecurrence] = React.useState("");
-  const utils = trpc.useContext();
+  const [busy, setBusy] = React.useState(false);
+  const inFlight = React.useRef(false);
+  const utils = trpc.useUtils();
+  const { beginSave } = useCurrentFlock();
 
   React.useEffect(() => {
     if (task) {
       setTitle(task.title ?? "");
       setDescription(task.description ?? "");
-      setDueDate(task.dueDate ? new Date(task.dueDate) : new Date());
+      setDueDay((task.dueDate && utcTimestampToDateOnly(task.dueDate)) || todayDateOnly());
       setRecurrence(task.recurrence ?? "");
     }
   }, [task]);
 
-  const updateTask = trpc.tasks.updateTask.useMutation({
-    onSuccess: () => { utils.flocks.getFlock.invalidate(); },
-    onError: () => showErrorToast("Failed to update task"),
-  });
+  const updateTask = trpc.tasks.updateTask.useMutation();
+  const deleteTask = trpc.tasks.deleteTask.useMutation();
 
-  const deleteTask = trpc.tasks.deleteTask.useMutation({
-    onSuccess: () => { utils.flocks.getFlock.invalidate(); },
-    onError: () => showErrorToast("Failed to delete task"),
-  });
+  // One request at a time; the form keeps its values and stays open until the server confirms.
+  const run = async (request: () => Promise<unknown>, failure: string) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    const release = beginSave();
+    try {
+      try {
+        await request();
+      } catch {
+        showErrorToast(failure);
+        return;
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void utils.flocks.getFlock.invalidate().catch(() => {});
+      onClose();
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+      release();
+    }
+  };
 
   const handleSave = () => {
     if (!title.trim()) { showErrorToast("Enter a task title"); return; }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    updateTask.mutate({
+    const payload = {
       id: task.id,
       title: title.trim(),
       description: description.trim(),
-      dueDate,
+      dueDate: dateOnlyToLocalDate(dueDay),
       recurrence,
       status: task.completed ? "Complete" : "Incomplete",
       completed: task.completed ?? false,
-    });
-    onClose();
+    };
+    void run(() => updateTask.mutateAsync(payload), "Failed to update task");
   };
 
   const handleDelete = () => {
@@ -83,13 +110,14 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
         style: "destructive",
         onPress: () => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          deleteTask.mutate({ id: task.id });
+          const id = task.id;
+          void run(() => deleteTask.mutateAsync({ id }), "Failed to delete task");
         },
       },
     ]);
   };
 
-  const isSaving = updateTask.isPending || deleteTask.isPending;
+  const isSaving = busy;
   const saveDisabled = isSaving || !title.trim();
   const inputStyle = [
     type.body,
@@ -107,7 +135,14 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
   );
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={() => {
+        if (!inFlight.current) onClose();
+      }}
+    >
       <KeyboardAvoidingView
         style={[styles.flex, { backgroundColor: colors.bg }]}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -115,9 +150,11 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
         <View style={[styles.header, { borderBottomColor: colors.divider }]}>
           <Pressable
             onPress={onClose}
+            disabled={isSaving}
             accessibilityLabel="Cancel"
             accessibilityRole="button"
-            style={({ pressed }) => [styles.headerButton, pressed && pressedStyle.pressed]}
+            accessibilityState={{ disabled: isSaving }}
+            style={({ pressed }) => [styles.headerButton, pressed && pressedStyle.pressed, isSaving && styles.dim]}
           >
             <Text style={[type.body, { fontSize: 16, color: colors.textMuted }]}>Cancel</Text>
           </Pressable>
@@ -147,6 +184,7 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
             style={inputStyle}
             value={title}
             onChangeText={setTitle}
+            editable={!isSaving}
             placeholder="Task title"
             placeholderTextColor={colors.textMuted}
             accessibilityLabel="Task title"
@@ -157,6 +195,7 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
             style={[inputStyle, styles.textArea]}
             value={description}
             onChangeText={setDescription}
+            editable={!isSaving}
             placeholder="Optional description"
             placeholderTextColor={colors.textMuted}
             multiline
@@ -166,10 +205,11 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
 
           {label("Due Date")}
           <DateTimePicker
-            value={dueDate}
+            value={dateOnlyToLocalDate(dueDay)}
             mode="date"
             display="default"
-            onChange={(_, date) => date && setDueDate(date)}
+            disabled={isSaving}
+            onChange={(_, date) => date && setDueDay(toDateOnly(date))}
             themeVariant={scheme}
             accentColor={colors.primary}
             style={styles.datePicker}
@@ -182,6 +222,7 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
                 key={opt.value}
                 label={opt.label}
                 selected={recurrence === opt.value}
+                disabled={isSaving}
                 onPress={() => setRecurrence(opt.value)}
               />
             ))}
@@ -189,9 +230,12 @@ export default function EditTaskModal({ visible, onClose, task }: EditTaskModalP
 
           <Pressable
             onPress={handleDelete}
+            disabled={isSaving}
             accessibilityLabel="Delete task"
             accessibilityRole="button"
+            accessibilityState={{ disabled: isSaving }}
             style={({ pressed }) => [
+              isSaving && styles.dim,
               styles.deleteButton,
               { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.input },
               pressed && pressedStyle.pressed,
