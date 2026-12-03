@@ -1,0 +1,169 @@
+import { StyleSheet, Text, View } from "react-native";
+
+import { fontFamily } from "../../constants/theme";
+import type { HistoryTableRow as HistoryTableRowView } from "../../lib/wide";
+import { useTheme } from "../../providers/ThemeProvider";
+import { IconButton } from "../ui";
+import { confirmDelete } from "./HistoryRow";
+
+type Layout = "columns" | "stacked";
+
+const COL = { date: 120, detail: 160, amount: 90, action: 44 } as const;
+
+type HistoryTableRowProps = {
+  row: HistoryTableRowView;
+  layout: Layout;
+  deleting: boolean;
+  /** The table's last row: rounds the card's bottom corners. */
+  last: boolean;
+  /** Called once the user has confirmed the delete in the alert. */
+  onDelete(): void;
+};
+
+/** One History table row on wide screens: one accessible element for the entry, plus a trash button. */
+export function HistoryTableRow({ row, layout, deleting, last, onDelete }: HistoryTableRowProps) {
+  const { colors } = useTheme();
+  const egg = row.tone === "egg";
+  const stacked = layout === "stacked";
+
+  const detail = (
+    <Text
+      style={[styles.muted, { color: colors.textMuted }, !stacked && styles.detail]}
+      numberOfLines={1}
+      maxFontSizeMultiplier={1.4}
+    >
+      {row.detail}
+    </Text>
+  );
+
+  return (
+    <View
+      style={[
+        styles.row,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+        last ? [styles.last, { borderBottomColor: colors.border }] : { borderBottomColor: colors.divider },
+      ]}
+    >
+      <View
+        accessible
+        accessibilityLabel={`${row.spokenDate}, ${row.tag}, ${row.title}, ${row.detail}, ${row.amount}`}
+        accessibilityState={{ busy: deleting }}
+        style={[styles.entry, deleting && styles.deleting]}
+      >
+        <Text style={[styles.muted, styles.date, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+          {row.date}
+        </Text>
+        <View style={styles.main}>
+          <View style={styles.titleLine}>
+            <View style={[styles.tag, { backgroundColor: egg ? colors.surfaceMuted : colors.warmMuted }]}>
+              <Text
+                style={[styles.tagText, { color: egg ? colors.primary : colors.warmText }]}
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.4}
+              >
+                {row.tag}
+              </Text>
+            </View>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+              {row.title}
+            </Text>
+          </View>
+          {stacked ? detail : null}
+        </View>
+        {stacked ? null : detail}
+        <Text
+          style={[styles.amount, { color: egg ? colors.primary : colors.warmText }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.3}
+        >
+          {row.amount}
+        </Text>
+      </View>
+      <IconButton
+        icon="trash"
+        size={COL.action}
+        loading={deleting}
+        accessibilityLabel={`Delete ${row.title}, ${row.spokenDate}`}
+        onPress={() => {
+          if (!deleting) confirmDelete(row, onDelete);
+        }}
+      />
+    </View>
+  );
+}
+
+/**
+ * The table's top: the column titles (Date / Entry / Breed or category / Amount) in columns layout, or just the
+ * card's rounded top edge when the rows are stacked.
+ */
+export function HistoryTableHeader({ layout }: { layout: Layout }) {
+  const { colors } = useTheme();
+  const cap = [styles.cap, { backgroundColor: colors.surface, borderColor: colors.border }];
+  if (layout === "stacked") return <View style={[cap, styles.capStacked]} />;
+  const label = [styles.headerText, { color: colors.textMuted }];
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[cap, styles.header, { borderBottomColor: colors.divider }]}
+    >
+      <Text style={[label, styles.date]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+        Date
+      </Text>
+      <Text style={[label, styles.main]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+        Entry
+      </Text>
+      <Text style={[label, styles.detail]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+        Breed or category
+      </Text>
+      <Text style={[label, styles.amount]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+        Amount
+      </Text>
+      <View style={styles.actionSpace} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 4,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+  },
+  last: { borderBottomLeftRadius: 24, borderBottomRightRadius: 24, paddingBottom: 12 },
+  entry: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 },
+  deleting: { opacity: 0.5 },
+  date: { width: COL.date },
+  main: { flex: 1, minWidth: 0, gap: 2 },
+  titleLine: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 0 },
+  tag: { borderRadius: 11, paddingHorizontal: 10, paddingVertical: 3, flexShrink: 0 },
+  tagText: { fontFamily: fontFamily.bodySemi, fontSize: 12 },
+  title: { flexShrink: 1, fontFamily: fontFamily.bodySemi, fontSize: 15 },
+  muted: { fontFamily: fontFamily.body, fontSize: 14 },
+  detail: { width: COL.detail },
+  amount: {
+    width: COL.amount,
+    textAlign: "right",
+    fontFamily: fontFamily.display,
+    fontSize: 18,
+    fontVariant: ["tabular-nums"],
+  },
+  cap: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    paddingHorizontal: 20,
+  },
+  capStacked: { height: 12 },
+  header: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1 },
+  headerText: { fontFamily: fontFamily.bodySemi, fontSize: 13 },
+  actionSpace: { width: COL.action },
+});

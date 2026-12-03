@@ -16,6 +16,14 @@ type HistoryRowProps = {
   onDelete(): void;
 };
 
+/** Asks before deleting a History entry; `onDelete` runs only on "Delete". */
+export function confirmDelete(view: { deleteTitle: string; deleteMessage: string }, onDelete: () => void) {
+  Alert.alert(view.deleteTitle, view.deleteMessage, [
+    { text: "Cancel", style: "cancel" },
+    { text: "Delete", style: "destructive", onPress: onDelete },
+  ]);
+}
+
 /** An egg log or expense in History. Swipe left (or the VoiceOver "Delete" action) asks, then deletes. */
 export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProps) {
   const { colors, type } = useTheme();
@@ -27,10 +35,7 @@ export function HistoryRow({ view, deleting, divider, onDelete }: HistoryRowProp
   const confirm = () => {
     swipe.current?.close();
     if (deleting) return;
-    Alert.alert(view.deleteTitle, view.deleteMessage, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: onDelete },
-    ]);
+    confirmDelete(view, onDelete);
   };
 
   const renderRightActions = () => (
