@@ -10,6 +10,7 @@ import { trpc } from "@utils/trpc";
 import type { Appearance } from "@flocknerd/shared";
 import { AppRouter } from "src/server/trpc/router/_app";
 import { AddDialogProvider } from "../../components/homestead/add/AddDialogProvider";
+import { ChoreCompletionsProvider } from "../../components/homestead/today/ChoreCompletionsProvider";
 import { AppearanceProvider } from "../../components/shell/AppearanceProvider";
 import { CurrentFlockProvider } from "../../components/shell/CurrentFlockProvider";
 import { LegacyPage } from "../../components/shell/LegacyPage";
@@ -67,60 +68,62 @@ export default function AppLayout({
           defaultFlockId={defaultFlockId}
           initialCookieFlockId={initialCookieFlockId}
         >
-          <AddDialogProvider>
-            <Toaster position="top-right" />
-            {onboardingActive ? (
-              <div className="flex min-h-dvh flex-col">
-                <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-hs-border bg-hs-surface px-2">
-                  <Link
-                    href="/app"
-                    aria-label="FlockNerd home"
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${FOCUS_RING}`}
-                  >
-                    <LogoMark size={32} />
-                  </Link>
-                  <div className="shrink-0">
-                    <SignOutButton
-                      className={`flex min-h-11 items-center rounded-[22px] px-3.5 text-[0.9375rem] font-medium text-hs-text-accent hover:bg-hs-bg ${FOCUS_RING} ${COLOR_TRANSITION}`}
-                    />
-                  </div>
-                </div>
-                <div className="grid flex-1 grid-cols-[minmax(0,1fr)]">
-                  <LegacyPage>{children}</LegacyPage>
-                </div>
-              </div>
-            ) : (
-              <>
-                <a
-                  href="#main-content"
-                  className={`sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded-full focus:bg-hs-surface focus:px-4 focus:text-sm focus:font-semibold focus:text-hs-primary ${FOCUS_RING}`}
-                >
-                  Skip to content
-                </a>
-                <div className="wide:flex">
-                  <Sidebar active={active} />
-                  <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
-                    <TopBar />
-                    {/* Grid so the light island stretches to the bottom of short pages. */}
-                    <div
-                      id="main-content"
-                      tabIndex={-1}
-                      className="grid flex-1 grid-cols-[minmax(0,1fr)] focus:outline-none"
+          <ChoreCompletionsProvider>
+            <AddDialogProvider>
+              <Toaster position="top-right" />
+              {onboardingActive ? (
+                <div className="flex min-h-dvh flex-col">
+                  <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-hs-border bg-hs-surface px-2">
+                    <Link
+                      href="/app"
+                      aria-label="FlockNerd home"
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${FOCUS_RING}`}
                     >
-                      {homestead ? (
-                        <div className={CONTENT}>{children}</div>
-                      ) : (
-                        <LegacyPage>
-                          <div className={CONTENT}>{children}</div>
-                        </LegacyPage>
-                      )}
+                      <LogoMark size={32} />
+                    </Link>
+                    <div className="shrink-0">
+                      <SignOutButton
+                        className={`flex min-h-11 items-center rounded-[22px] px-3.5 text-[0.9375rem] font-medium text-hs-text-accent hover:bg-hs-bg ${FOCUS_RING} ${COLOR_TRANSITION}`}
+                      />
                     </div>
                   </div>
+                  <div className="grid flex-1 grid-cols-[minmax(0,1fr)]">
+                    <LegacyPage>{children}</LegacyPage>
+                  </div>
                 </div>
-                <TabBar active={active} />
-              </>
-            )}
-          </AddDialogProvider>
+              ) : (
+                <>
+                  <a
+                    href="#main-content"
+                    className={`sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded-full focus:bg-hs-surface focus:px-4 focus:text-sm focus:font-semibold focus:text-hs-primary ${FOCUS_RING}`}
+                  >
+                    Skip to content
+                  </a>
+                  <div className="wide:flex">
+                    <Sidebar active={active} />
+                    <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
+                      <TopBar />
+                      {/* Grid so the light island stretches to the bottom of short pages. */}
+                      <div
+                        id="main-content"
+                        tabIndex={-1}
+                        className="grid flex-1 grid-cols-[minmax(0,1fr)] focus:outline-none"
+                      >
+                        {homestead ? (
+                          <div className={CONTENT}>{children}</div>
+                        ) : (
+                          <LegacyPage>
+                            <div className={CONTENT}>{children}</div>
+                          </LegacyPage>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <TabBar active={active} />
+                </>
+              )}
+            </AddDialogProvider>
+          </ChoreCompletionsProvider>
         </CurrentFlockProvider>
       </Suspense>
     </AppearanceProvider>
