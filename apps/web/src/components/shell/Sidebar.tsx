@@ -2,12 +2,10 @@
 
 import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LuPlus } from "react-icons/lu";
-import { clearCookie, FLOCK_COOKIE } from "../../lib/shell/cookies";
 import { primaryNav, secondaryNav, type NavKey } from "../../lib/shell/nav";
-import { selectedFlockStore } from "../../lib/shell/selected-flock-store";
+import { signOutClearingSelection } from "../../lib/shell/sign-out";
 import { useAddDialog } from "../homestead/add/AddDialogProvider";
 import { useCurrentFlock } from "./CurrentFlockProvider";
 import { FlockSwitcher } from "./FlockSwitcher";
@@ -18,7 +16,6 @@ import { NotificationsLink } from "./NotificationsLink";
 
 /** Clerk sign-out with a pending state, for onboarding (the shell signs out from Settings); the look comes from the caller. */
 export function SignOutButton({ className }: { className: string }) {
-  const router = useRouter();
   const { signOut } = useClerk();
   const [pending, setPending] = useState(false);
 
@@ -31,13 +28,14 @@ export function SignOutButton({ className }: { className: string }) {
         setPending(true);
         try {
           // The next person on this browser starts on their own default flock.
-          clearCookie(FLOCK_COOKIE);
-          selectedFlockStore.clear();
-          await signOut({ redirectUrl: "/" });
-          router.replace("/");
-        } finally {
+          await signOutClearingSelection(() => signOut({ redirectUrl: "/" }));
+        } catch {
+          // Nothing was cleared for good (the helper put the selection back); the button offers it again.
           setPending(false);
+          return;
         }
+        // A hard load: drops every cache and module singleton (the sign-out latch included).
+        window.location.assign("/");
       }}
     >
       <span className="min-w-0 truncate">{pending ? "Signing out…" : "Sign out"}</span>

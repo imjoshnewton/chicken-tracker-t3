@@ -1,3 +1,7 @@
+import type { SelectionSnapshot } from "../shell/sign-out";
+
+export type { SelectionSnapshot };
+
 export type ProfileFormState = { name: string };
 
 export type ProfileSubmission =
@@ -12,11 +16,10 @@ export function profileSubmission(s: ProfileFormState, image: string | null): Pr
   return { ok: true, input: { name, image: image ?? "" } };
 }
 
-/** The flock selection a sign out clears, kept so a failed sign out can put it back. */
-export type SelectionSnapshot = { store: string | null; cookie: string | null };
 
 /**
- * The `createSignOutGate` deps for Settings. Pending chore ticks make it wait; a completion that
+ * The `createSignOutGate` deps for Settings (the same latch / snapshot / clear / restore steps as
+ * `signOutClearingSelection`, plus the gate's error report). Pending chore ticks make it wait; a completion that
  * fails while it waits blocks it. Signing out latches the shell (so its reconcile effect can't write
  * the cookie back), snapshots and clears the selection, then signs out of Clerk. If Clerk fails, the
  * snapshot is restored explicitly (releasing the latch alone re-runs nothing), then the latch is

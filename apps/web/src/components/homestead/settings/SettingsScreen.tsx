@@ -5,9 +5,8 @@ import { APPEARANCE_OPTIONS, createSignOutGate, defaultFlockLabel } from "@flock
 import { trpc } from "@utils/trpc";
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { signOutDeps, type SelectionSnapshot } from "../../../lib/screens/settings-actions";
-import { clearCookie, FLOCK_COOKIE, readCookie, writeCookie } from "../../../lib/shell/cookies";
-import { selectedFlockStore } from "../../../lib/shell/selected-flock-store";
+import { signOutDeps } from "../../../lib/screens/settings-actions";
+import { browserSelection } from "../../../lib/shell/sign-out";
 import { signOutLatch } from "../../../lib/shell/sign-out-latch";
 import { useAppearance } from "../../shell/AppearanceProvider";
 import { useCurrentFlock } from "../../shell/CurrentFlockProvider";
@@ -22,22 +21,6 @@ import { ProfileDialog } from "./ProfileDialog";
 import { SettingsRow, SettingsRows } from "./SettingsRow";
 
 const TITLE_ID = "settings-title";
-
-const snapshotSelection = (): SelectionSnapshot => ({
-  store: selectedFlockStore.get(),
-  cookie: readCookie(FLOCK_COOKIE),
-});
-
-const clearSelection = () => {
-  clearCookie(FLOCK_COOKIE);
-  selectedFlockStore.clear();
-};
-
-// Explicit: releasing the latch re-runs no effect, so the shell would otherwise stay cleared.
-const restoreSelection = (s: SelectionSnapshot) => {
-  if (s.cookie !== null) writeCookie(FLOCK_COOKIE, s.cookie);
-  if (s.store !== null) selectedFlockStore.set(s.store);
-};
 
 /** Settings at `/app/settings`: profile and Sign out; default flock; appearance. */
 export function SettingsScreen({ profile, userId }: { profile: SettingsProfile; userId: string }) {
@@ -61,9 +44,9 @@ export function SettingsScreen({ profile, userId }: { profile: SettingsProfile; 
         flush: () => ref.current.controller.flush(),
         engageLatch: signOutLatch.engage,
         releaseLatch: signOutLatch.release,
-        snapshotSelection,
-        clearSelection,
-        restoreSelection,
+        snapshotSelection: browserSelection.snapshot,
+        clearSelection: browserSelection.clear,
+        restoreSelection: browserSelection.restore,
         clerkSignOut: async () => {
           setSigningOut(true);
           try {
