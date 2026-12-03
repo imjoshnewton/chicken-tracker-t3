@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   ONBOARDING_DESCRIPTION_MAX,
+  ONBOARDING_MAX_GROUPS,
   ONBOARDING_NAME_MAX,
   ONBOARDING_TYPE_MAX,
   PRIMARY_GOAL_OPTIONS,
@@ -14,6 +15,7 @@ import {
 import {
   appEntryRedirect,
   breedGroupListSchema,
+  firstEggLogSchema,
   firstFlockSchema,
   flockWelcomeSchema,
   isOnboardingPath,
@@ -62,6 +64,23 @@ describe("shared onboarding output fits the server's zod schemas", () => {
     expect(parsed.groups[0]?.name).toBe("Barred Rock");
     expect(parsed.groups[0]?.count).toBe(4);
     expect(parsed.groups[0]?.averageProduction).toBeCloseTo(275 / 365, 6);
+  });
+
+  test("the breed-group and first-log limits match the schemas at their boundaries", () => {
+    const g = { name: "n", breed: "b", description: "", count: 1, averageProduction: 0 };
+    const groups = (n: number, over: Partial<typeof g> = {}) => ({ groups: Array.from({ length: n }, () => ({ ...g, ...over })) });
+    expect(breedGroupListSchema.safeParse(groups(ONBOARDING_MAX_GROUPS)).success).toBe(true);
+    expect(breedGroupListSchema.safeParse(groups(ONBOARDING_MAX_GROUPS + 1)).success).toBe(false);
+    for (const key of ["name", "breed"] as const) {
+      expect(breedGroupListSchema.safeParse(groups(1, { [key]: "x".repeat(ONBOARDING_NAME_MAX) })).success).toBe(true);
+      expect(breedGroupListSchema.safeParse(groups(1, { [key]: "x".repeat(ONBOARDING_NAME_MAX + 1) })).success).toBe(false);
+    }
+    const desc = (n: number) => groups(1, { description: "d".repeat(n) });
+    expect(breedGroupListSchema.safeParse(desc(ONBOARDING_DESCRIPTION_MAX)).success).toBe(true);
+    expect(breedGroupListSchema.safeParse(desc(ONBOARDING_DESCRIPTION_MAX + 1)).success).toBe(false);
+    const log = (notes: string) => ({ skipped: false, date: "2026-12-01", count: 3, notes });
+    expect(firstEggLogSchema.safeParse(log("n".repeat(ONBOARDING_DESCRIPTION_MAX))).success).toBe(true);
+    expect(firstEggLogSchema.safeParse(log("n".repeat(ONBOARDING_DESCRIPTION_MAX + 1))).success).toBe(false);
   });
 });
 
