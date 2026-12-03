@@ -3,6 +3,8 @@ import * as expensesRepo from "../data/expenses.repository";
 import * as flocksRepo from "../data/flocks.repository";
 import { db } from "@lib/db";
 import * as flocksService from "./flocks.service";
+import type { DateOnly, MonthString } from "@flocknerd/shared";
+import { monthRange, summarizeMonth, type MonthSummary } from "../lib/month-summary";
 import { endOfDay, format, startOfDay, subMonths, addMonths, getDaysInMonth } from "date-fns";
 
 function getThisWeek(today: Date): [Date, Date] {
@@ -176,4 +178,24 @@ export const getRangeExpenses = async (params: {
   await flocksService.assertFlockOwner(params.flockId, params.userId);
   const rows = await expensesRepo.getCategoryTotals(db, params.flockId, params.from, params.to);
   return rows.map((row) => ({ category: row.category, total: Number(row.total) }));
+};
+
+export const getMonthSummary = async (params: {
+  userId: string;
+  flockId: string;
+  month: MonthString;
+  today: DateOnly;
+}): Promise<MonthSummary> => {
+  await flocksService.assertFlockOwner(params.flockId, params.userId);
+  const { from, to } = monthRange(params.month, params.today);
+  const [daily, breeds, categories] = await Promise.all([
+    logsRepo.getDailyTotals(db, params.flockId, from, to),
+    logsRepo.getBreedTotals(db, params.flockId, from, to),
+    expensesRepo.getCategoryTotals(db, params.flockId, from, to),
+  ]);
+  return summarizeMonth(params.month, params.today, {
+    daily: daily.map((r) => ({ date: r.date, total: Number(r.total) })),
+    breeds: breeds.map((r) => ({ breedId: r.breedId, total: Number(r.total) })),
+    categories: categories.map((r) => ({ category: r.category, total: Number(r.total) })),
+  });
 };

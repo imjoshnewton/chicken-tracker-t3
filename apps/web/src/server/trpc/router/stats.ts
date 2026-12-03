@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "../trpc";
-import { dateRangeInput } from "../../../lib/date-input";
+import { dateRangeInput, monthSummaryInput } from "../../../lib/date-input";
 import * as statsService from "../../../services/stats.service";
 
 export const statsRouter = router({
@@ -32,6 +32,16 @@ export const statsRouter = router({
         flockId: input.flockId,
         from: input.from,
         to: input.to,
+      });
+    }),
+  getMonthSummary: protectedProcedure
+    .input(monthSummaryInput)
+    .query(async ({ input, ctx }) => {
+      return statsService.getMonthSummary({
+        userId: ctx.session.user.id,
+        flockId: input.flockId,
+        month: input.month,
+        today: input.today,
       });
     }),
   getStats: protectedProcedure
