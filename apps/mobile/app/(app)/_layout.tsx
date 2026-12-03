@@ -20,7 +20,7 @@ export default function AppLayout() {
               />
               <Stack.Screen
                 name="flocks/[flockId]/index"
-                options={{ title: "Flock Details" }}
+                options={{ headerShown: false, title: "Flock" }}
               />
               <Stack.Screen
                 name="flocks/[flockId]/edit"
