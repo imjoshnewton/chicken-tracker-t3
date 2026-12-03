@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Egg,
   Home,
+  ImagePlus,
   Info,
   List,
   Minus,
@@ -45,6 +46,7 @@ const icons = {
   back: ChevronLeft,
   share: Share,
   edit: Pencil,
+  image: ImagePlus,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

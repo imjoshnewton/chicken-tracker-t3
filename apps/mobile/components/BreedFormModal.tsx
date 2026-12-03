@@ -1,5 +1,5 @@
-import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 import React from "react";
 import {
   Alert,
@@ -21,11 +21,19 @@ import {
   type BreedDraft,
   type BreedFormBreed,
 } from "../lib/flock";
+import {
+  breedPayloadWithPhoto,
+  createPhotoSession,
+  uploadBreedPhoto,
+  type PhotoState,
+  type PhotoUploadError,
+} from "../lib/photoUpload";
 import { refreshAfterBreedChange } from "../lib/refresh";
 import { showErrorToast } from "../lib/toast";
 import { trpc } from "../lib/trpc";
 import { useCurrentFlock } from "../providers/CurrentFlockProvider";
 import { useTheme } from "../providers/ThemeProvider";
+import { PhotoPicker } from "./flock/PhotoPicker";
 import { PrimaryButton } from "./ui";
 import { pressedStyle } from "./ui/pressed";
 
@@ -60,23 +68,13 @@ function draftOf(fields: Fields): BreedDraft {
   };
 }
 
-/** A read-only breed photo (photo picking waits for uploads); nothing when there is none or it fails to load. */
-function BreedPhoto({ uri, label }: { uri: string | null; label: string }) {
-  const { colors } = useTheme();
-  const [failedUri, setFailedUri] = React.useState<string | null>(null);
-  if (uri === null || failedUri === uri) return null;
-  return (
-    <Image
-      source={{ uri }}
-      style={[styles.photo, { backgroundColor: colors.surfaceMuted }]}
-      contentFit="cover"
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={`Photo of ${label}`}
-      onError={() => setFailedUri(uri)}
-    />
-  );
-}
+const PHOTO_FAILURES: Record<PhotoUploadError["reason"] | "picker", string> = {
+  type: "Use a JPEG, PNG, GIF or WebP photo.",
+  size: "Choose a photo under 5 MB.",
+  picker: "Couldn't open your photos. Try again.",
+  request: "Couldn't upload the photo. Try again.",
+  upload: "Couldn't upload the photo. Try again.",
+};
 
 export default function BreedFormModal({ visible, onClose, flockId, breed }: BreedFormModalProps) {
   const { colors, type, radius } = useTheme();
@@ -100,6 +98,44 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
   const createBreed = trpc.breeds.createBreed.useMutation();
   const updateBreed = trpc.breeds.updateBreed.useMutation();
   const deleteBreed = trpc.breeds.deleteBreed.useMutation();
+  const createPhotoUpload = trpc.breeds.createPhotoUpload.useMutation();
+
+  // One photo session for the modal's life; its deps read the latest mutation through a ref.
+  const requestUpload = React.useRef(createPhotoUpload.mutateAsync);
+  requestUpload.current = createPhotoUpload.mutateAsync;
+  const [photo, setPhoto] = React.useState<PhotoState>({ busy: false, preview: null, uploaded: null });
+  const [session] = React.useState(() =>
+    createPhotoSession({
+      pickImage: async () => {
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ["images"],
+          allowsEditing: true,
+          aspect: [1, 1],
+          quality: 0.7,
+        });
+        if (result.canceled) return null;
+        const asset = result.assets[0];
+        return asset ? { uri: asset.uri, mimeType: asset.mimeType, fileSize: asset.fileSize } : null;
+      },
+      upload: (picked, target) =>
+        uploadBreedPhoto(picked, target, {
+          request: (input) => requestUpload.current(input),
+          read: async (uri) => {
+            const blob = await fetch(uri).then((r) => r.blob());
+            return { size: blob.size, body: blob };
+          },
+          put: (url, headers, body) => fetch(url, { method: "PUT", headers, body: body as Blob }),
+        }),
+      onChange: setPhoto,
+      onFailed: (reason) => showErrorToast(PHOTO_FAILURES[reason]),
+    }),
+  );
+  // A dismissal, a reopen or a new target makes any open picker or running upload stale.
+  const breedId = breed?.id;
+  React.useEffect(() => {
+    session.invalidate();
+  }, [session, visible, breedId, flockId]);
+  React.useEffect(() => () => session.invalidate(), [session]);
 
   const label = breed ? (breed.name && breed.name.trim() !== "" ? breed.name.trim() : breed.breed) : "";
 
@@ -140,7 +176,7 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
   };
 
   const handleSave = () => {
-    if (inFlight.current) return;
+    if (inFlight.current || session.busy()) return;
     if (!fields.breed.trim()) {
       showErrorToast("Enter a breed name");
       return;
@@ -148,11 +184,15 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
     // Captured at tap: the flock, the breed and the values sent.
     const targetFlockId = flockId;
     const draft = draftOf(fields);
+    const uploaded = session.uploaded();
     if (breed) {
-      const payload = breedSavePayload(draft, { id: breed.id, imageUrl: breed.imageUrl }, targetFlockId);
+      const payload = breedPayloadWithPhoto(
+        breedSavePayload(draft, { id: breed.id, imageUrl: breed.imageUrl }, targetFlockId),
+        uploaded,
+      );
       void run(targetFlockId, () => updateBreed.mutateAsync(payload), "Couldn't save. Try again.");
     } else {
-      const payload = breedSavePayload(draft, null, targetFlockId);
+      const payload = breedPayloadWithPhoto(breedSavePayload(draft, null, targetFlockId), uploaded);
       void run(targetFlockId, () => createBreed.mutateAsync(payload), "Couldn't save. Try again.");
     }
   };
@@ -217,7 +257,13 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
         </View>
 
         <ScrollView style={styles.flex} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          {breed ? <BreedPhoto uri={displayableImage(breed.imageUrl)} label={label} /> : null}
+          <PhotoPicker
+            uri={photo.preview ?? displayableImage(breed?.imageUrl)}
+            label={label}
+            busy={photo.busy}
+            disabled={busy}
+            onPick={() => void session.choose({ flockId, breedId: breed?.id })}
+          />
 
           {fieldLabel("Name (optional)")}
           <TextInput
@@ -287,7 +333,7 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
             <PrimaryButton
               label={isEdit ? "Save breed" : "Add breed"}
               onPress={handleSave}
-              disabled={!canSave}
+              disabled={!canSave || photo.busy}
               loading={busy}
             />
             {isEdit ? (
@@ -322,7 +368,6 @@ const styles = StyleSheet.create({
   headerButton: { minWidth: 64, minHeight: 44, paddingHorizontal: 8, justifyContent: "center" },
   dim: { opacity: 0.4 },
   body: { padding: 20, paddingBottom: 40 },
-  photo: { width: 36, height: 36, borderRadius: 18 },
   label: { marginBottom: 6, marginTop: 16 },
   input: { minHeight: 48, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 13 },
   textArea: { height: 72, textAlignVertical: "top" },
