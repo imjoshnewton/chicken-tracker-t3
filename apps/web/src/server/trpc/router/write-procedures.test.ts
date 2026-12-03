@@ -33,7 +33,13 @@ const saveFirstEggLogForUser = mock(async (..._args: unknown[]) => ({ currentSte
 const resetOnboardingFlock = mock(async (..._args: unknown[]) => ({ reset: true }));
 const completeOnboardingForUser = mock(async (..._args: unknown[]) => ({ completedAt: "2026-12-03T10:00:00.000Z" }));
 
+const deleteAccount = mock(async (..._args: unknown[]) => ({ revocation: "revoked", completion: "scheduled" }));
+const resumeAccountDeletion = mock(async (..._args: unknown[]) => ({ revocation: null, completion: "done" }));
+
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
+mock.module("../../../services/account.service", () => ({ deleteAccount, resumeAccountDeletion }));
+mock.module("../../../services/users.service", () => ({}));
+mock.module("../../../services/notifications.service", () => ({}));
 mock.module("../../../services/onboarding.service", () => ({
   getOnboardingStatus,
   saveWelcomeContext,
@@ -54,6 +60,7 @@ const { expensesRouter } = await import("./expenses");
 const { tasksRouter } = await import("./tasks");
 const { breedsRouter } = await import("./breeds");
 const { onboardingRouter } = await import("./onboarding");
+const { authRouter } = await import("./auth");
 const { router, signedInProcedure } = await import("../trpc");
 
 /** Resolves the session user for the known Clerk ids (`clerk_dead` is tombstoned), nobody otherwise. */
@@ -78,6 +85,7 @@ const expenses = (userId: string | null = "clerk_u1") => expensesRouter.createCa
 const tasks = (userId: string | null = "clerk_u1") => tasksRouter.createCaller(ctx(userId));
 const breeds = (userId: string | null = "clerk_u1") => breedsRouter.createCaller(ctx(userId));
 const onboarding = (userId: string | null = "clerk_u1") => onboardingRouter.createCaller(ctx(userId));
+const auth = (userId: string | null = "clerk_u1") => authRouter.createCaller(ctx(userId));
 
 async function code(promise: Promise<unknown>) {
   const error = await promise.then(
@@ -492,5 +500,53 @@ describe("signedInProcedure", () => {
     expect(await caller("clerk_dead").whoami()).toBe("clerk_dead");
     expect(await caller("clerk_nobody").whoami()).toBe("clerk_nobody");
     expect(select).not.toHaveBeenCalled();
+  });
+});
+
+describe("auth.deleteAccount", () => {
+  beforeEach(() => deleteAccount.mockClear());
+
+  test("no session is UNAUTHORIZED and the service is never called", async () => {
+    expect(await code(auth(null).deleteAccount({ confirm: "DELETE" }))).toBe("UNAUTHORIZED");
+    expect(deleteAccount).not.toHaveBeenCalled();
+  });
+
+  test("anything but the confirmation word is BAD_REQUEST, as is a blank or oversized Apple code", async () => {
+    expect(await code(auth().deleteAccount({ confirm: "delete" } as never))).toBe("BAD_REQUEST");
+    expect(await code(auth().deleteAccount({} as never))).toBe("BAD_REQUEST");
+    expect(await code(auth().deleteAccount({ confirm: "DELETE", appleAuthorizationCode: "" }))).toBe("BAD_REQUEST");
+    expect(
+      await code(auth().deleteAccount({ confirm: "DELETE", appleAuthorizationCode: "x".repeat(2049) })),
+    ).toBe("BAD_REQUEST");
+    expect(deleteAccount).not.toHaveBeenCalled();
+  });
+
+  test("a tombstoned account and an unknown Clerk id both reach the service with their Clerk id", async () => {
+    await auth("clerk_dead").deleteAccount({ confirm: "DELETE" });
+    await auth("clerk_unknown").deleteAccount({ confirm: "DELETE" });
+    expect(deleteAccount.mock.calls.map((c) => c[0])).toEqual(["clerk_dead", "clerk_unknown"]);
+  });
+
+  test("the caller comes from the session, never the input; the Apple code passes through", async () => {
+    await auth("clerk_u1").deleteAccount({ confirm: "DELETE", appleAuthorizationCode: "code-1", userId: "u2" } as never);
+    expect(deleteAccount.mock.calls[0]).toEqual(["clerk_u1", { appleAuthorizationCode: "code-1" }]);
+  });
+
+  test("the result comes back unchanged", async () => {
+    expect(await auth().deleteAccount({ confirm: "DELETE" })).toEqual({ revocation: "revoked", completion: "scheduled" });
+  });
+});
+
+describe("auth.resumeAccountDeletion", () => {
+  beforeEach(() => resumeAccountDeletion.mockClear());
+
+  test("no session is UNAUTHORIZED and the service is never called", async () => {
+    expect(await code(auth(null).resumeAccountDeletion())).toBe("UNAUTHORIZED");
+    expect(resumeAccountDeletion).not.toHaveBeenCalled();
+  });
+
+  test("a tombstoned account reaches the service with its Clerk id; the result comes back unchanged", async () => {
+    expect(await auth("clerk_dead").resumeAccountDeletion()).toEqual({ revocation: null, completion: "done" });
+    expect(resumeAccountDeletion.mock.calls[0]).toEqual(["clerk_dead"]);
   });
 });

@@ -1,0 +1,323 @@
+/**
+ * Deleting an account, in phases that a retry (or the scheduled finisher) can pick up where one stopped:
+ *  1. Sign in with Apple is revoked first, with a fresh native authorization code. Any failure stops here,
+ *     with nothing written.
+ *  2. The user row is tombstoned under its Clerk identity locks and its user lock: from then on every write
+ *     and every provisioning run refuses it, and the linked Clerk ids on the row are frozen.
+ *  3. The linked Clerk users are deleted (the caller's last), holding the user lock, so two attempts serialize.
+ *     A user Clerk no longer has counts as deleted.
+ *  4. The bucket cleanup marker is written. Without it the database rows stay (the tombstone keeps them
+ *     refused), so the photos can always be found again.
+ *  5. One transaction deletes everything the user owns and the user row.
+ *  6. The photos under the marker's prefixes are swept; failures are only logged (the finisher retries).
+ */
+import { TRPCError } from "@trpc/server";
+import {
+  APPLE_ID_MISMATCH,
+  APPLE_REVOKE_FAILED,
+  DELETE_ACCOUNT_FAILED,
+  type AppleRevocation,
+  type DeletionCompletion,
+} from "@flocknerd/shared";
+import { db } from "@lib/db";
+import { isTombstoned } from "@lib/db-user";
+import { clerkAdmin as defaultClerkAdmin, type ClerkAdmin } from "@lib/clerk-admin";
+import { AppleRevokeError, appleRevoker as defaultAppleRevoker, type AppleRevoker } from "@lib/apple-revoke";
+import { photoStore as defaultPhotoStore, type PhotoStore } from "@lib/firebase-admin";
+import {
+  deleteTombstonedUser,
+  findUserById,
+  findUserForDeletion,
+  markDeletionRequested,
+  userChildDeletes,
+} from "../data/account.repository";
+import { withClerkIdentityLock, withUserLock } from "../data/user-lock";
+
+/** The parts of a user row deletion reads. */
+type AccountRow = {
+  id: string;
+  clerkId: string | null;
+  secondaryClerkId: string | null;
+  deletionRequestedAt: string | null;
+};
+
+/** What the bucket keeps about a deleted account until its photos are gone. */
+export type DeletionMarker = {
+  userId: string;
+  prefixes: string[];
+  deletedAt: string | null;
+  lastSweptAt: string | null;
+};
+
+export type AccountDeps = {
+  clerkAdmin: Pick<ClerkAdmin, "deleteUser" | "appleSubjects">;
+  appleRevoker: Pick<AppleRevoker, "revokeCode">;
+  photoStore: () => Promise<PhotoStore | null>;
+  now: () => Date;
+  log: (event: string, detail?: unknown) => void;
+  /** Test seam: called before each statement of the final transaction (0-based). */
+  onFinalStatement?: (index: number) => void;
+};
+
+/** The marker could not be written (no bucket configured, or the write failed). */
+export class MarkerError extends Error {
+  constructor(cause?: unknown) {
+    super("Account deletion marker could not be written", { cause });
+    this.name = "MarkerError";
+  }
+}
+
+export const MARKER_PREFIX = "account-deletions/";
+export const markerPath = (userId: string) => `${MARKER_PREFIX}${userId}.json`;
+
+/** The Clerk ids on the row, de-duplicated, empty ones dropped. */
+export function linkedIds(row: Pick<AccountRow, "clerkId" | "secondaryClerkId">): string[] {
+  return [...new Set([row.clerkId, row.secondaryClerkId].filter((id): id is string => !!id))];
+}
+
+/** Where a user's uploads can live: under the user id and under each linked Clerk id (the legacy forms). */
+export function prefixes(row: AccountRow): string[] {
+  return [`uploads/${row.id}/`, ...linkedIds(row).map((id) => `uploads/${id}/`)];
+}
+
+const failed = (cause?: unknown) =>
+  new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: DELETE_ACCOUNT_FAILED, cause });
+
+function isMarker(value: unknown): value is DeletionMarker {
+  const v = value as Partial<DeletionMarker> | null;
+  return !!v && typeof v === "object" && typeof v.userId === "string" && Array.isArray(v.prefixes);
+}
+
+export function createAccountService(deps: AccountDeps) {
+  const nowIso = () => deps.now().toISOString();
+
+  /**
+   * Revokes Sign in with Apple when the account has it. Nothing is written here; a failure throws:
+   * BAD_REQUEST when the code belongs to an Apple ID not linked to the account, BAD_GATEWAY otherwise.
+   */
+  async function revokeApple(row: AccountRow, code: string | undefined): Promise<AppleRevocation> {
+    let subjects: string[];
+    try {
+      subjects = (await Promise.all(linkedIds(row).map((id) => deps.clerkAdmin.appleSubjects(id)))).flat();
+    } catch (cause) {
+      deps.log("account_apple_lookup_failed", cause);
+      throw failed(cause);
+    }
+    if (subjects.length === 0) return "not-apple";
+    if (!code) return "manual-required";
+    try {
+      const outcome = await deps.appleRevoker.revokeCode(code, [...new Set(subjects)]);
+      return outcome === "revoked" ? "revoked" : "manual-required";
+    } catch (cause) {
+      if (cause instanceof AppleRevokeError && cause.kind === "mismatch") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: APPLE_ID_MISMATCH, cause });
+      }
+      deps.log("apple_revoke_failed", cause);
+      throw new TRPCError({ code: "BAD_GATEWAY", message: APPLE_REVOKE_FAILED, cause });
+    }
+  }
+
+  /** Tombstones the row under its identity locks (sorted) and its user lock. Null when the row is gone. */
+  function tombstone(row: AccountRow) {
+    return withClerkIdentityLock(db, linkedIds(row), (tx) =>
+      withUserLock(tx, row.id, (lockedTx, current) =>
+        current ? markDeletionRequested(lockedTx, row.id, nowIso()) : Promise.resolve(null),
+      ),
+    );
+  }
+
+  /**
+   * Deletes every Clerk user on the row (the caller's last, so its session keeps working until the end),
+   * holding the user lock across the calls: a second attempt waits, then finds them gone ("missing").
+   */
+  function deleteClerkUsers(userId: string, callerClerkId?: string): Promise<void> {
+    return withUserLock(db, userId, async (_tx, row) => {
+      if (!row) return;
+      const ids = linkedIds(row);
+      const ordered = [...ids.filter((id) => id !== callerClerkId), ...ids.filter((id) => id === callerClerkId)];
+      for (const id of ordered) await deps.clerkAdmin.deleteUser(id);
+    });
+  }
+
+  async function readMarker(store: PhotoStore, userId: string): Promise<DeletionMarker | null> {
+    const path = markerPath(userId);
+    const found = (await store.listJson(path)).find((entry) => entry.path === path);
+    return found && isMarker(found.value) ? found.value : null;
+  }
+
+  /** Writes (or refreshes) the cleanup marker, keeping an existing marker's fields. Throws `MarkerError`. */
+  async function writeMarker(row: AccountRow): Promise<DeletionMarker> {
+    try {
+      const store = await deps.photoStore();
+      if (!store) throw new Error("No photo bucket configured");
+      const existing = await readMarker(store, row.id);
+      const marker: DeletionMarker = {
+        userId: row.id,
+        prefixes: [...new Set([...(existing?.prefixes ?? []), ...prefixes(row)])],
+        deletedAt: existing?.deletedAt ?? null,
+        lastSweptAt: existing?.lastSweptAt ?? null,
+      };
+      await store.writeJson(markerPath(row.id), marker);
+      return marker;
+    } catch (cause) {
+      throw new MarkerError(cause);
+    }
+  }
+
+  /** Marks the rows deleted (once), deletes every prefix, and records the sweep. Never throws. */
+  async function sweepPhotos(marker: DeletionMarker): Promise<void> {
+    try {
+      const store = await deps.photoStore();
+      if (!store) {
+        deps.log("photo_sweep_failed", { userId: marker.userId, reason: "no bucket" });
+        return;
+      }
+      const path = markerPath(marker.userId);
+      let current = marker;
+      if (current.deletedAt === null) {
+        current = { ...current, deletedAt: nowIso() };
+        await store.writeJson(path, current);
+      }
+      let swept = true;
+      for (const prefix of current.prefixes) {
+        try {
+          await store.deletePrefix(prefix);
+        } catch (cause) {
+          swept = false;
+          deps.log("photo_sweep_failed", { userId: marker.userId, prefix, cause });
+        }
+      }
+      if (swept) await store.writeJson(path, { ...current, lastSweptAt: nowIso() });
+    } catch (cause) {
+      deps.log("photo_sweep_failed", { userId: marker.userId, cause });
+    }
+  }
+
+  /**
+   * Writes the marker, then deletes everything the user owns and the user row in one transaction under the
+   * identity and user locks, then sweeps the photos. False when the row was already gone.
+   */
+  async function finalDelete(row: AccountRow): Promise<boolean> {
+    const marker = await writeMarker(row);
+    const deleted = await withClerkIdentityLock(db, linkedIds(row), (tx) =>
+      withUserLock(tx, row.id, async (lockedTx, current) => {
+        if (!current) return false;
+        if (!isTombstoned(current)) throw new Error(`User ${row.id} is not tombstoned`);
+        let index = 0;
+        for (const statement of userChildDeletes(lockedTx, row.id)) {
+          deps.onFinalStatement?.(index++);
+          await statement;
+        }
+        deps.onFinalStatement?.(index);
+        await deleteTombstonedUser(lockedTx, row.id);
+        return true;
+      }),
+    );
+    if (deleted) await sweepPhotos(marker);
+    return deleted;
+  }
+
+  /**
+   * Finishes a tombstoned account: Clerk users, marker, final transaction, sweep. Each step is skipped when
+   * already done. A Clerk failure throws (retry); a marker or transaction failure answers `"scheduled"`.
+   */
+  async function finishDeletion(userId: string, callerClerkId?: string): Promise<DeletionCompletion> {
+    const row = await findUserById(db, userId);
+    if (!row) {
+      // Already deleted (perhaps by a run that stopped right after its commit): sweep what the marker names.
+      try {
+        const store = await deps.photoStore();
+        const marker = store ? await readMarker(store, userId) : null;
+        if (marker) await sweepPhotos(marker);
+      } catch (cause) {
+        deps.log("photo_sweep_failed", { userId, cause });
+      }
+      return "done";
+    }
+    if (!isTombstoned(row)) throw new TRPCError({ code: "PRECONDITION_FAILED" });
+
+    try {
+      await deleteClerkUsers(userId, callerClerkId);
+    } catch (cause) {
+      deps.log("account_clerk_delete_failed", { userId, cause });
+      throw failed(cause);
+    }
+
+    try {
+      await finalDelete(row);
+    } catch (cause) {
+      deps.log("account_final_delete_failed", { userId, cause });
+      return "scheduled";
+    }
+    return "done";
+  }
+
+  /**
+   * Deletes the signed-in account. With no row, only the caller's Clerk user is deleted, under its identity
+   * lock (a provisioning run either committed first, and the normal phases run, or runs after and refuses).
+   */
+  async function deleteAccount(
+    clerkUserId: string,
+    opts: { appleAuthorizationCode?: string },
+  ): Promise<{ revocation: AppleRevocation | null; completion: DeletionCompletion }> {
+    let row: AccountRow | undefined = await findUserForDeletion(db, clerkUserId);
+    if (!row) {
+      const orphan = await withClerkIdentityLock(db, [clerkUserId], async (tx) => {
+        const found = await findUserForDeletion(tx, clerkUserId);
+        if (found) return found;
+        await deps.clerkAdmin.deleteUser(clerkUserId);
+        return "deleted" as const;
+      });
+      if (orphan === "deleted") return { revocation: "not-apple", completion: "done" };
+      row = orphan;
+    }
+
+    if (isTombstoned(row)) {
+      return { revocation: null, completion: await finishDeletion(row.id, clerkUserId) };
+    }
+
+    const revocation = await revokeApple(row, opts.appleAuthorizationCode);
+
+    try {
+      await tombstone(row);
+    } catch (cause) {
+      deps.log("account_tombstone_failed", { userId: row.id, cause });
+      throw failed(cause);
+    }
+
+    return { revocation, completion: await finishDeletion(row.id, clerkUserId) };
+  }
+
+  /** Continues a deletion that was already tombstoned; PRECONDITION_FAILED (no writes) otherwise. */
+  async function resumeAccountDeletion(
+    clerkUserId: string,
+  ): Promise<{ revocation: null; completion: DeletionCompletion }> {
+    const row = await findUserForDeletion(db, clerkUserId);
+    if (!row || !isTombstoned(row)) throw new TRPCError({ code: "PRECONDITION_FAILED" });
+    return { revocation: null, completion: await finishDeletion(row.id, clerkUserId) };
+  }
+
+  return {
+    revokeApple,
+    tombstone,
+    deleteClerkUsers,
+    writeMarker,
+    sweepPhotos,
+    finalDelete,
+    finishDeletion,
+    deleteAccount,
+    resumeAccountDeletion,
+  };
+}
+
+const defaultService = createAccountService({
+  clerkAdmin: defaultClerkAdmin,
+  appleRevoker: defaultAppleRevoker,
+  photoStore: defaultPhotoStore,
+  now: () => new Date(),
+  log: (event, detail) => console.error(event, detail),
+});
+
+export const deleteAccount = defaultService.deleteAccount;
+export const resumeAccountDeletion = defaultService.resumeAccountDeletion;
+export const finishDeletion = defaultService.finishDeletion;

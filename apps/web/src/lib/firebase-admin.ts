@@ -49,7 +49,14 @@ export type PhotoBucket = {
     exists(): Promise<[boolean]>;
     getMetadata(): Promise<[{ size?: string | number; contentType?: string }, ...unknown[]]>;
     setMetadata(metadata: { metadata: Record<string, string> }): Promise<unknown>;
+    save(data: string, opts: { contentType: string; resumable: false }): Promise<unknown>;
+    download(): Promise<[Buffer]>;
+    delete(opts: { ignoreNotFound: true }): Promise<unknown>;
   };
+  deleteFiles(opts: { prefix: string; force: true }): Promise<unknown>;
+  getFiles(opts: { prefix: string }): Promise<
+    [Array<{ name: string; metadata: { updated?: string }; download(): Promise<[Buffer]> }>, ...unknown[]]
+  >;
 };
 
 export type PhotoSignParams = {
@@ -102,6 +109,14 @@ export type PhotoStore = {
    * `firebaseStorageDownloadTokens` whatever happened to the upload's headers.
    */
   setDownloadToken(path: string, token: string): Promise<void>;
+  /** Deletes every object under the prefix (continuing past individual failures, then rejecting). */
+  deletePrefix(prefix: string): Promise<void>;
+  /** Writes `value` as a JSON object at the path, replacing any object there. */
+  writeJson(path: string, value: unknown): Promise<void>;
+  /** Every object under the prefix, parsed as JSON, with its last update time. */
+  listJson(prefix: string): Promise<{ path: string; value: unknown; updated: string }[]>;
+  /** Deletes the object; a missing one is not an error. */
+  deleteObject(path: string): Promise<void>;
 };
 
 /** A photo store over the configured bucket; null when no bucket is configured. */
@@ -121,6 +136,24 @@ export function createPhotoStore(getBucket: () => Promise<PhotoBucket | null>): 
       },
       setDownloadToken: async (path, token) => {
         await bucket.file(path).setMetadata({ metadata: { firebaseStorageDownloadTokens: token } });
+      },
+      deletePrefix: async (prefix) => {
+        await bucket.deleteFiles({ prefix, force: true });
+      },
+      writeJson: async (path, value) => {
+        await bucket.file(path).save(JSON.stringify(value), { contentType: "application/json", resumable: false });
+      },
+      listJson: async (prefix) => {
+        const [files] = await bucket.getFiles({ prefix });
+        return Promise.all(
+          files.map(async (file) => {
+            const [body] = await file.download();
+            return { path: file.name, value: JSON.parse(body.toString("utf8")) as unknown, updated: file.metadata.updated ?? "" };
+          }),
+        );
+      },
+      deleteObject: async (path) => {
+        await bucket.file(path).delete({ ignoreNotFound: true });
       },
     };
   };

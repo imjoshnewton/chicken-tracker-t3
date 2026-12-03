@@ -163,3 +163,66 @@ describe("createPhotoStore", () => {
     expect(setMetadata.mock.calls[0]?.[0]).toEqual({ metadata: { firebaseStorageDownloadTokens: "tok" } });
   });
 });
+
+describe("createPhotoStore: account cleanup", () => {
+  function cleanupBucket(objects: Record<string, { body: string; updated: string }> = {}) {
+    const deleteFiles = mock(async (_opts: unknown) => {});
+    const save = mock(async (_data: string, _opts: unknown) => {});
+    const remove = mock(async (_opts: unknown) => {});
+    const paths: string[] = [];
+    const file = mock((path: string) => {
+      paths.push(path);
+      return {
+        save,
+        delete: remove,
+        download: async (): Promise<[Buffer]> => [Buffer.from(objects[path]?.body ?? "")],
+      };
+    });
+    const getFiles = mock(async (opts: { prefix: string }) => [
+      Object.entries(objects)
+        .filter(([name]) => name.startsWith(opts.prefix))
+        .map(([name, o]) => ({
+          name,
+          metadata: { updated: o.updated },
+          download: async (): Promise<[Buffer]> => [Buffer.from(o.body)],
+        })),
+    ]);
+    const bucket = { name: "bucket-name", file, deleteFiles, getFiles } as unknown as PhotoBucket;
+    return { bucket, deleteFiles, save, remove, getFiles, paths };
+  }
+
+  test("deletePrefix deletes every object under the prefix, continuing past failures", async () => {
+    const { bucket, deleteFiles } = cleanupBucket();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    await store.deletePrefix("uploads/u1/");
+    expect(deleteFiles).toHaveBeenCalledWith({ prefix: "uploads/u1/", force: true });
+  });
+
+  test("writeJson saves the value as JSON at the path", async () => {
+    const { bucket, save, paths } = cleanupBucket();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    await store.writeJson("account-deletions/u1.json", { userId: "u1" });
+    expect(paths.at(-1)).toBe("account-deletions/u1.json");
+    expect(JSON.parse(save.mock.calls[0]![0])).toEqual({ userId: "u1" });
+    expect(save.mock.calls[0]![1]).toMatchObject({ contentType: "application/json" });
+  });
+
+  test("listJson reads every JSON object under the prefix with its update time", async () => {
+    const { bucket } = cleanupBucket({
+      "account-deletions/u1.json": { body: '{"userId":"u1"}', updated: "2026-12-03T10:00:00.000Z" },
+      "other/u2.json": { body: '{"userId":"u2"}', updated: "2026-12-03T11:00:00.000Z" },
+    });
+    const store = (await createPhotoStore(async () => bucket)())!;
+    expect(await store.listJson("account-deletions/")).toEqual([
+      { path: "account-deletions/u1.json", value: { userId: "u1" }, updated: "2026-12-03T10:00:00.000Z" },
+    ]);
+  });
+
+  test("deleteObject deletes the path, a missing one included", async () => {
+    const { bucket, remove, paths } = cleanupBucket();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    await store.deleteObject("account-deletions/u1.json");
+    expect(paths.at(-1)).toBe("account-deletions/u1.json");
+    expect(remove).toHaveBeenCalledWith({ ignoreNotFound: true });
+  });
+});
