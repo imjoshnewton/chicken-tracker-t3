@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { TRPCClientError } from "@trpc/client";
 import { InfiniteQueryObserver, QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { entryKey, groupByWeek, mergeHistory, type HistoryEgg, type HistoryExpense } from "./history";
 import {
@@ -9,6 +10,7 @@ import {
   hiddenFor,
   hideDeleted,
   initialFeedState,
+  isAlreadyDeleted,
   noHiddenDeletes,
   releaseHidden,
   snapshotOf,
@@ -569,5 +571,21 @@ describe("delete refresh outcome", () => {
 
   it("no mark: nothing waits", () => {
     expect(deleteRefreshOutcome(null, q(1, 0), q(1, 0))).toBe("none");
+  });
+});
+
+describe("isAlreadyDeleted", () => {
+  const serverError = (code: string) =>
+    TRPCClientError.from({ error: { message: "x", code: -32004, data: { code, httpStatus: 404 } } });
+
+  it("a NOT_FOUND from the server means the row is already gone", () => {
+    expect(isAlreadyDeleted(serverError("NOT_FOUND"))).toBe(true);
+  });
+
+  it("any other failure is a real error", () => {
+    expect(isAlreadyDeleted(serverError("INTERNAL_SERVER_ERROR"))).toBe(false);
+    expect(isAlreadyDeleted(new Error("Network request failed"))).toBe(false);
+    expect(isAlreadyDeleted({ data: { code: "NOT_FOUND" } })).toBe(false);
+    expect(isAlreadyDeleted(undefined)).toBe(false);
   });
 });

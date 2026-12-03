@@ -1,3 +1,4 @@
+import { TRPCClientError } from "@trpc/client";
 import type { InfiniteData, InfiniteQueryObserverResult } from "@tanstack/react-query";
 import { entryKey, type HistoryEntry } from "./history";
 
@@ -179,6 +180,14 @@ export function deleteRefreshOutcome(
 /** Applied to the merge's output, never its input: coverage needs each source's real last loaded row. */
 export function withoutHidden(shown: HistoryEntry[], hidden: ReadonlySet<string>): HistoryEntry[] {
   return hidden.size === 0 ? shown : shown.filter(e => !hidden.has(entryKey(e)));
+}
+
+/**
+ * A delete the server answers with NOT_FOUND has nothing left to delete (a retried delete whose first try
+ * succeeded, or a row removed elsewhere), so it counts as confirmed.
+ */
+export function isAlreadyDeleted(e: unknown): boolean {
+  return e instanceof TRPCClientError && (e.data as { code?: unknown } | undefined)?.code === "NOT_FOUND";
 }
 
 export function createDeleteRunner<E extends { key: string }>(deps: {

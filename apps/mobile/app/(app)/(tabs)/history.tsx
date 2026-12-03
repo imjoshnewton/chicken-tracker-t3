@@ -31,7 +31,7 @@ import {
   type HistoryFilter,
   type WeekGroup,
 } from "../../../lib/history";
-import { createDeleteRunner } from "../../../lib/historyFeed";
+import { createDeleteRunner, isAlreadyDeleted } from "../../../lib/historyFeed";
 import { refreshAfterExpense, refreshAfterLog } from "../../../lib/refresh";
 import { showErrorToast } from "../../../lib/toast";
 import { trpc } from "../../../lib/trpc";
@@ -90,10 +90,15 @@ export default function HistoryScreen() {
   const runner = useRef<ReturnType<typeof createDeleteRunner<DeleteTarget>> | null>(null);
   if (!runner.current) {
     runner.current = createDeleteRunner<DeleteTarget>({
-      send: (t) => {
+      send: async (t) => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         const d = deps.current;
-        return t.kind === "egg" ? d.deleteLog.mutateAsync({ id: t.id }) : d.deleteExpense.mutateAsync({ id: t.id });
+        try {
+          await (t.kind === "egg" ? d.deleteLog.mutateAsync({ id: t.id }) : d.deleteExpense.mutateAsync({ id: t.id }));
+        } catch (e) {
+          // Already gone (e.g. a retry of a delete that had succeeded): the delete is confirmed.
+          if (!isAlreadyDeleted(e)) throw e;
+        }
       },
       beginSave: () => deps.current.beginSave(),
       onConfirmed: (t) => {
