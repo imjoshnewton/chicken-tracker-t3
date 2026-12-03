@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
-const verify = mock(async ({ signature }: { signature: string; body: string }) => {
+const verify = mock(async ({ signature }: { signature: string; body: string; url?: string }) => {
   if (signature !== "good") throw new Error("SignatureError");
   return true;
 });
@@ -66,7 +66,11 @@ describe("verifyQStashRequest", () => {
 
   test("a valid signature passes and the raw body is verified with both keys", async () => {
     expect(await verifyQStashRequest(req("good", '{"raw": true}'))).toBeNull();
-    expect(verify.mock.calls[0]?.[0]).toEqual({ signature: "good", body: '{"raw": true}' });
+    expect(verify.mock.calls[0]?.[0]).toEqual({
+      signature: "good",
+      body: '{"raw": true}',
+      url: "http://x/api/createSummaryNotifications",
+    });
     expect(receiverConfigs[0]).toEqual({ currentSigningKey: "sig_cur", nextSigningKey: "sig_next" });
   });
 });
