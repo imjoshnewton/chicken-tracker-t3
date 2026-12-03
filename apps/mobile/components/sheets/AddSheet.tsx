@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { draftForFlock, effectiveDate, type ExpenseDraft } from "../../lib/addDraft";
 import { parseAmount } from "../../lib/amount";
+import { refreshAfterExpense } from "../../lib/refresh";
 import { showErrorToast, showSuccessToast } from "../../lib/toast";
 import { trpc } from "../../lib/trpc";
 import { useToday } from "../../hooks/useToday";
@@ -186,9 +187,8 @@ export const AddSheet = forwardRef<{ present(): void }>(function AddSheet(_props
       setShowPicker(false);
       sheet.current?.dismiss();
       showSuccessToast("Expense saved");
-      void Promise.all([utils.expenses.getExpenses.invalidate(), utils.stats.getExpenseStats.invalidate()]).catch(() => {
-        // The expense is saved; stale lists refresh on their next fetch.
-      });
+      // Held inside the save so the lock covers it; never rejects (stale lists refresh on their next fetch).
+      await refreshAfterExpense(utils);
     } finally {
       inFlight.current = false;
       setSaving(false);

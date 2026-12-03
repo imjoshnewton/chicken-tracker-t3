@@ -160,8 +160,8 @@ export default function TodayScreen() {
         showErrorToast("Couldn't log eggs. Try again.");
         return;
       }
-      // A fresh read of the day's totals (any read started before the save is cancelled first); the other
-      // queries a log changes are invalidated without holding the lock or the hero.
+      // A fresh read of the day's totals (any read started before the save is cancelled first), then every
+      // other query a log changes is cancelled and refreshed; never rejects.
       const refreshed = await refreshAfterLog(utils, captured.flockId, captured.date);
       recordLogged(captured, refreshed);
     } finally {

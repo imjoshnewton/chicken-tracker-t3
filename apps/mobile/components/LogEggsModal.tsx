@@ -15,6 +15,7 @@ import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { dateOnlyToLocalDate, formatDateOnly, toDateOnly, type DateOnly } from "@flocknerd/shared";
 import { useToday } from "../hooks/useToday";
+import { refreshAfterLog } from "../lib/refresh";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
 import { showErrorToast } from "../lib/toast";
@@ -96,12 +97,8 @@ export default function LogEggsModal({ visible, onClose, flockId, breeds }: LogE
     try {
       await createLog.mutateAsync(input);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await Promise.all([
-        utils.logs.getLogs.invalidate(),
-        utils.stats.getStats.invalidate(),
-        utils.stats.getDailyTotals.invalidate(),
-        utils.flocks.getFlock.invalidate(),
-      ]);
+      // Never rejects: the log is saved even when a refresh fails.
+      await refreshAfterLog(utils, input.flockId, input.date);
       setSaving(false);
       onClose();
     } catch {

@@ -15,6 +15,7 @@ import * as Haptics from "expo-haptics";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { dateOnlyToLocalDate, expenseCategoryOptions, formatDateOnly, toDateOnly, type DateOnly } from "@flocknerd/shared";
 import { useToday } from "../hooks/useToday";
+import { refreshAfterExpense } from "../lib/refresh";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
 import { parseAmount } from "../lib/amount";
@@ -90,10 +91,8 @@ export default function LogExpenseModal({ visible, onClose, flockId }: LogExpens
     try {
       await createExpense.mutateAsync(input);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await Promise.all([
-        utils.expenses.getExpenses.invalidate(),
-        utils.stats.getExpenseStats.invalidate(),
-      ]);
+      // Never rejects: the expense is saved even when a refresh fails.
+      await refreshAfterExpense(utils);
       setSaving(false);
       onClose();
     } catch {

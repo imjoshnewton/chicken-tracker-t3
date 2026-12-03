@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import { refreshAfterBreedChange } from "../lib/refresh";
 import { trpc } from "../lib/trpc";
 import { colors } from "../constants/Colors";
 import { showErrorToast } from "../lib/toast";
@@ -62,18 +63,20 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
 
   const utils = trpc.useContext();
 
+  // The flock the request was for (from the mutation's input where it has one), captured when it was sent.
   const createBreed = trpc.breeds.createBreed.useMutation({
-    onSuccess: () => { utils.flocks.getFlock.invalidate({ flockId }); },
+    onSuccess: (_data, input) => refreshAfterBreedChange(utils, input.flockId),
     onError: () => showErrorToast("Failed to add breed"),
   });
 
   const updateBreed = trpc.breeds.updateBreed.useMutation({
-    onSuccess: () => { utils.flocks.getFlock.invalidate({ flockId }); },
+    onSuccess: (_data, input) => refreshAfterBreedChange(utils, input.flockId),
     onError: () => showErrorToast("Failed to update breed"),
   });
 
   const deleteBreed = trpc.breeds.deleteBreed.useMutation({
-    onSuccess: () => { utils.flocks.getFlock.invalidate({ flockId }); },
+    onSuccess: (_data, _input, context) => refreshAfterBreedChange(utils, context.flockId),
+    onMutate: () => ({ flockId }),
     onError: () => showErrorToast("Failed to delete breed"),
   });
 
