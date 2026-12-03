@@ -4,7 +4,7 @@ export function notificationsSubtitle(unread: number): string {
 }
 
 /**
- * A row's button names: View when its link names a page in the app (opening it marks the row read), else Mark
+ * A row's button names ("View: …", "Mark read: …", so each contains its visible text): View when its link names a page in the app (opening it marks the row read), else Mark
  * read while it is unread. A read row without a link has no button.
  */
 export function rowLabels(row: { title: string; target: string | null; unread: boolean }): {
@@ -13,7 +13,7 @@ export function rowLabels(row: { title: string; target: string | null; unread: b
 } {
   return {
     view: row.target ? `View: ${row.title}` : null,
-    markRead: row.unread && !row.target ? `Mark ${row.title} read` : null,
+    markRead: row.unread && !row.target ? `Mark read: ${row.title}` : null,
   };
 }
 

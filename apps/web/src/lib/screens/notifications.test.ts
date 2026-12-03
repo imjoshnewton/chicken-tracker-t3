@@ -20,7 +20,7 @@ describe("rowLabels", () => {
   test("an unread row without a target gets Mark read", () => {
     expect(rowLabels({ title, target: null, unread: true })).toEqual({
       view: null,
-      markRead: "Mark Refill feeder is due read",
+      markRead: "Mark read: Refill feeder is due",
     });
   });
   test("a read row without a target gets neither", () => {

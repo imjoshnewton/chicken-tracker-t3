@@ -57,14 +57,27 @@ export function NotificationsScreen() {
     }),
   );
   // `inFlight` isn't state; bump this so rows re-render when a read starts and ends.
-  const [, setMarkingTick] = useState(0);
+  const [markingTick, setMarkingTick] = useState(0);
+  // Set when a row's Mark read had focus as its read finished: the button goes away with the refresh, so focus
+  // moves to the next row's control (`after`, in page order), else to the title.
+  const refocusAfterRow = useRef<{ id: string; after: string[] } | null>(null);
 
-  const markOne = (id: string) => {
+  const markOne = (id: string, fromButton = false) => {
     // A second click while the first is in flight sends nothing.
     if (runner.inFlight(id)) return;
     const done = runner.run({ key: id });
     setMarkingTick((t) => t + 1);
-    void done.finally(() => setMarkingTick((t) => t + 1));
+    void done
+      .then((result) => {
+        if (!fromButton || result !== "done") return;
+        const control = document.querySelector(`[data-notification-control="${CSS.escape(id)}"]`);
+        if (!control || document.activeElement !== control) return;
+        const ids = Array.from(document.querySelectorAll<HTMLElement>("[data-notification-row]")).map(
+          (li) => li.dataset.notificationRow ?? "",
+        );
+        refocusAfterRow.current = { id, after: ids.slice(ids.indexOf(id) + 1) };
+      })
+      .finally(() => setMarkingTick((t) => t + 1));
   };
 
   // Opening a row marks it read without holding up the navigation.
@@ -117,6 +130,27 @@ export function NotificationsScreen() {
     }
   }, [showMarkAll, markingAll]);
 
+  useEffect(() => {
+    const pending = refocusAfterRow.current;
+    if (!pending) return;
+    const rendered = items?.find((n) => n.id === pending.id);
+    if (rendered && !rendered.read) {
+      // The list on screen is still the old one; wait for the re-read unless the cache says it's still unread.
+      const cached = deps.current.utils.auth.getUserNotifications.getData()?.find((n) => n.id === pending.id);
+      if (cached && !cached.read) refocusAfterRow.current = null;
+      return;
+    }
+    refocusAfterRow.current = null;
+    for (const next of pending.after) {
+      const control = document.querySelector<HTMLElement>(`[data-notification-control="${CSS.escape(next)}"]`);
+      if (control) {
+        control.focus();
+        return;
+      }
+    }
+    document.getElementById(TITLE_ID)?.focus();
+  }, [items, markingTick]);
+
   const groups = useMemo(
     () => (items && today ? groupNotifications(items, today, notificationPath) : null),
     [items, today],
@@ -157,7 +191,7 @@ export function NotificationsScreen() {
               row={row}
               busy={runner.inFlight(row.id)}
               onView={() => onView(row)}
-              onMarkRead={() => markOne(row.id)}
+              onMarkRead={() => markOne(row.id, true)}
             />
           ))}
         </ul>

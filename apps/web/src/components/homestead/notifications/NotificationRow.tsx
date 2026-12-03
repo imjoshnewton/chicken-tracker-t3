@@ -24,7 +24,7 @@ export function NotificationRow({
 }) {
   const { view, markRead } = rowLabels({ title: row.title, target: row.target, unread: row.unread });
   return (
-    <li className="flex min-h-[4.25rem] min-w-0 items-center gap-3.5 border-t border-hs-divider py-3">
+    <li data-notification-row={row.id} className="flex min-h-[4.25rem] min-w-0 items-center gap-3.5 border-t border-hs-divider py-3">
       {row.unread ? (
         <span className="size-2.5 shrink-0 rounded-full bg-hs-warm">
           <span className="sr-only">Unread</span>
@@ -45,6 +45,7 @@ export function NotificationRow({
         <Link
           href={row.target}
           aria-label={view}
+          data-notification-control={row.id}
           onClick={onView}
           className={`inline-flex min-h-11 shrink-0 items-center rounded-full bg-hs-surface-muted px-3.5 text-[0.8125rem] font-semibold text-hs-primary ${FOCUS_RING} ${COLOR_TRANSITION}`}
         >
@@ -53,6 +54,7 @@ export function NotificationRow({
       ) : markRead ? (
         <OutlineButton
           aria-label={markRead}
+          data-notification-control={row.id}
           aria-busy={busy || undefined}
           aria-disabled={busy || undefined}
           onClick={() => {
