@@ -23,6 +23,11 @@ describe("replaceHistoryItem", () => {
     expect(data.pages[1]!.items[0]).toEqual(expense);
   });
 
+  it("leaves a row that moved days for the refetch", () => {
+    const data = { pages: [{ items: [expense, other], nextCursor: 1 }], pageParams: [0] };
+    expect(replaceHistoryItem(data, { ...expense, date: "2026-11-01", amount: 20 })).toBe(data);
+  });
+
   it("returns the data untouched when the row isn't cached", () => {
     const data = { pages: [{ items: [other], nextCursor: null }], pageParams: [0] };
     expect(replaceHistoryItem(data, expense)).toBe(data);

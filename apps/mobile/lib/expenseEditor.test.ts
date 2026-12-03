@@ -23,13 +23,19 @@ function setup(update: (input: ExpenseUpdateInput) => Promise<unknown>) {
   const refresh = deferred<void>();
   const locks: boolean[] = [];
   const releases: (string | undefined)[] = [];
+  const order: string[] = [];
   const editor = createExpenseEditor({
     update,
     beginSave: () => (o) => {
       releases.push(o);
     },
     refresh: () => refresh.promise,
+    cancelHistory: async () => {
+      order.push("cancel");
+    },
+    markPending: (_flockId, id) => order.push(`mark ${id}`),
     applySaved: (flockId, item) => {
+      order.push("apply");
       expect(flockId).toBe("f1");
       cache = replaceHistoryItem(cache, item)!;
     },
@@ -40,7 +46,7 @@ function setup(update: (input: ExpenseUpdateInput) => Promise<unknown>) {
   });
   /** History's Edit: the cached row, or null when the tap is ignored. */
   const reopen = () => (editor.locked() ? null : { ...cache.pages[0]!.items[0]!, flockId: "f1" });
-  return { editor, refresh, reopen, locks, releases };
+  return { editor, refresh, reopen, locks, releases, order };
 }
 
 describe("createExpenseEditor with History's refresh still pending", () => {
@@ -55,6 +61,7 @@ describe("createExpenseEditor with History's refresh still pending", () => {
     expect(s.editor.inFlight()).toBe(false);
     expect(s.editor.locked()).toBe(true);
     expect(s.reopen()).toBeNull();
+    expect(s.order).toEqual(["cancel", "mark e1", "apply"]);
     s.refresh.resolve();
     expect(await saving).toBe("saved");
     expect(s.editor.locked()).toBe(false);
@@ -80,6 +87,7 @@ describe("createExpenseEditor with History's refresh still pending", () => {
     expect(s.editor.locked()).toBe(false);
     expect(s.locks).toEqual([true, false]);
     expect(s.reopen()!.amount).toBe(12.5);
+    expect(s.order).toEqual([]);
   });
 
   it("refuses a second save while locked", async () => {

@@ -1,4 +1,5 @@
 import type { DateOnly } from "@flocknerd/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type Dispatch, type MutableRefObject } from "react";
 import { AccessibilityInfo } from "react-native";
 
@@ -16,7 +17,7 @@ import {
   type ExpenseUpdateInput,
 } from "../lib/expenseEdit";
 import type { HistoryExpense } from "../lib/history";
-import { replaceHistoryItem } from "../lib/historyCache";
+import { cancelHistory, patchHistoryRow, pendingHistoryEdits } from "../lib/historyEdits";
 import { refreshAfterExpense } from "../lib/refresh";
 import { showErrorToast, showSuccessToast } from "../lib/toast";
 import { trpc } from "../lib/trpc";
@@ -65,6 +66,7 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
   const { flockId, flock, beginSave } = useCurrentFlock();
   const today = useToday();
   const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
   const createExpense = trpc.expenses.createExpense.useMutation();
   const updateExpense = trpc.expenses.updateExpense.useMutation();
 
@@ -80,6 +82,7 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
     Pick<ExpenseComposerDeps, "send" | "beginSave" | "refresh"> & {
       update(input: ExpenseUpdateInput): Promise<unknown>;
       applySaved(flockId: string, item: HistoryExpense): void;
+      cancelHistory(flockId: string): Promise<void>;
     }
   >(null!);
   latest.current = {
@@ -87,8 +90,8 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
     update: (input) => updateExpense.mutateAsync(input),
     beginSave,
     refresh: () => refreshAfterExpense(utils),
-    applySaved: (id, item) =>
-      utils.expenses.getFlockExpensePage.setInfiniteData({ flockId: id }, (d) => replaceHistoryItem(d, item)),
+    applySaved: (id, item) => patchHistoryRow(queryClient, "expense", id, item),
+    cancelHistory: (id) => cancelHistory(queryClient, "expense", id),
   };
 
   const savingChanged = (b: boolean) => {
@@ -119,6 +122,8 @@ export function useExpenseComposer(drafts: AddDrafts, dispatch: Dispatch<AddDraf
       update: (input) => latest.current.update(input),
       beginSave: () => latest.current.beginSave(),
       refresh: () => latest.current.refresh(),
+      cancelHistory: (id) => latest.current.cancelHistory(id),
+      markPending: (id, rowId, moved) => pendingHistoryEdits.mark("expense", id, rowId, moved),
       applySaved: (id, item) => latest.current.applySaved(id, item),
       onSaved: () => {
         dispatch({ type: "endEdit" });

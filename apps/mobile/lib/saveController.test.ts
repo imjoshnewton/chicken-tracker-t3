@@ -164,7 +164,9 @@ describe("createSaveController", () => {
     const locks: boolean[] = [];
     const c = createSaveController({
       ...s.deps,
-      applySaved: () => s.calls.push("apply"),
+      applySaved: () => {
+        s.calls.push("apply");
+      },
       setLocked: (b) => locks.push(b),
     });
     await c.save({ title: "a" });

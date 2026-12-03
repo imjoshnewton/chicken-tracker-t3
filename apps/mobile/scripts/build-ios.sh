@@ -145,9 +145,10 @@ fi
 if [ "$APP_STORE" = true ]; then
     BUNDLE="${ARCHIVE_PATH}/Products/Applications/${APP_NAME}.app/main.jsbundle"
     # The exact live key must be in the bundle and no real test key (Clerk's own
-    # code carries the bare "pk_test_" / "pk_live_" prefixes, so match a key body).
+    # code carries the bare "pk_test_" / "pk_live_" prefixes, and minified string
+    # tables can hold short "pk_test_…" runs, so match a real key-length body).
     if ! grep -a -q -F "$EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY" "$BUNDLE" \
-        || grep -a -q -E 'pk_test_[A-Za-z0-9]{8,}' "$BUNDLE"; then
+        || grep -a -q -E 'pk_test_[A-Za-z0-9]{30,}' "$BUNDLE"; then
         echo -e "${RED}Error: the bundled JavaScript doesn't carry the production Clerk key.${NC}"
         exit 1
     fi
