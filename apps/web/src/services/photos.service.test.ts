@@ -317,6 +317,27 @@ describe("confirmBreedPhotoUpload", () => {
     }
   });
 
+  test("a hung token update times out: the generic error, the lock is let go, and a retry succeeds", async () => {
+    setDownloadToken.mockImplementationOnce(() => new Promise<never>(() => {}));
+    const started = Date.now();
+    const error = await code(
+      confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1", { storageTimeoutMs: 20 }),
+    );
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(error.code).toBe("INTERNAL_SERVER_ERROR");
+    expect(error.message).toBe("Photo uploads aren't available right now");
+    expect((error.cause as Error).message).toMatch(/timed out/);
+    // The second lock's callback rejected, so its transaction rolled back and the lock was released.
+    expect(withUserWriteLock).toHaveBeenCalledTimes(2);
+    const retry = await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    expect(retry.downloadUrl).toContain("token=");
+  });
+
+  test("the token update is bounded at 10 seconds by default", async () => {
+    const { STORAGE_TIMEOUT_MS } = await import("./photos.service");
+    expect(STORAGE_TIMEOUT_MS).toBe(10_000);
+  });
+
   test("an unconfigured or failing store is the generic error, keeping the original only as its cause", async () => {
     storeResult = "null";
     await generic(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));

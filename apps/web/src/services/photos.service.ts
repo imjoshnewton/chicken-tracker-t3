@@ -11,6 +11,28 @@ import { assertFlockOwner } from "./flocks.service";
 /** How long a signed upload URL stays valid. */
 const UPLOAD_TTL_MS = 10 * 60 * 1000;
 
+/**
+ * How long the token update may take. It runs inside the caller's write-lock transaction, so a stalled
+ * storage request must not pin the lock and a pooled connection; a timeout is an ordinary (retryable) failure.
+ */
+export const STORAGE_TIMEOUT_MS = 10_000;
+
+/** A storage call took longer than its timeout. The request itself may still complete. */
+class StorageTimeoutError extends Error {
+  constructor(operation: string) {
+    super(`Storage ${operation} timed out`);
+    this.name = "StorageTimeoutError";
+  }
+}
+
+function withTimeout<T>(operation: string, ms: number, run: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StorageTimeoutError(operation)), ms);
+  });
+  return Promise.race([run(), timeout]).finally(() => clearTimeout(timer));
+}
+
 /** The one message any signing failure shows; the original error is kept only as its cause. */
 const unavailable = (cause?: unknown) =>
   new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Photo uploads aren't available right now", cause });
@@ -98,12 +120,13 @@ const isUploadedImage = (stored: StoredPhoto, ext: string) =>
 /**
  * Finishes an upload made through `createBreedPhotoUpload`: re-checks the flock and breed (under the caller's lock), accepts only a path
  * inside the caller's own prefix for them, checks the object is there within the limits, then sets a fresh
- * download token on it through the Admin SDK and returns the URL that token serves. The token set by the
- * upload's header is not relied on.
+ * download token on it through the Admin SDK (bounded by `STORAGE_TIMEOUT_MS`) and returns the URL that token
+ * serves. The token set by the upload's header is not relied on.
  */
 export const confirmBreedPhotoUpload = async (
   input: { flockId: string; breedId?: string; path: string },
   userId: string,
+  opts: { storageTimeoutMs?: number } = {},
 ): Promise<{ downloadUrl: string }> => {
   await assertPhotoTarget(input.flockId, input.breedId, userId);
   const prefix = photoPrefix(userId, input.flockId, input.breedId);
@@ -130,7 +153,9 @@ export const confirmBreedPhotoUpload = async (
   // Under the lock again, so a deletion requested since the check refuses the new token.
   await withUserWriteLock(db, userId, async () => {
     try {
-      await photoStoreHandle.setDownloadToken(input.path, token);
+      await withTimeout("setDownloadToken", opts.storageTimeoutMs ?? STORAGE_TIMEOUT_MS, () =>
+        photoStoreHandle.setDownloadToken(input.path, token),
+      );
     } catch (error) {
       throw unavailable(error);
     }
