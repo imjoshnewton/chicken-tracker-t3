@@ -154,7 +154,7 @@ export const notification = pgTable(
   (table) => [
     index("Notification_userId_idx").on(table.userId),
     // Lists are always a user's notifications newest first.
-    index("Notification_userId_date_idx").on(table.userId, table.date.desc()),
+    index("Notification_userId_date_idx").on(table.userId, table.date.desc().nullsFirst()),
   ],
 );
 
