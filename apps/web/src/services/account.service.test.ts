@@ -290,11 +290,16 @@ describe("deleteAccount", () => {
     const marker = objects.get("account-deletions/u1.json") as Record<string, unknown>;
     expect(marker).toEqual({
       userId: "u1",
-      prefixes: ["uploads/u1/", "uploads/c1/", "uploads/c2/"],
+      prefixes: ["uploads/u1/", "uploads/c1/", "uploads/c2/", "flock-deletions/u1/"],
       deletedAt: NOW.toISOString(),
       lastSweptAt: NOW.toISOString(),
     });
-    expect(store.deletePrefix.mock.calls.map((c) => c[0])).toEqual(["uploads/u1/", "uploads/c1/", "uploads/c2/"]);
+    expect(store.deletePrefix.mock.calls.map((c) => c[0])).toEqual([
+      "uploads/u1/",
+      "uploads/c1/",
+      "uploads/c2/",
+      "flock-deletions/u1/",
+    ]);
   });
 
   test("the marker names each owned flock's summary images, written before the flocks are deleted, and the sweep removes them", async () => {
@@ -302,14 +307,44 @@ describe("deleteAccount", () => {
     ownedFlocks.set("u1", ["f1", "f2"]);
     expect(await service.deleteAccount("c1", {})).toEqual({ revocation: "not-apple", completion: "done" });
     const markers = events.filter((e) => e.startsWith("marker:")).map((e) => JSON.parse(e.slice(7)));
-    expect(markers[0]?.prefixes).toEqual(["uploads/u1/", "uploads/c1/", "summary-images/f1", "summary-images/f2"]);
+    expect(markers[0]?.prefixes).toEqual([
+      "uploads/u1/",
+      "uploads/c1/",
+      "summary-images/f1",
+      "summary-images/f2",
+      "flock-deletions/u1/",
+    ]);
     expect(indexOf("marker:")).toBeLessThan(indexOf("child8"));
     expect(store.deletePrefix.mock.calls.map((c) => c[0])).toEqual([
       "uploads/u1/",
       "uploads/c1/",
       "summary-images/f1",
       "summary-images/f2",
+      "flock-deletions/u1/",
     ]);
+  });
+
+  test("a flock deleted earlier whose summary sweep failed: its recorded images are swept with the account, and the record too", async () => {
+    // Export exists for f0, f0 was deleted, its post-delete sweep failed and left the record.
+    seed({ id: "u1", clerkId: "c1" });
+    ownedFlocks.set("u1", ["f1"]);
+    objects.set("flock-deletions/u1/f0.json", { userId: "u1", flockId: "f0", prefixes: ["summary-images/f0"] });
+    // A malformed record and another user's record name nothing for u1.
+    objects.set("flock-deletions/u1/bad.json", { userId: "u1", prefixes: ["uploads/someone-else/"] });
+    objects.set("flock-deletions/u2/f7.json", { userId: "u2", flockId: "f7", prefixes: ["summary-images/f7"] });
+    expect(await service.deleteAccount("c1", {})).toEqual({ revocation: "not-apple", completion: "done" });
+    const markers = events.filter((e) => e.startsWith("marker:")).map((e) => JSON.parse(e.slice(7)));
+    expect(markers[0]?.prefixes).toEqual([
+      "uploads/u1/",
+      "uploads/c1/",
+      "summary-images/f1",
+      "summary-images/f0",
+      "flock-deletions/u1/",
+    ]);
+    expect(indexOf("marker:")).toBeLessThan(indexOf("child0"));
+    expect(store.deletePrefix.mock.calls.map((c) => c[0])).toContain("summary-images/f0");
+    expect(store.deletePrefix.mock.calls.map((c) => c[0])).toContain("flock-deletions/u1/");
+    expect(store.deletePrefix.mock.calls.map((c) => c[0])).not.toContain("summary-images/f7");
   });
 
   test("the flock lookup failing is a marker failure: no final transaction, the tombstone stays, scheduled", async () => {
@@ -326,7 +361,12 @@ describe("deleteAccount", () => {
     seed({ id: "u1", clerkId: "c1" });
     await service.deleteAccount("c1", {});
     const markers = events.filter((e) => e.startsWith("marker:")).map((e) => JSON.parse(e.slice(7)));
-    expect(markers[0]).toEqual({ userId: "u1", prefixes: ["uploads/u1/", "uploads/c1/"], deletedAt: null, lastSweptAt: null });
+    expect(markers[0]).toEqual({
+      userId: "u1",
+      prefixes: ["uploads/u1/", "uploads/c1/", "flock-deletions/u1/"],
+      deletedAt: null,
+      lastSweptAt: null,
+    });
     const firstMarker = indexOf("marker:");
     expect(firstMarker).toBeLessThan(indexOf("child0"));
     const deletedAtWrite = events.findIndex((e) => e.startsWith("marker:") && e.includes('"deletedAt":"'));
@@ -521,7 +561,7 @@ describe("deleteAccount", () => {
     const first = JSON.parse(events.find((e) => e.startsWith("marker:"))!.slice(7));
     expect(first).toEqual({
       userId: "u1",
-      prefixes: ["uploads/u1/", "uploads/old/", "uploads/c1/"],
+      prefixes: ["uploads/u1/", "uploads/old/", "uploads/c1/", "flock-deletions/u1/"],
       deletedAt: null,
       lastSweptAt: "2026-12-02T00:00:00.000Z",
     });

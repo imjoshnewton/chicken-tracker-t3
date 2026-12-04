@@ -4,6 +4,13 @@ import type { DBOrTx } from "@lib/db/types";
 import { withUserWriteLock } from "../data/user-lock";
 import { createId } from "@paralleldrive/cuid2";
 import { TRPCError } from "@trpc/server";
+import { describeError } from "@lib/describe-error";
+import { photoStore } from "@lib/firebase-admin";
+import {
+  flockDeletionRecordPath,
+  summaryImagePrefix,
+  type FlockDeletionRecord,
+} from "@lib/summary-images";
 
 export const getUserFlocks = async (userId: string) => {
   return flocksRepo.getFlocksByUserId(db, userId);
@@ -112,11 +119,36 @@ export const updateFlock = async (id: string, userId: string, data: {
   });
 };
 
-/** Deletes the user's flock and everything in it, under their lock. Not theirs (or gone): "Could not find flock." */
+/**
+ * Deletes the user's flock and everything in it, under their lock. Not theirs (or gone): "Could not find flock."
+ * The flock's month summary images (`summary-images/{flockId}…`) are keyed only by the flock, so before the delete
+ * their prefix is recorded under the owner (a failed write throws and nothing is deleted); after the commit they
+ * are swept and the record dropped. A failed sweep only logs: the record stays, and an account deletion's marker
+ * picks it up. Storage is never called inside the lock.
+ */
 export const deleteFlock = async (flockId: string, userId: string) => {
-  return withUserWriteLock(db, userId, async (tx) => {
-    const flock = await flocksRepo.deleteFlock(tx, flockId, userId);
-    if (!flock) throw new Error("Could not find flock.");
-    return flock;
+  const store = await photoStore();
+  const found = store ? await flocksRepo.getFlockBasic(db, flockId) : undefined;
+  const recordPath = flockDeletionRecordPath(userId, flockId);
+  const recorded = !!store && !!found && found.userId === userId;
+  if (store && recorded) {
+    const record: FlockDeletionRecord = { userId, flockId, prefixes: [summaryImagePrefix(flockId)] };
+    await store.writeJson(recordPath, record);
+  }
+
+  const flock = await withUserWriteLock(db, userId, async (tx) => {
+    const deleted = await flocksRepo.deleteFlock(tx, flockId, userId);
+    if (!deleted) throw new Error("Could not find flock.");
+    return deleted;
   });
+
+  if (store && recorded) {
+    try {
+      await store.deletePrefix(summaryImagePrefix(flockId));
+      await store.deleteObject(recordPath);
+    } catch (error) {
+      console.warn("flock_summary_sweep_failed", { flockId, error: describeError(error) });
+    }
+  }
+  return flock;
 };

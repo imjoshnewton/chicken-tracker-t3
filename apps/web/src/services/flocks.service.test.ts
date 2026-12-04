@@ -50,6 +50,30 @@ mock.module("../data/flocks.repository", () => ({
   deleteFlock: deleteFlockRepo,
 }));
 
+// The photo bucket: its objects and every storage call, in order (shared with the delete's events).
+const events: string[] = [];
+let bucketObjects = new Map<string, unknown>();
+let storeConfigured = true;
+let recordWriteFails = false;
+let sweepFails = false;
+const store = {
+  writeJson: mock(async (path: string, value: unknown) => {
+    if (recordWriteFails) throw new Error("bucket down");
+    events.push(`record:${path}`);
+    bucketObjects.set(path, structuredClone(value));
+  }),
+  deletePrefix: mock(async (prefix: string) => {
+    if (sweepFails) throw new Error("sweep failed");
+    events.push(`sweep:${prefix}`);
+    for (const path of [...bucketObjects.keys()]) if (path.startsWith(prefix)) bucketObjects.delete(path);
+  }),
+  deleteObject: mock(async (path: string) => {
+    events.push(`drop:${path}`);
+    bucketObjects.delete(path);
+  }),
+};
+mock.module("@lib/firebase-admin", () => ({ photoStore: async () => (storeConfigured ? store : null) }));
+
 const { assertFlockOwner, getUserFlockStates, getFlockBreeds, getFlockWithTasks, updateFlock, createFlock, deleteFlock } = await import(
   "./flocks.service"
 );
@@ -249,8 +273,78 @@ describe("deleteFlock", () => {
   beforeEach(() => {
     lockError = null;
     deletedFlock = null;
+    row = undefined;
+    events.length = 0;
+    bucketObjects = new Map();
+    storeConfigured = true;
+    recordWriteFails = false;
+    sweepFails = false;
     withUserWriteLock.mockClear();
     deleteFlockRepo.mockClear();
+    deleteFlockRepo.mockImplementation(async () => {
+      events.push("delete");
+      return deletedFlock;
+    });
+  });
+
+  const owned = () => {
+    row = { id: "f1", userId: "u1", deleted: null };
+    deletedFlock = { id: "f1", userId: "u1" };
+    // The exporter already wrote two months for this flock; another flock's image must stay.
+    bucketObjects.set("summary-images/f1112026.png", "png");
+    bucketObjects.set("summary-images/f1122026.png", "png");
+    bucketObjects.set("summary-images/f9122026.png", "png");
+  };
+
+  test("summary images: recorded under the owner before the delete, swept after it, then the record dropped", async () => {
+    owned();
+    await deleteFlock("f1", "u1");
+    expect(events).toEqual([
+      "record:flock-deletions/u1/f1.json",
+      "delete",
+      "sweep:summary-images/f1",
+      "drop:flock-deletions/u1/f1.json",
+    ]);
+    expect([...bucketObjects.keys()]).toEqual(["summary-images/f9122026.png"]);
+  });
+
+  test("the record names the owner, the flock and its summary-image prefix", async () => {
+    owned();
+    sweepFails = true;
+    await deleteFlock("f1", "u1");
+    expect(bucketObjects.get("flock-deletions/u1/f1.json")).toEqual({
+      userId: "u1",
+      flockId: "f1",
+      prefixes: ["summary-images/f1"],
+    });
+  });
+
+  test("a failed sweep still deletes the flock; the record stays for the account deletion", async () => {
+    owned();
+    sweepFails = true;
+    expect(await deleteFlock("f1", "u1")).toEqual(deletedFlock as never);
+    expect(bucketObjects.has("flock-deletions/u1/f1.json")).toBe(true);
+    expect(events).not.toContain("drop:flock-deletions/u1/f1.json");
+  });
+
+  test("the record failing to write: nothing is deleted, and the error is thrown (retry)", async () => {
+    owned();
+    recordWriteFails = true;
+    await expect(deleteFlock("f1", "u1")).rejects.toThrow();
+    expect(deleteFlockRepo).not.toHaveBeenCalled();
+  });
+
+  test("no bucket configured: the flock is deleted with nothing recorded", async () => {
+    owned();
+    storeConfigured = false;
+    expect(await deleteFlock("f1", "u1")).toEqual(deletedFlock as never);
+    expect(events).toEqual(["delete"]);
+  });
+
+  test("another user's flock records nothing for the caller", async () => {
+    row = { id: "f2", userId: "u2", deleted: null };
+    await expect(deleteFlock("f2", "u1")).rejects.toThrow("Could not find flock.");
+    expect(events).toEqual(["delete"]);
   });
 
   test("deletes the owner's flock under their lock, scoped to them", async () => {

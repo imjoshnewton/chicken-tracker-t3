@@ -6,8 +6,9 @@
  *     and every provisioning run refuses it, and the linked Clerk ids on the row are frozen.
  *  3. The linked Clerk users are deleted (the caller's last), holding the user lock, so two attempts serialize.
  *     A user Clerk no longer has counts as deleted.
- *  4. The bucket cleanup marker is written, naming the upload prefixes and each owned flock's summary images
- *     (the flock ids are only known while the rows exist). Without it the database rows stay (the tombstone
+ *  4. The bucket cleanup marker is written, naming the upload prefixes, each owned flock's summary images
+ *     (the flock ids are only known while the rows exist), the summary images recorded by earlier flock
+ *     deletions whose own sweep failed, and those records. Without it the database rows stay (the tombstone
  *     keeps them refused), so the objects can always be found again.
  *  5. One transaction deletes everything the user owns and the user row.
  *  6. The photos under the marker's prefixes are swept; failures are only logged (the finisher retries).
@@ -26,6 +27,7 @@ import { describeError } from "@lib/describe-error";
 import { clerkAdmin as defaultClerkAdmin, type ClerkAdmin } from "@lib/clerk-admin";
 import { AppleRevokeError, appleRevoker as defaultAppleRevoker, type AppleRevoker } from "@lib/apple-revoke";
 import { photoStore as defaultPhotoStore, type PhotoStore } from "@lib/firebase-admin";
+import { flockDeletionRecordPrefix, recordedSummaryPrefixes, summaryImagePrefix } from "@lib/summary-images";
 import {
   deleteTombstonedUser,
   findOwnedFlockIds,
@@ -87,7 +89,7 @@ export function prefixes(row: AccountRow, flockIds: readonly string[] = []): str
   return [
     `uploads/${row.id}/`,
     ...linkedIds(row).map((id) => `uploads/${id}/`),
-    ...flockIds.filter((id) => id.length > 0).map((id) => `summary-images/${id}`),
+    ...flockIds.filter((id) => id.length > 0).map(summaryImagePrefix),
   ];
 }
 
@@ -168,10 +170,20 @@ export function createAccountService(deps: AccountDeps) {
       const store = await deps.photoStore();
       if (!store) throw new Error("No photo bucket configured");
       const flockIds = await findOwnedFlockIds(db, row.id);
+      // Flocks deleted earlier whose own summary sweep failed left a record under the user; it is swept too.
+      const records = await store.listJson(flockDeletionRecordPrefix(row.id));
+      const recorded = records.flatMap((entry) => recordedSummaryPrefixes(entry.value, row.id));
       const existing = await readMarker(store, row.id);
       const marker: DeletionMarker = {
         userId: row.id,
-        prefixes: [...new Set([...(existing?.prefixes ?? []), ...prefixes(row, flockIds)])],
+        prefixes: [
+          ...new Set([
+            ...(existing?.prefixes ?? []),
+            ...prefixes(row, flockIds),
+            ...recorded,
+            flockDeletionRecordPrefix(row.id),
+          ]),
+        ],
         deletedAt: existing?.deletedAt ?? null,
         lastSweptAt: existing?.lastSweptAt ?? null,
       };
