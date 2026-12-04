@@ -23,30 +23,24 @@ function daysInUtcMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 }
 
-/**
- * The next due date of a chore stored with UTC timestamp `stored`: one day, week, month or year
- * later in UTC fields, the day clamped to the target month's length (Jan 31 + 1 month = Feb 28/29),
- * the UTC time of day kept. Throws when `stored` is not a readable timestamp.
- */
-export function nextDueTimestamp(stored: string, recurrence: Exclude<Recurrence, "">): string {
-  const date = utcTimestampToDate(stored);
-  if (!date) throw new Error(`Unreadable due date: ${stored}`);
-
+/** `date` moved `steps` days, weeks, months or years in UTC fields: the day clamped to the target month's
+ * length and the UTC time of day kept. Steps are taken from `date` itself, so clamps never accumulate. */
+function stepFrom(date: Date, recurrence: Exclude<Recurrence, "">, steps: number): Date {
   let year = date.getUTCFullYear();
   let month = date.getUTCMonth();
   let day = date.getUTCDate();
   switch (recurrence) {
     case "daily":
-      day += 1;
+      day += steps;
       break;
     case "weekly":
-      day += 7;
+      day += 7 * steps;
       break;
     case "monthly":
-      month += 1;
+      month += steps;
       break;
     case "yearly":
-      year += 1;
+      year += steps;
       break;
   }
   if (recurrence === "monthly" || recurrence === "yearly") {
@@ -56,8 +50,7 @@ export function nextDueTimestamp(stored: string, recurrence: Exclude<Recurrence,
     month = first.getUTCMonth();
     day = Math.min(day, daysInUtcMonth(year, month));
   }
-
-  const next = new Date(
+  return new Date(
     Date.UTC(
       year,
       month,
@@ -68,5 +61,50 @@ export function nextDueTimestamp(stored: string, recurrence: Exclude<Recurrence,
       date.getUTCMilliseconds(),
     ),
   );
+}
+
+function readDue(stored: string): Date {
+  const date = utcTimestampToDate(stored);
+  if (!date) throw new Error(`Unreadable due date: ${stored}`);
+  return date;
+}
+
+/**
+ * The next due date of a chore stored with UTC timestamp `stored`: one day, week, month or year
+ * later in UTC fields, the day clamped to the target month's length (Jan 31 + 1 month = Feb 28/29),
+ * the UTC time of day kept. Throws when `stored` is not a readable timestamp.
+ */
+export function nextDueTimestamp(stored: string, recurrence: Exclude<Recurrence, "">): string {
+  return utcTimestamp(stepFrom(readDue(stored), recurrence, 1));
+}
+
+/**
+ * The due date of the occurrence that follows a chore completed at `now`: the first time on the chore's
+ * schedule (stepped from `stored`) that is after `now`, and at least one step after `stored`. A chore
+ * overdue by several periods catches up to its schedule instead of coming back overdue. Throws when
+ * `stored` is not a readable timestamp.
+ */
+export function nextDueAfter(stored: string, recurrence: Exclude<Recurrence, "">, now: Date): string {
+  const date = readDue(stored);
+  const nowMs = now.getTime();
+  let steps = 1;
+  if (nowMs > date.getTime()) {
+    // Start just short of now, then walk forward; the estimate never overshoots the first step after now.
+    const days = (nowMs - date.getTime()) / 86_400_000;
+    const estimate =
+      recurrence === "daily"
+        ? days
+        : recurrence === "weekly"
+          ? days / 7
+          : recurrence === "monthly"
+            ? (now.getUTCFullYear() - date.getUTCFullYear()) * 12 + (now.getUTCMonth() - date.getUTCMonth()) - 1
+            : now.getUTCFullYear() - date.getUTCFullYear() - 1;
+    steps = Math.max(1, Math.floor(estimate));
+  }
+  let next = stepFrom(date, recurrence, steps);
+  while (next.getTime() <= nowMs) {
+    steps += 1;
+    next = stepFrom(date, recurrence, steps);
+  }
   return utcTimestamp(next);
 }

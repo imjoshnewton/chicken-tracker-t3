@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
 // u1 owns f1; any other flock is another user's (or missing).
@@ -175,6 +175,10 @@ describe("markTaskAsComplete recurrence comes from the stored row", () => {
     expect(createTask).not.toHaveBeenCalled();
   });
 
+  // Completion time is pinned: the successor is the first scheduled time after it.
+  beforeEach(() => setSystemTime(new Date("2026-12-03T06:00:00.000Z")));
+  afterEach(() => setSystemTime());
+
   test('stored "yearly" creates one successor a year later on the same tx', async () => {
     stored = { ...baseTask, recurrence: "yearly", dueDate: "2026-12-03 07:00:00.000" };
     await tasksService.markTaskAsComplete("t1", "", "u1");
@@ -201,6 +205,13 @@ describe("markTaskAsComplete recurrence comes from the stored row", () => {
       dueDate: "2026-12-04 07:00:00.000",
       recurrence: "daily",
     });
+  });
+
+  test("an overdue recurring chore's successor is its first scheduled time after now, not another overdue one", async () => {
+    setSystemTime(new Date("2026-12-04T03:55:00.000Z"));
+    stored = { ...baseTask, recurrence: "daily", dueDate: "2022-08-16 15:05:25.849" };
+    await tasksService.markTaskAsComplete("t1", "daily", "u1");
+    expect(createTask.mock.calls[0]?.[1]).toMatchObject({ dueDate: "2026-12-04 15:05:25.849", recurrence: "daily" });
   });
 });
 
