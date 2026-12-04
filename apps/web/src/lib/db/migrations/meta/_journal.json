@@ -29,6 +29,13 @@
       "when": 1796299200000,
       "tag": "0003_user_deletion_requested",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796356390053,
+      "tag": "0004_notification_user_date_idx",
+      "breakpoints": true
     }
   ]
 }

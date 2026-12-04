@@ -151,7 +151,11 @@ export const notification = pgTable(
     link: varchar("link", { length: 255 }).notNull(),
     action: varchar("action", { length: 255 }).default("View").notNull(),
   },
-  (table) => [index("Notification_userId_idx").on(table.userId)],
+  (table) => [
+    index("Notification_userId_idx").on(table.userId),
+    // Lists are always a user's notifications newest first.
+    index("Notification_userId_date_idx").on(table.userId, table.date.desc().nullsFirst()),
+  ],
 );
 
 export const session = pgTable(
