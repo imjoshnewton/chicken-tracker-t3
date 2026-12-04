@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
 type FlockRow = { id: string; userId: string; deleted: boolean | null } | undefined;
@@ -327,11 +327,34 @@ describe("deleteFlock", () => {
     expect(events).not.toContain("drop:flock-deletions/u1/f1.json");
   });
 
-  test("the record failing to write: nothing is deleted, and the error is thrown (retry)", async () => {
+  test("the record failing to write is logged; the delete and the sweep still go ahead", async () => {
     owned();
     recordWriteFails = true;
-    await expect(deleteFlock("f1", "u1")).rejects.toThrow();
-    expect(deleteFlockRepo).not.toHaveBeenCalled();
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await deleteFlock("f1", "u1")).toEqual(deletedFlock as never);
+      expect(deleteFlockRepo).toHaveBeenCalledTimes(1);
+      expect(events).toEqual(["delete", "sweep:summary-images/f1", "drop:flock-deletions/u1/f1.json"]);
+      expect([...bucketObjects.keys()]).toEqual(["summary-images/f9122026.png"]);
+      expect(warn).toHaveBeenCalledWith("flock_summary_record_failed", { flockId: "f1", error: "Error: bucket down" });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("the ownership lookup failing is logged: the delete goes ahead, nothing is swept", async () => {
+    owned();
+    getFlockBasic.mockImplementationOnce(async () => {
+      throw new Error("db blip");
+    });
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await deleteFlock("f1", "u1")).toEqual(deletedFlock as never);
+      expect(events).toEqual(["delete"]);
+      expect(warn.mock.calls[0]?.[0]).toBe("flock_summary_record_failed");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("no bucket configured: the flock is deleted with nothing recorded", async () => {

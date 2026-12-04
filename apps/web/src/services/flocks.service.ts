@@ -122,18 +122,25 @@ export const updateFlock = async (id: string, userId: string, data: {
 /**
  * Deletes the user's flock and everything in it, under their lock. Not theirs (or gone): "Could not find flock."
  * The flock's month summary images (`summary-images/{flockId}…`) are keyed only by the flock, so before the delete
- * their prefix is recorded under the owner (a failed write throws and nothing is deleted); after the commit they
- * are swept and the record dropped. A failed sweep only logs: the record stays, and an account deletion's marker
- * picks it up. Storage is never called inside the lock.
+ * their prefix is recorded under the owner; after the commit they are swept and the record dropped. Storage never
+ * blocks the delete: a failed record write logs `flock_summary_record_failed` and the delete and sweep go ahead;
+ * a failed sweep logs and keeps the record, which an account deletion's marker picks up. Storage is never called
+ * inside the lock.
  */
 export const deleteFlock = async (flockId: string, userId: string) => {
-  const store = await photoStore();
-  const found = store ? await flocksRepo.getFlockBasic(db, flockId) : undefined;
   const recordPath = flockDeletionRecordPath(userId, flockId);
-  const recorded = !!store && !!found && found.userId === userId;
-  if (store && recorded) {
-    const record: FlockDeletionRecord = { userId, flockId, prefixes: [summaryImagePrefix(flockId)] };
-    await store.writeJson(recordPath, record);
+  // Set only once the flock is known to be the caller's: only then are its summary images swept.
+  let store: Awaited<ReturnType<typeof photoStore>> = null;
+  try {
+    const candidate = await photoStore();
+    const found = candidate ? await flocksRepo.getFlockBasic(db, flockId) : undefined;
+    if (candidate && found && found.userId === userId) {
+      store = candidate;
+      const record: FlockDeletionRecord = { userId, flockId, prefixes: [summaryImagePrefix(flockId)] };
+      await store.writeJson(recordPath, record);
+    }
+  } catch (error) {
+    console.warn("flock_summary_record_failed", { flockId, error: describeError(error) });
   }
 
   const flock = await withUserWriteLock(db, userId, async (tx) => {
@@ -142,7 +149,7 @@ export const deleteFlock = async (flockId: string, userId: string) => {
     return deleted;
   });
 
-  if (store && recorded) {
+  if (store) {
     try {
       await store.deletePrefix(summaryImagePrefix(flockId));
       await store.deleteObject(recordPath);
