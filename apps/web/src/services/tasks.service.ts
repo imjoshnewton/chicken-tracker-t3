@@ -3,7 +3,7 @@ import { db } from "@lib/db";
 import type { DBOrTx } from "@lib/db/types";
 import { createId } from "@paralleldrive/cuid2";
 import { TRPCError } from "@trpc/server";
-import { nextDueTimestamp, normalizeRecurrence, utcTimestamp } from "@flocknerd/shared";
+import { nextDueAfter, normalizeRecurrence, utcTimestamp } from "@flocknerd/shared";
 import { withUserWriteLock } from "../data/user-lock";
 import { assertFlockOwner } from "./flocks.service";
 
@@ -123,7 +123,7 @@ export const markTaskAsComplete = async (
         id: createId(),
         title: won.title,
         description: won.description,
-        dueDate: nextDueTimestamp(won.dueDate, recurrence),
+        dueDate: nextDueAfter(won.dueDate, recurrence, new Date()),
         recurrence,
         flockId: won.flockId,
         userId: won.userId,
