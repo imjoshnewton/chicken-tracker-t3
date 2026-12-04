@@ -120,28 +120,59 @@ export const updateFlock = async (id: string, userId: string, data: {
 };
 
 /**
+ * How long each storage step of a flock deletion may take. The Storage SDK's own retry budget runs to minutes,
+ * and neither step may hold up the delete or its answer; a timeout counts as that step failing.
+ */
+export const FLOCK_STORAGE_TIMEOUT_MS = 5_000;
+
+/** A storage step took longer than its deadline. The request itself may still complete. */
+class FlockStorageTimeoutError extends Error {
+  constructor(operation: string) {
+    super(`Storage ${operation} timed out`);
+    this.name = "FlockStorageTimeoutError";
+  }
+}
+
+function withTimeout<T>(operation: string, ms: number, run: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new FlockStorageTimeoutError(operation)), ms);
+  });
+  return Promise.race([run(), timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
  * Deletes the user's flock and everything in it, under their lock. Not theirs (or gone): "Could not find flock."
  * The flock's month summary images (`summary-images/{flockId}…`) are keyed only by the flock, so before the delete
- * their prefix is recorded under the owner; after the commit they are swept and the record dropped. Storage never
- * blocks the delete: a failed record write logs `flock_summary_record_failed` and the delete and sweep go ahead;
- * a failed sweep logs and keeps the record, which an account deletion's marker picks up. Storage is never called
- * inside the lock.
+ * their prefix is recorded under the owner; after the commit they are swept and the record dropped (only once the
+ * sweep completed). Storage never blocks the delete: each step has a `FLOCK_STORAGE_TIMEOUT_MS` deadline; a failed
+ * or timed-out record write logs `flock_summary_record_failed` and the delete and sweep go ahead; a failed or
+ * timed-out sweep logs `flock_summary_sweep_failed` and keeps the record, which an account deletion's marker picks
+ * up. Storage is never called inside the lock.
  */
-export const deleteFlock = async (flockId: string, userId: string) => {
+export const deleteFlock = async (
+  flockId: string,
+  userId: string,
+  opts: { storageTimeoutMs?: number } = {},
+) => {
+  const timeoutMs = opts.storageTimeoutMs ?? FLOCK_STORAGE_TIMEOUT_MS;
   const recordPath = flockDeletionRecordPath(userId, flockId);
   // Set only once the flock is known to be the caller's: only then are its summary images swept.
-  let store: Awaited<ReturnType<typeof photoStore>> = null;
+  let verified: Awaited<ReturnType<typeof photoStore>> = null;
   try {
-    const candidate = await photoStore();
-    const found = candidate ? await flocksRepo.getFlockBasic(db, flockId) : undefined;
-    if (candidate && found && found.userId === userId) {
-      store = candidate;
-      const record: FlockDeletionRecord = { userId, flockId, prefixes: [summaryImagePrefix(flockId)] };
-      await store.writeJson(recordPath, record);
-    }
+    await withTimeout("flock summary record", timeoutMs, async () => {
+      const candidate = await photoStore();
+      const found = candidate ? await flocksRepo.getFlockBasic(db, flockId) : undefined;
+      if (candidate && found && found.userId === userId) {
+        verified = candidate;
+        const record: FlockDeletionRecord = { userId, flockId, prefixes: [summaryImagePrefix(flockId)] };
+        await candidate.writeJson(recordPath, record);
+      }
+    });
   } catch (error) {
     console.warn("flock_summary_record_failed", { flockId, error: describeError(error) });
   }
+  const store = verified as Awaited<ReturnType<typeof photoStore>>;
 
   const flock = await withUserWriteLock(db, userId, async (tx) => {
     const deleted = await flocksRepo.deleteFlock(tx, flockId, userId);
@@ -151,8 +182,11 @@ export const deleteFlock = async (flockId: string, userId: string) => {
 
   if (store) {
     try {
-      await store.deletePrefix(summaryImagePrefix(flockId));
-      await store.deleteObject(recordPath);
+      await withTimeout("flock summary sweep", timeoutMs, async () => {
+        await store.deletePrefix(summaryImagePrefix(flockId));
+        // Dropped only after the sweep completed.
+        await store.deleteObject(recordPath);
+      });
     } catch (error) {
       console.warn("flock_summary_sweep_failed", { flockId, error: describeError(error) });
     }

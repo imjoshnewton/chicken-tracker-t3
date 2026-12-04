@@ -357,6 +357,43 @@ describe("deleteFlock", () => {
     }
   });
 
+  test("a stalled record write is cut off at the deadline: logged, and the delete still runs", async () => {
+    owned();
+    store.writeJson.mockImplementationOnce(() => new Promise<never>(() => {}));
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const started = Date.now();
+      expect(await deleteFlock("f1", "u1", { storageTimeoutMs: 20 })).toEqual(deletedFlock as never);
+      expect(Date.now() - started).toBeLessThan(1000);
+      expect(events).toEqual(["delete", "sweep:summary-images/f1", "drop:flock-deletions/u1/f1.json"]);
+      expect(warn.mock.calls[0]?.[0]).toBe("flock_summary_record_failed");
+      expect(String((warn.mock.calls[0]?.[1] as { error: string }).error)).toMatch(/timed out/);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("a stalled sweep is cut off at the deadline: success returned, the record kept, logged", async () => {
+    owned();
+    store.deletePrefix.mockImplementationOnce(() => new Promise<never>(() => {}));
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const started = Date.now();
+      expect(await deleteFlock("f1", "u1", { storageTimeoutMs: 20 })).toEqual(deletedFlock as never);
+      expect(Date.now() - started).toBeLessThan(1000);
+      expect(bucketObjects.has("flock-deletions/u1/f1.json")).toBe(true);
+      expect(events).not.toContain("drop:flock-deletions/u1/f1.json");
+      expect(warn.mock.calls[0]?.[0]).toBe("flock_summary_sweep_failed");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("the storage deadline is 5 seconds by default", async () => {
+    const { FLOCK_STORAGE_TIMEOUT_MS } = await import("./flocks.service");
+    expect(FLOCK_STORAGE_TIMEOUT_MS).toBe(5_000);
+  });
+
   test("no bucket configured: the flock is deleted with nothing recorded", async () => {
     owned();
     storeConfigured = false;
