@@ -1,8 +1,6 @@
 import { breed, notification } from "@lib/db/schema-postgres";
 import { eq } from "drizzle-orm";
-import { db } from "@lib/db";
-
-type DBOrTx = typeof db;
+import type { DBOrTx } from "@lib/db/types";
 
 /**
  * The flock a breed belongs to, for ownership checks.

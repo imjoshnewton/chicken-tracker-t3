@@ -1,7 +1,9 @@
-import { router, publicProcedure, protectedProcedure } from "../trpc";
+import { router, publicProcedure, protectedProcedure, signedInProcedure } from "../trpc";
 import { z } from "zod";
+import { DELETE_ACCOUNT_CONFIRMATION } from "@flocknerd/shared";
 import * as usersService from "../../../services/users.service";
 import * as notificationsService from "../../../services/notifications.service";
+import * as accountService from "../../../services/account.service";
 
 export const authRouter = router({
   getSession: publicProcedure.query(({ ctx }) => {
@@ -58,4 +60,23 @@ export const authRouter = router({
     .mutation(async ({ input, ctx }) => {
       return notificationsService.markNotificationAsRead(input.id, ctx.session.user.id);
     }),
+  /**
+   * Deletes the signed-in account: Sign in with Apple (with a fresh native authorization code), the Clerk
+   * sign-ins, every row and the photos. Works whatever the database holds, so a retry after a partial run (the
+   * row tombstoned, or already gone) finishes the job.
+   */
+  deleteAccount: signedInProcedure
+    .input(
+      z.object({
+        confirm: z.literal(DELETE_ACCOUNT_CONFIRMATION),
+        appleAuthorizationCode: z.string().min(1).max(2048).optional(),
+      }),
+    )
+    .mutation(({ input, ctx }) =>
+      accountService.deleteAccount(ctx.clerkUserId, { appleAuthorizationCode: input.appleAuthorizationCode }),
+    ),
+  /** Finishes a deletion that already started (the account is tombstoned); PRECONDITION_FAILED otherwise. */
+  resumeAccountDeletion: signedInProcedure.mutation(({ ctx }) =>
+    accountService.resumeAccountDeletion(ctx.clerkUserId),
+  ),
 });

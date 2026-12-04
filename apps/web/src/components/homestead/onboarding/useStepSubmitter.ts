@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { FlockOnboardingContext } from "@lib/onboarding";
+import { STEP_SAVE_FAILED } from "@flocknerd/shared";
 import { createStepSubmitter, type StepResult } from "../../../lib/screens/onboarding-screen";
 
 /** What every onboarding step gets from the onboarding screen. */
@@ -13,7 +14,7 @@ export type StepProps = {
   onDone(): void;
 };
 
-export const STEP_SAVE_FAILED = "Couldn't save this step. Try again.";
+export { STEP_SAVE_FAILED };
 
 /**
  * A step's submitter, plus a state tick so `locked()` (a closure, not React state) re-renders the frame's busy look

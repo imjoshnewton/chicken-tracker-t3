@@ -205,6 +205,29 @@ export default function SettingsScreen() {
     </Pressable>
   );
 
+  const deleteDisabled = busyButton || gate.active();
+  const deleteAccountLink = (
+    <Pressable
+      onPress={() => {
+        if (gate.active()) return;
+        router.push("/(app)/delete-account");
+      }}
+      disabled={deleteDisabled}
+      accessibilityRole="button"
+      accessibilityLabel="Delete account"
+      accessibilityState={{ disabled: deleteDisabled }}
+      style={({ pressed }) => [
+        styles.deleteAccount,
+        deleteDisabled && styles.dimmed,
+        pressed && !deleteDisabled && pressedStyle.pressed,
+      ]}
+    >
+      <Text style={[styles.deleteAccountText, { color: colors.warmText }]} maxFontSizeMultiplier={1.4}>
+        Delete account
+      </Text>
+    </Pressable>
+  );
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <ScrollView
@@ -223,6 +246,7 @@ export default function SettingsScreen() {
               <Column basis={300}>
                 {profileCard}
                 {signOutButton}
+                {deleteAccountLink}
               </Column>
               <Column basis={460} grow={1.8}>
                 {flockGroup}
@@ -235,6 +259,7 @@ export default function SettingsScreen() {
               {flockGroup}
               {appGroup}
               {signOutButton}
+              {deleteAccountLink}
             </>
           )}
         </ScreenColumn>
@@ -262,4 +287,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   signOutText: { fontFamily: fontFamily.bodySemi, fontSize: 16 },
+  deleteAccount: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  deleteAccountText: { fontFamily: fontFamily.bodySemi, fontSize: 14, textAlign: "center" },
+  dimmed: { opacity: 0.5 },
 });

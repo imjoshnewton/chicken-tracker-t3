@@ -1,19 +1,4 @@
-import {
-  breedDraftFrom,
-  breedSavePayload,
-  flockSavePayload,
-  flockTypeOptions,
-  formatEggsPerYear,
-  IMAGE_EXTENSIONS,
-  IMAGE_MAX_BYTES,
-  parseEggsPerYear,
-  type BreedCreateInput,
-  type BreedUpdateInput,
-  type FlockBreed,
-} from "@flocknerd/shared";
-
-/** The longest text the flock and breed columns hold. */
-const MAX_TEXT = 255;
+import { FLOCK_TEXT_MAX, flockSavePayload, IMAGE_EXTENSIONS, IMAGE_MAX_BYTES } from "@flocknerd/shared";
 
 export { IMAGE_MAX_BYTES };
 
@@ -42,12 +27,6 @@ export function flockFormFrom(f: { name: string; description: string | null; typ
   return { name: f.name, description: f.description ?? "", type: f.type ?? "" };
 }
 
-/** The type chips: the standard types, plus the stored type as its own chip when it is none of them. */
-export function flockTypeChoices(stored: string | null): readonly { value: string; label: string }[] {
-  if (!stored || flockTypeOptions.some((t) => t.value === stored)) return flockTypeOptions;
-  return [...flockTypeOptions, { value: stored, label: stored }];
-}
-
 export function flockSubmission(
   s: FlockFormState,
   flock: { id: string; imageUrl: string | null },
@@ -57,72 +36,13 @@ export function flockSubmission(
   | { ok: false; error: "name" | "long" } {
   const payload = flockSavePayload(s, flock);
   if (payload.name === "") return { ok: false, error: "name" };
-  if (payload.name.length > MAX_TEXT || payload.description.length > MAX_TEXT) return { ok: false, error: "long" };
+  if (payload.name.length > FLOCK_TEXT_MAX || payload.description.length > FLOCK_TEXT_MAX) return { ok: false, error: "long" };
   return { ok: true, input: { ...payload, imageUrl: uploaded ?? flock.imageUrl ?? "" } };
 }
 
 // ── Breed form ───────────────────────────────────────────────────────────────
 
-export type BreedFormState = {
-  name: string;
-  breed: string;
-  description: string;
-  countText: string;
-  yearText: string;
-  /** Sticky: once the eggs-per-year text differed from its initial value, it is parsed on save. */
-  yearEdited: boolean;
-};
-
-export function breedFormFrom(b?: FlockBreed): BreedFormState {
-  const d = breedDraftFrom(b);
-  return {
-    name: d.name,
-    breed: d.breed,
-    description: d.description,
-    countText: b ? String(d.count) : "",
-    yearText: b ? formatEggsPerYear(d.averageProduction) : "",
-    yearEdited: false,
-  };
-}
-
-/** The only way the eggs-per-year field changes. `initial` is the text it opened with. */
-export function editYearText(s: BreedFormState, text: string, initial: string): BreedFormState {
-  return { ...s, yearText: text, yearEdited: s.yearEdited || text.trim() !== initial.trim() };
-}
-
-const COUNT = /^\d{1,3}$/;
-
-export function breedSubmission(
-  s: BreedFormState,
-  existing: FlockBreed | null,
-  flockId: string,
-  uploaded: string | null,
-):
-  | { ok: true; input: BreedCreateInput | BreedUpdateInput }
-  | { ok: false; error: "breed" | "count" | "rate" | "long" } {
-  if (s.breed.trim() === "") return { ok: false, error: "breed" };
-  const countText = s.countText.trim();
-  if (!COUNT.test(countText)) return { ok: false, error: "count" };
-
-  let averageProduction: number;
-  if (existing && !s.yearEdited) {
-    averageProduction = existing.averageProduction;
-  } else {
-    const parsed = parseEggsPerYear(s.yearText);
-    if (!parsed.ok) return { ok: false, error: "rate" };
-    averageProduction = parsed.perDay;
-  }
-
-  if ([s.name, s.breed, s.description].some((t) => t.trim().length > MAX_TEXT)) return { ok: false, error: "long" };
-
-  const draft = { name: s.name, breed: s.breed, description: s.description, count: Number(countText), averageProduction };
-  if (existing) {
-    const input = breedSavePayload(draft, existing, flockId);
-    return { ok: true, input: uploaded === null ? input : { ...input, imageUrl: uploaded } };
-  }
-  const input = breedSavePayload(draft, null, flockId);
-  return { ok: true, input: uploaded === null ? input : { ...input, imageUrl: uploaded } };
-}
+export { breedFormFrom, breedSubmission, editYearText, flockTypeChoices, type BreedFormState } from "@flocknerd/shared";
 
 /** The id half of a breed photo's upload path: the breed's id, or one per dialog opening for a new breed. */
 export function breedPhotoTarget(existing: { id: string } | null, draftId: string): string {

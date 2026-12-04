@@ -1,7 +1,12 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { ONBOARDING_DESCRIPTION_MAX, ONBOARDING_NAME_MAX, flockStepSubmission } from "@flocknerd/shared";
+import {
+  ONBOARDING_DESCRIPTION_MAX,
+  ONBOARDING_FLOCK_MESSAGES,
+  ONBOARDING_NAME_MAX,
+  flockStepSubmission,
+} from "@flocknerd/shared";
 import { saveFirstFlockSetup } from "../../../actions/onboarding.actions";
 import { flockTypeChoices } from "../../../lib/screens/flock-forms";
 import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT, TEXT_AREA } from "../flock/fields";
@@ -9,12 +14,7 @@ import { ChoiceGroup } from "./ChoiceGroup";
 import { OnboardingFrame } from "./OnboardingFrame";
 import { STEP_SAVE_FAILED, useStepSubmitter, type StepProps } from "./useStepSubmitter";
 
-const MESSAGES = {
-  name: "Name your flock.",
-  long: `Keep the name under ${ONBOARDING_NAME_MAX} characters and the description under ${ONBOARDING_DESCRIPTION_MAX}.`,
-} as const;
-
-type FieldErrorKey = keyof typeof MESSAGES;
+type FieldErrorKey = keyof typeof ONBOARDING_FLOCK_MESSAGES;
 
 /** Step 2: the first flock's name, type and an optional description. */
 export function FirstFlockStep({ context, onBack, onDone }: StepProps) {
@@ -67,7 +67,7 @@ export function FirstFlockStep({ context, onBack, onDone }: StepProps) {
     );
   }
 
-  const fieldErrorText = fieldError ? <FieldError id={fieldErrorId}>{MESSAGES[fieldError]}</FieldError> : null;
+  const fieldErrorText = fieldError ? <FieldError id={fieldErrorId}>{ONBOARDING_FLOCK_MESSAGES[fieldError]}</FieldError> : null;
 
   return (
     <OnboardingFrame

@@ -46,13 +46,12 @@ export function shouldFocusHeading(previousStep: number | null, step: number): b
   return previousStep !== null && previousStep !== step;
 }
 
-/** The summary's flock: the saved one, else a named draft from the flock step, else none. */
-export function summaryFlockView(
-  loaded: { name: string; type: string | null } | null,
-  draft: { name?: string; type?: string } | undefined,
-): { name: string; type: string | null } | null {
-  if (loaded) return loaded;
-  const name = draft?.name?.trim();
-  if (!name) return null;
-  return { name, type: draft?.type?.trim() || null };
-}
+export {
+  ONBOARDING_EGG_LOG_MESSAGES,
+  ONBOARDING_FLOCK_MESSAGES,
+  ONBOARDING_GROUP_MESSAGES,
+  ONBOARDING_NO_FLOCK_MESSAGE,
+  STEP_SAVE_FAILED,
+  STEP_TRANSITION_FAILED,
+  summaryFlockView,
+} from "@flocknerd/shared";

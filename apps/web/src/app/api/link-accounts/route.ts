@@ -1,9 +1,13 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { db } from "@lib/db";
 import { user } from "@lib/db/schema-postgres";
+import type { DBOrTx } from "@lib/db/types";
 import { isVerifiedEmail } from "@lib/verified-email";
+import { ACCOUNT_DELETION_PENDING } from "@flocknerd/shared";
+import { TRPCError } from "@trpc/server";
 import { and, eq, ne, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { withClerkIdentityLock, withUserWriteLock } from "../../../data/user-lock";
 
 /**
  * Links the caller's Clerk account to an existing FlockNerd user (see
@@ -65,27 +69,48 @@ export async function POST(request: Request) {
     }
 
     // The session's Clerk id can belong to only one FlockNerd user.
-    const [otherOwner] = await db
-      .select({ id: user.id })
-      .from(user)
-      .where(
-        and(
-          ne(user.id, userToUpdate.id),
-          or(eq(user.clerkId, userId), eq(user.secondaryClerkId, userId)),
-        ),
-      )
-      .limit(1);
-    if (otherOwner) {
-      return NextResponse.json(
-        { error: "This account is already linked to another user" },
-        { status: 409 },
-      );
+    const linkedElsewhere = async (dbOrTx: DBOrTx) => {
+      const [otherOwner] = await dbOrTx
+        .select({ id: user.id })
+        .from(user)
+        .where(
+          and(
+            ne(user.id, userToUpdate.id),
+            or(eq(user.clerkId, userId), eq(user.secondaryClerkId, userId)),
+          ),
+        )
+        .limit(1);
+      return Boolean(otherOwner);
+    };
+    const alreadyLinked = () =>
+      NextResponse.json({ error: "This account is already linked to another user" }, { status: 409 });
+    if (await linkedElsewhere(db)) {
+      return alreadyLinked();
     }
 
-    await db
-      .update(user)
-      .set({ secondaryClerkId: userId })
-      .where(eq(user.id, userToUpdate.id));
+    // Under the caller's Clerk identity lock and the row's user lock: a deletion (or another link) can't interleave,
+    // and a tombstoned row is refused.
+    let linked: boolean;
+    try {
+      linked = await withClerkIdentityLock(db, [userId], (tx) =>
+        withUserWriteLock(tx, userToUpdate.id, async (lockedTx) => {
+          if (await linkedElsewhere(lockedTx)) return false;
+          await lockedTx
+            .update(user)
+            .set({ secondaryClerkId: userId })
+            .where(eq(user.id, userToUpdate.id));
+          return true;
+        }),
+      );
+    } catch (error) {
+      if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+        return NextResponse.json({ error: ACCOUNT_DELETION_PENDING }, { status: 403 });
+      }
+      throw error;
+    }
+    if (!linked) {
+      return alreadyLinked();
+    }
 
     return NextResponse.json({
       success: true,

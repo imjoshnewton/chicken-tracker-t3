@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
 // u1 owns f1; any other flock is another user's (or missing).
-const assertFlockOwner = mock(async (flockId: string, userId: string) => {
+const assertFlockOwner = mock(async (flockId: string, userId: string, _dbOrTx?: unknown) => {
   if (userId !== "u1" || flockId !== "f1") throw new TRPCError({ code: "NOT_FOUND" });
 });
 // Stored flock of each breed.
@@ -33,8 +33,12 @@ let objects: Record<string, { size: number; contentType: string }> = {};
 let storeResult: "ok" | "null" | "throw" = "ok";
 let setTokenFails = false;
 const stat = mock(async (path: string) => objects[path] ?? null);
-const setDownloadToken = mock(async (_path: string, _token: string) => {
+// The token each object serves; the store keeps the first one set (it is idempotent) and resolves it.
+let storedTokens: Record<string, string> = {};
+const setDownloadToken = mock(async (path: string, token: string): Promise<string> => {
   if (setTokenFails) throw new Error("svc@proj.iam.gserviceaccount.com lacks storage.objects.update");
+  storedTokens[path] ??= token;
+  return storedTokens[path]!;
 });
 const photoStore = mock(async () => {
   if (storeResult === "throw") throw new Error("Failed to parse private key");
@@ -43,6 +47,19 @@ const photoStore = mock(async () => {
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
+// The user lock as a recorder: it runs the callback on `fakeTx`; the call numbered `refuseLockCall` (1-based) is
+// refused as for a tombstoned account.
+const fakeTx = { tx: "fake" };
+let refuseLockCall: number | null = null;
+let lockCalls = 0;
+const withUserWriteLock = mock(async (_db: unknown, _userId: string, fn: (tx: unknown) => Promise<unknown>) => {
+  lockCalls += 1;
+  if (refuseLockCall === lockCalls) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "ACCOUNT_DELETION_PENDING" });
+  }
+  return fn(fakeTx);
+});
+mock.module("../data/user-lock", () => ({ withUserWriteLock }));
 mock.module("../data/breeds.repository", () => ({ getBreedFlockId }));
 mock.module("@lib/firebase-admin", () => ({
   signPhotoUpload,
@@ -71,6 +88,26 @@ describe("createBreedPhotoUpload", () => {
     signerResult = "ok";
     signPhotoUpload.mockClear();
     getBreedFlockId.mockClear();
+    assertFlockOwner.mockClear();
+    withUserWriteLock.mockClear();
+    refuseLockCall = null;
+    lockCalls = 0;
+  });
+
+  test("the target check runs on the caller's lock; signing follows it", async () => {
+    await createBreedPhotoUpload({ flockId: "f1", breedId: "b1", contentType: "image/jpeg", size: 10 }, "u1", now);
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u1", fakeTx]);
+    expect(getBreedFlockId.mock.calls[0]?.[0]).toBe(fakeTx);
+    expect(signPhotoUpload).toHaveBeenCalledTimes(1);
+  });
+
+  test("a tombstoned account is FORBIDDEN and nothing is signed", async () => {
+    refuseLockCall = 1;
+    const error = await code(createBreedPhotoUpload({ flockId: "f1", contentType: "image/jpeg", size: 10 }, "u1", now));
+    expect(error.code).toBe("FORBIDDEN");
+    expect(signPhotoUpload).not.toHaveBeenCalled();
   });
 
   test("another user's flock is NOT_FOUND and nothing is signed", async () => {
@@ -170,7 +207,34 @@ describe("confirmBreedPhotoUpload", () => {
     setTokenFails = false;
     stat.mockClear();
     setDownloadToken.mockClear();
+    storedTokens = {};
     photoStore.mockClear();
+    withUserWriteLock.mockClear();
+    refuseLockCall = null;
+    lockCalls = 0;
+  });
+
+  test("the target check and the token update each run under the caller's lock", async () => {
+    await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    expect(withUserWriteLock).toHaveBeenCalledTimes(2);
+    expect(withUserWriteLock.mock.calls.map((c) => c[1])).toEqual(["u1", "u1"]);
+    expect(setDownloadToken).toHaveBeenCalledTimes(1);
+  });
+
+  test("a tombstoned account on the first lock is FORBIDDEN and touches no object", async () => {
+    refuseLockCall = 1;
+    const error = await code(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
+    expect(error.code).toBe("FORBIDDEN");
+    expect(stat).not.toHaveBeenCalled();
+    expect(setDownloadToken).not.toHaveBeenCalled();
+  });
+
+  test("a tombstone set after the check refuses the second lock: no new token", async () => {
+    refuseLockCall = 2;
+    const error = await code(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
+    expect(error.code).toBe("FORBIDDEN");
+    expect(stat).toHaveBeenCalledTimes(1);
+    expect(setDownloadToken).not.toHaveBeenCalled();
   });
 
   const generic = async (promise: Promise<unknown>) => {
@@ -191,10 +255,34 @@ describe("confirmBreedPhotoUpload", () => {
     });
   });
 
-  test("each confirm sets its own token", async () => {
-    await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
-    await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+  test("each confirm offers its own token, and the URL carries the token the store says is in effect", async () => {
+    const first = await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    const second = await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
     expect(setDownloadToken.mock.calls[0]![1]).not.toBe(setDownloadToken.mock.calls[1]![1]);
+    expect(second.downloadUrl).toBe(first.downloadUrl);
+    expect(second.downloadUrl).toEndWith(`token=${storedTokens[breedPath]}`);
+  });
+
+  test("a timed-out request landing after its successful retry leaves the retry's URL valid", async () => {
+    // A's token write stalls past the timeout; B (the retry) completes; then A's write lands.
+    let landA!: () => void;
+    setDownloadToken.mockImplementationOnce(
+      (path: string, token: string) =>
+        new Promise<string>((resolve) => {
+          landA = () => {
+            storedTokens[path] ??= token;
+            resolve(storedTokens[path]!);
+          };
+        }),
+    );
+    const a = await code(
+      confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1", { storageTimeoutMs: 20 }),
+    );
+    expect(a.code).toBe("INTERNAL_SERVER_ERROR");
+    const b = await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    landA();
+    await Bun.sleep(0);
+    expect(b.downloadUrl).toEndWith(`token=${storedTokens[breedPath]}`);
   });
 
   test("a draft upload for a breed not saved yet is confirmed", async () => {
@@ -256,6 +344,27 @@ describe("confirmBreedPhotoUpload", () => {
       objects[breedPath] = { size: 10, contentType };
       await generic(confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1"));
     }
+  });
+
+  test("a hung token update times out: the generic error, the lock is let go, and a retry succeeds", async () => {
+    setDownloadToken.mockImplementationOnce(() => new Promise<never>(() => {}));
+    const started = Date.now();
+    const error = await code(
+      confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1", { storageTimeoutMs: 20 }),
+    );
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(error.code).toBe("INTERNAL_SERVER_ERROR");
+    expect(error.message).toBe("Photo uploads aren't available right now");
+    expect((error.cause as Error).message).toMatch(/timed out/);
+    // The second lock's callback rejected, so its transaction rolled back and the lock was released.
+    expect(withUserWriteLock).toHaveBeenCalledTimes(2);
+    const retry = await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    expect(retry.downloadUrl).toContain("token=");
+  });
+
+  test("the token update is bounded at 10 seconds by default", async () => {
+    const { STORAGE_TIMEOUT_MS } = await import("./photos.service");
+    expect(STORAGE_TIMEOUT_MS).toBe(10_000);
   });
 
   test("an unconfigured or failing store is the generic error, keeping the original only as its cause", async () => {

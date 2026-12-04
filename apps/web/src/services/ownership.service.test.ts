@@ -12,7 +12,7 @@ mock.module("../data/ownership.repository", () => ({
   getBreedRef: async (_db: unknown, id: string) => breeds[id],
   getNotificationRef: async (_db: unknown, id: string) => notifications[id],
 }));
-const assertFlockOwner = mock(async (flockId: string, userId: string) => {
+const assertFlockOwner = mock(async (flockId: string, userId: string, _dbOrTx?: unknown) => {
   if (flockOwners[flockId] !== userId) throw new TRPCError({ code: "NOT_FOUND" });
 });
 mock.module("./flocks.service", () => ({ assertFlockOwner }));
@@ -37,7 +37,12 @@ describe("assertBreedOwner", () => {
   test("breed in another user's flock is NOT_FOUND", () => notFound(assertBreedOwner("b1", "u2")));
   test("breed in the user's flock passes", async () => {
     await assertBreedOwner("b1", "u1");
-    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u1"]);
+    expect(assertFlockOwner.mock.calls[0]?.slice(0, 2)).toEqual(["f1", "u1"]);
+  });
+  test("a given transaction is used for both reads", async () => {
+    const tx = { tx: true };
+    await assertBreedOwner("b1", "u1", tx as never);
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u1", tx]);
   });
 });
 

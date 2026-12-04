@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
 let ownerError: unknown = null;
-const assertFlockOwner = mock(async (_flockId: string, _userId: string) => {
+const assertFlockOwner = mock(async (_flockId: string, _userId: string, _dbOrTx?: unknown) => {
   if (ownerError) throw ownerError;
 });
 type Item = { id: string; date: string; count: number; breedId: string | null; notes: string | null };
@@ -26,6 +26,15 @@ const executeWithRetry = mock(async <T>(fn: () => Promise<T>) => {
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({ executeWithRetry, withTransaction: async () => undefined }));
+// The user lock as a recorder: it runs the callback on `fakeTx`, or refuses with `lockError`.
+const fakeTx = { tx: "fake" };
+let lockError: unknown = null;
+const withUserWriteLock = mock(async (_db: unknown, _userId: string, fn: (tx: unknown) => Promise<unknown>) => {
+  if (lockError) throw lockError;
+  return fn(fakeTx);
+});
+mock.module("../data/user-lock", () => ({ withUserWriteLock }));
+const forbidden = () => new TRPCError({ code: "FORBIDDEN", message: "ACCOUNT_DELETION_PENDING" });
 const createLogRepo = mock(async (..._args: unknown[]) => []);
 let ownedFlockId: string | null = "f1";
 const getOwnedLogFlockId = mock(async (..._args: unknown[]) => ownedFlockId);
@@ -102,14 +111,23 @@ describe("logs service getFlockLogPage", () => {
 describe("logs service deleteLog", () => {
   beforeEach(() => {
     deleted = [];
+    lockError = null;
     deleteLog.mockClear();
     executeWithRetry.mockClear();
+    withUserWriteLock.mockClear();
   });
 
-  test("the repository receives the log id and the user id", async () => {
+  test("the repository receives the lock's transaction, the log id and the user id", async () => {
     deleted = [ownLog];
     await service.deleteLog("l1", "u1");
-    expect(deleteLog.mock.calls[0]?.slice(1)).toEqual(["l1", "u1"]);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(deleteLog.mock.calls[0]).toEqual([fakeTx, "l1", "u1"]);
+  });
+
+  test("a refused lock is FORBIDDEN and nothing is deleted", async () => {
+    lockError = forbidden();
+    expect(await code(service.deleteLog("l1", "u1"))).toBe("FORBIDDEN");
+    expect(deleteLog).not.toHaveBeenCalled();
   });
 
   test("an own entry is deleted and returned", async () => {
@@ -121,7 +139,7 @@ describe("logs service deleteLog", () => {
     deleted = [];
     expect(await code(service.deleteLog("l1", "u1"))).toBe("NOT_FOUND");
     expect(deleteLog).toHaveBeenCalledTimes(1);
-    expect(executeWithRetry).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -130,14 +148,32 @@ describe("logs service createLog", () => {
 
   beforeEach(() => {
     ownerError = null;
+    lockError = null;
     assertFlockOwner.mockClear();
     createLogRepo.mockClear();
+    withUserWriteLock.mockClear();
   });
 
   test("another user's flock is NOT_FOUND and nothing is inserted", async () => {
     ownerError = new TRPCError({ code: "NOT_FOUND" });
     expect(await code(service.createLog(input, "u2"))).toBe("NOT_FOUND");
-    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u2"]);
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u2", fakeTx]);
+    expect(createLogRepo).not.toHaveBeenCalled();
+  });
+
+  test("runs under the owner's lock: the check and the insert get its transaction", async () => {
+    getBreedFlockId.mockClear();
+    await service.createLog({ ...input, breedId: "b1" }, "u1");
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u1", fakeTx]);
+    expect(getBreedFlockId.mock.calls[0]?.[0]).toBe(fakeTx);
+    expect(createLogRepo.mock.calls[0]?.[0]).toBe(fakeTx);
+  });
+
+  test("a refused lock is FORBIDDEN and nothing is inserted", async () => {
+    lockError = forbidden();
+    expect(await code(service.createLog(input, "u1"))).toBe("FORBIDDEN");
     expect(createLogRepo).not.toHaveBeenCalled();
   });
 
@@ -177,12 +213,28 @@ describe("logs service updateLog", () => {
     updateLogRepo.mockClear();
     getBreedFlockId.mockClear();
     executeWithRetry.mockClear();
+    withUserWriteLock.mockClear();
+    lockError = null;
   });
 
   test("a log the user doesn't own (or a missing id) is NOT_FOUND and nothing is updated", async () => {
     ownedFlockId = null;
     expect(await code(service.updateLog(input, "u1"))).toBe("NOT_FOUND");
-    expect(getOwnedLogFlockId.mock.calls[0]?.slice(1)).toEqual(["l1", "u1"]);
+    expect(getOwnedLogFlockId.mock.calls[0]).toEqual([fakeTx, "l1", "u1"]);
+    expect(updateLogRepo).not.toHaveBeenCalled();
+  });
+
+  test("runs under the owner's lock: the check and the update get its transaction", async () => {
+    await service.updateLog({ ...input, breedId: "b1" }, "u1");
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(getBreedFlockId.mock.calls[0]?.[0]).toBe(fakeTx);
+    expect(updateLogRepo.mock.calls[0]?.[0]).toBe(fakeTx);
+  });
+
+  test("a refused lock is FORBIDDEN and nothing is updated", async () => {
+    lockError = forbidden();
+    expect(await code(service.updateLog(input, "u1"))).toBe("FORBIDDEN");
+    expect(getOwnedLogFlockId).not.toHaveBeenCalled();
     expect(updateLogRepo).not.toHaveBeenCalled();
   });
 
@@ -205,7 +257,7 @@ describe("logs service updateLog", () => {
     updated = [];
     expect(await code(service.updateLog(input, "u1"))).toBe("NOT_FOUND");
     expect(updateLogRepo).toHaveBeenCalledTimes(1);
-    expect(executeWithRetry).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
   });
 
   test("notes are trimmed; blank notes become null", async () => {

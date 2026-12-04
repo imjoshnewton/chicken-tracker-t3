@@ -224,6 +224,7 @@ export const user = pgTable(
       .notNull(),
     clerkId: varchar("clerkId", { length: 255 }),
     secondaryClerkId: varchar("secondaryClerkId", { length: 255 }),
+    deletionRequestedAt: timestamp("deletionRequestedAt", { precision: 3, mode: "string" }),
   },
   (table) => [
     uniqueIndex("User_email_key").on(table.email),

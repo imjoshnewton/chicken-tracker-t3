@@ -2,6 +2,7 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import React from "react";
 import {
+  AccessibilityInfo,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -15,14 +16,16 @@ import {
 } from "react-native";
 
 import {
-  breedDraftFrom,
-  breedSavePayload,
-  displayableImage,
-  type BreedDraft,
-  type BreedFormBreed,
-} from "../lib/flock";
+  BREED_FORM_MESSAGES,
+  breedFormFrom,
+  breedStoredRate,
+  breedSubmission,
+  editYearText,
+  eggsPerYearLabel,
+  type BreedFormState,
+} from "@flocknerd/shared";
+import { displayableImage, type BreedFormBreed, type FlockBreed } from "../lib/flock";
 import {
-  breedPayloadWithPhoto,
   createPhotoSession,
   uploadBreedPhoto,
   type PhotoState,
@@ -44,28 +47,11 @@ interface BreedFormModalProps {
   breed?: BreedFormBreed;
 }
 
-type Fields = { name: string; breed: string; description: string; count: string; averageProduction: string };
+type FieldError = "breed" | "count" | "rate" | "long";
 
-/** The text the inputs start with: the breed's values, or empty inputs for a new breed. */
-function fieldsFrom(breed: BreedFormBreed | undefined): Fields {
-  const draft = breedDraftFrom(breed);
-  return {
-    name: draft.name,
-    breed: draft.breed,
-    description: draft.description,
-    count: breed ? String(draft.count) : "",
-    averageProduction: breed ? String(draft.averageProduction) : "",
-  };
-}
-
-function draftOf(fields: Fields): BreedDraft {
-  return {
-    name: fields.name,
-    breed: fields.breed,
-    description: fields.description,
-    count: parseInt(fields.count, 10) || 0,
-    averageProduction: parseFloat(fields.averageProduction) || 0,
-  };
+/** `breedSubmission` reads a `FlockBreed`; the form's breed is never a deleted one. */
+function existingOf(breed: BreedFormBreed | undefined): FlockBreed | null {
+  return breed ? { ...breed, deleted: false } : null;
 }
 
 const PHOTO_FAILURES: Record<PhotoUploadError["reason"] | "picker", string> = {
@@ -82,14 +68,30 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
   const utils = trpc.useUtils();
   const isEdit = !!breed;
 
-  const [fields, setFields] = React.useState<Fields>(() => fieldsFrom(breed));
+  const existing = React.useMemo(() => existingOf(breed), [breed]);
+  const [fields, setFields] = React.useState<BreedFormState>(() => breedFormFrom(existing ?? undefined));
+  // The eggs-per-year text the form opened with, captured per presentation.
+  const [initialYear, setInitialYear] = React.useState(() => fields.yearText);
+  const [fieldError, setFieldError] = React.useState<FieldError | null>(null);
   // The form fills from the breed each time it opens, and keeps its values while it animates out.
   const [wasVisible, setWasVisible] = React.useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
-    if (visible) setFields(fieldsFrom(breed));
+    if (visible) {
+      const next = breedFormFrom(existing ?? undefined);
+      setFields(next);
+      setInitialYear(next.yearText);
+      setFieldError(null);
+    }
   }
-  const set = (key: keyof Fields) => (value: string) => setFields((f) => ({ ...f, [key]: value }));
+  const set = (key: "name" | "breed" | "description" | "countText", clears: FieldError[] = []) =>
+    (value: string) => {
+      setFields((f) => ({ ...f, [key]: value }));
+      setFieldError((e) => (e && clears.includes(e) ? null : e));
+    };
+  const breedRef = React.useRef<TextInput>(null);
+  const countRef = React.useRef<TextInput>(null);
+  const rateRef = React.useRef<TextInput>(null);
 
   // One request at a time. Each save owns a token; only the save that still holds it clears it.
   const inFlight = React.useRef<object | null>(null);
@@ -181,24 +183,23 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
 
   const handleSave = () => {
     if (inFlight.current || session.busy()) return;
-    if (!fields.breed.trim()) {
-      showErrorToast("Enter a breed name");
-      return;
-    }
     // Captured at tap: the flock, the breed and the values sent.
     const targetFlockId = flockId;
-    const draft = draftOf(fields);
-    const uploaded = session.uploaded();
-    if (breed) {
-      const payload = breedPayloadWithPhoto(
-        breedSavePayload(draft, { id: breed.id, imageUrl: breed.imageUrl }, targetFlockId),
-        uploaded,
-      );
-      void run(targetFlockId, () => updateBreed.mutateAsync(payload), "Couldn't save. Try again.");
-    } else {
-      const payload = breedPayloadWithPhoto(breedSavePayload(draft, null, targetFlockId), uploaded);
-      void run(targetFlockId, () => createBreed.mutateAsync(payload), "Couldn't save. Try again.");
+    const result = breedSubmission(fields, existing, targetFlockId, session.uploaded());
+    if (!result.ok) {
+      setFieldError(result.error);
+      AccessibilityInfo.announceForAccessibility(BREED_FORM_MESSAGES[result.error]);
+      const target = result.error === "long" ? "breed" : result.error;
+      (target === "breed" ? breedRef : target === "count" ? countRef : rateRef).current?.focus();
+      return;
     }
+    setFieldError(null);
+    const input = result.input;
+    void run(
+      targetFlockId,
+      () => ("id" in input ? updateBreed.mutateAsync(input) : createBreed.mutateAsync(input)),
+      "Couldn't save. Try again.",
+    );
   };
 
   const handleDelete = () => {
@@ -221,7 +222,7 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
     if (!inFlight.current) onClose();
   };
 
-  const canSave = fields.breed.trim() !== "";
+  const storedRate = breedStoredRate(fields, existing);
   const inputStyle = [
     type.body,
     styles.input,
@@ -234,8 +235,21 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
     },
   ];
   const fieldLabel = (text: string) => (
-    <Text style={[type.label, styles.label, { color: colors.textAccent }]}>{text}</Text>
+    <Text style={[type.label, styles.label, { color: colors.textAccent }]} maxFontSizeMultiplier={1.4}>
+      {text}
+    </Text>
   );
+  const errorUnder = (key: FieldError) =>
+    fieldError === key ? (
+      <Text
+        style={[type.body, styles.fieldNote, { color: colors.warmText }]}
+        maxFontSizeMultiplier={1.4}
+        accessibilityLiveRegion="polite"
+        accessibilityRole="alert"
+      >
+        {BREED_FORM_MESSAGES[key]}
+      </Text>
+    ) : null;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
@@ -274,7 +288,7 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
             style={inputStyle}
             placeholder="e.g. Henrietta"
             value={fields.name}
-            onChangeText={set("name")}
+            onChangeText={set("name", ["long"])}
             editable={!busy}
             placeholderTextColor={colors.textMuted}
             accessibilityLabel="Breed name"
@@ -284,12 +298,15 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
           <TextInput
             style={inputStyle}
             placeholder="e.g. Rhode Island Red"
+            ref={breedRef}
             value={fields.breed}
-            onChangeText={set("breed")}
+            onChangeText={set("breed", ["breed", "long"])}
             editable={!busy}
             placeholderTextColor={colors.textMuted}
             accessibilityLabel="Breed type"
           />
+          {errorUnder("breed")}
+          {errorUnder("long")}
 
           {fieldLabel("Description (optional)")}
           <TextInput
@@ -298,46 +315,57 @@ export default function BreedFormModal({ visible, onClose, flockId, breed }: Bre
             numberOfLines={2}
             placeholder="Notes about this breed"
             value={fields.description}
-            onChangeText={set("description")}
+            onChangeText={set("description", ["long"])}
             editable={!busy}
             placeholderTextColor={colors.textMuted}
             accessibilityLabel="Description"
           />
 
-          <View style={styles.row}>
-            <View style={styles.half}>
-              {fieldLabel("Count")}
-              <TextInput
-                style={[inputStyle, styles.number]}
-                keyboardType="number-pad"
-                placeholder="0"
-                value={fields.count}
-                onChangeText={set("count")}
-                editable={!busy}
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel="Bird count"
-              />
-            </View>
-            <View style={styles.half}>
-              {fieldLabel("Eggs a day per bird")}
-              <TextInput
-                style={[inputStyle, styles.number]}
-                keyboardType="decimal-pad"
-                placeholder="0"
-                value={fields.averageProduction}
-                onChangeText={set("averageProduction")}
-                editable={!busy}
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel="Average daily production"
-              />
-            </View>
-          </View>
+          {fieldLabel("Hens")}
+          <TextInput
+            ref={countRef}
+            style={[inputStyle, styles.number]}
+            keyboardType="number-pad"
+            placeholder="0"
+            value={fields.countText}
+            onChangeText={set("countText", ["count"])}
+            editable={!busy}
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Hens"
+          />
+          {errorUnder("count")}
+
+          {fieldLabel("Typical eggs per year")}
+          <TextInput
+            ref={rateRef}
+            style={[inputStyle, styles.number]}
+            keyboardType="numbers-and-punctuation"
+            placeholder="e.g. 250–300"
+            value={fields.yearText}
+            onChangeText={(text) => {
+              setFields((f) => editYearText(f, text, initialYear));
+              setFieldError((e) => (e === "rate" ? null : e));
+            }}
+            editable={!busy}
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Typical eggs per year"
+            accessibilityHint="A number or a range"
+          />
+          <Text style={[type.meta, styles.fieldNote, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+            A number or a range
+          </Text>
+          {existing && storedRate !== null ? (
+            <Text style={[type.meta, styles.fieldNote, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+              {`Stored as ${eggsPerYearLabel(storedRate)}`}
+            </Text>
+          ) : null}
+          {errorUnder("rate")}
 
           <View style={styles.actions}>
             <PrimaryButton
               label={isEdit ? "Save breed" : "Add breed"}
               onPress={handleSave}
-              disabled={!canSave || photo.busy}
+              disabled={photo.busy}
               loading={busy}
             />
             {isEdit ? (
@@ -376,8 +404,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 48, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 13 },
   textArea: { height: 72, textAlignVertical: "top" },
   number: { fontVariant: ["tabular-nums"] },
-  row: { flexDirection: "row", gap: 12 },
-  half: { flex: 1 },
+  fieldNote: { marginTop: 6 },
   actions: { marginTop: 28, gap: 8 },
   deleteButton: { minHeight: 44, alignItems: "center", justifyContent: "center" },
 });

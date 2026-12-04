@@ -35,6 +35,9 @@ describe("wideNavKey", () => {
     expect(wideNavKey(["(app)", "notifications"])).toBe("notifications");
     expect(wideNavKey(["(app)", "settings"])).toBe("settings");
   });
+  it("keeps Settings active on Delete account", () => {
+    expect(wideNavKey(["(app)", "delete-account"])).toBe("settings");
+  });
   it("is null outside the app", () => {
     expect(wideNavKey(["(auth)", "sign-in"])).toBeNull();
     expect(wideNavKey([])).toBeNull();

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import {
   ONBOARDING_DESCRIPTION_MAX,
+  ONBOARDING_GROUP_MESSAGES,
   ONBOARDING_NAME_MAX,
   editGroupYear,
   eggsPerYearLabel,
@@ -12,13 +13,6 @@ import {
 } from "@flocknerd/shared";
 import { OutlineButton } from "../ui/Buttons";
 import { FieldError, FIELD_HINT, FIELD_LABEL, TEXT_INPUT, NARROW_INPUT } from "../flock/fields";
-
-export const GROUP_MESSAGES: Record<GroupField, string> = {
-  breed: "Enter the breed.",
-  count: "Enter a whole number of hens, 1 or more.",
-  rate: "Enter eggs per year, like 280 or 250–300.",
-  long: `Keep the breed and name under ${ONBOARDING_NAME_MAX} characters and the description under ${ONBOARDING_DESCRIPTION_MAX}.`,
-};
 
 type InputKey = "breed" | "name" | "count" | "rate" | "description";
 
@@ -83,7 +77,7 @@ export function GroupCard({
     return { "aria-invalid": invalid(k) || undefined, "aria-describedby": ids || undefined } as const;
   };
   const errorUnder = (k: InputKey) =>
-    error && target === k ? <FieldError id={errorId}>{GROUP_MESSAGES[error]}</FieldError> : null;
+    error && target === k ? <FieldError id={errorId}>{ONBOARDING_GROUP_MESSAGES[error]}</FieldError> : null;
 
   const set = (k: Exclude<InputKey, "rate">, value: string) => {
     const patch = k === "count" ? { countText: value } : { [k]: value };

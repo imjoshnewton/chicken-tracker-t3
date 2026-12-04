@@ -1,8 +1,6 @@
 import { eggLog, flock } from "@lib/db/schema-postgres";
 import { eq, and, asc, desc, between, inArray, sql, gte, lt } from "drizzle-orm";
-import { db } from "@lib/db";
-
-type DBOrTx = typeof db;
+import type { DBOrTx } from "@lib/db/types";
 
 export async function getLogsByUserId(
   dbOrTx: DBOrTx,

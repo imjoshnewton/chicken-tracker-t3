@@ -1,8 +1,6 @@
 import { breed } from "@lib/db/schema-postgres";
 import { eq } from "drizzle-orm";
-import { db } from "@lib/db";
-
-type DBOrTx = typeof db;
+import type { DBOrTx } from "@lib/db/types";
 
 /**
  * The flock a breed is stored in, or null when there is no such breed.

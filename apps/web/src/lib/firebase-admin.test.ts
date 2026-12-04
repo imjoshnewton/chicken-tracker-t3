@@ -154,12 +154,144 @@ describe("createPhotoStore", () => {
     expect(await store.stat("p")).toEqual({ size: Number.NaN, contentType: "" });
   });
 
-  test("setDownloadToken writes the Firebase token as custom metadata through the JSON API", async () => {
-    const { bucket, file, setMetadata } = fakeBucket();
+  test("setDownloadToken writes the Firebase token as custom metadata through the JSON API, guarded by the metageneration", async () => {
+    const { bucket, file, setMetadata } = fakeBucket({ metadata: { size: "1", metageneration: "3" } });
     const store = (await createPhotoStore(async () => bucket)())!;
-    await store.setDownloadToken("uploads/u1/x.jpg", "tok");
+    expect(await store.setDownloadToken("uploads/u1/x.jpg", "tok")).toBe("tok");
     expect(file.mock.calls.at(-1)?.[0]).toBe("uploads/u1/x.jpg");
     expect(setMetadata).toHaveBeenCalledTimes(1);
     expect(setMetadata.mock.calls[0]?.[0]).toEqual({ metadata: { firebaseStorageDownloadTokens: "tok" } });
+    expect((setMetadata.mock.calls[0] as unknown[])[1]).toEqual({ ifMetagenerationMatch: "3" });
+  });
+
+  test("setDownloadToken reuses a token already on the object and writes nothing", async () => {
+    const { bucket, setMetadata } = fakeBucket({
+      metadata: { metageneration: "2", metadata: { firebaseStorageDownloadTokens: "earlier,second" } },
+    });
+    const store = (await createPhotoStore(async () => bucket)())!;
+    expect(await store.setDownloadToken("p", "tok")).toBe("earlier");
+    expect(setMetadata).not.toHaveBeenCalled();
+  });
+
+  /** One object with GCS's metageneration precondition; each setMetadata waits for its own release. */
+  function racingObject() {
+    let meta: { metageneration: string; metadata: Record<string, string> } = { metageneration: "1", metadata: {} };
+    const releases: Array<() => void> = [];
+    const file = () => ({
+      exists: async (): Promise<[boolean]> => [true],
+      getMetadata: async () => [structuredClone(meta)] as [Record<string, unknown>],
+      setMetadata: (m: { metadata: Record<string, string> }, o?: { ifMetagenerationMatch?: string }) =>
+        new Promise<[unknown]>((resolve, reject) => {
+          releases.push(() => {
+            if (o?.ifMetagenerationMatch !== undefined && o.ifMetagenerationMatch !== meta.metageneration) {
+              reject(Object.assign(new Error("Precondition Failed"), { code: 412 }));
+              return;
+            }
+            meta = { metageneration: String(Number(meta.metageneration) + 1), metadata: { ...meta.metadata, ...m.metadata } };
+            resolve([{}]);
+          });
+        }),
+    });
+    const bucket = { name: "b", file } as unknown as PhotoBucket;
+    return { bucket, releases, token: () => meta.metadata.firebaseStorageDownloadTokens };
+  }
+
+  test("a stalled earlier write landing after a retry can't overwrite the retry's token", async () => {
+    const { bucket, releases, token } = racingObject();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    // A reads the object and its write stalls (its caller has timed out and moved on).
+    const a = store.setDownloadToken("p", "tok-a");
+    await Bun.sleep(0);
+    // B, the retry, reads the same metageneration and its write lands first.
+    const b = store.setDownloadToken("p", "tok-b");
+    await Bun.sleep(0);
+    releases[1]!();
+    expect(await b).toBe("tok-b");
+    // A lands late: the precondition refuses it, and it reports the token that won.
+    releases[0]!();
+    expect(await a.catch(() => "rejected")).toBe("tok-b");
+    expect(token()).toBe("tok-b");
+  });
+
+  test("a write refused by the precondition with no token on the object rejects", async () => {
+    const getMetadata = mock(async () => [{ metageneration: "1", metadata: {} }] as [Record<string, unknown>]);
+    const setMetadata = mock(async () => {
+      throw Object.assign(new Error("Precondition Failed"), { code: 412 });
+    });
+    const bucket = { name: "b", file: () => ({ getMetadata, setMetadata }) } as unknown as PhotoBucket;
+    const store = (await createPhotoStore(async () => bucket)())!;
+    await expect(store.setDownloadToken("p", "tok")).rejects.toThrow("Precondition Failed");
+  });
+});
+
+describe("createPhotoStore: account cleanup", () => {
+  function cleanupBucket(objects: Record<string, { body: string; updated: string }> = {}) {
+    const deleteFiles = mock(async (_opts: unknown) => {});
+    const save = mock(async (_data: string, _opts: unknown) => {});
+    const remove = mock(async (_opts: unknown) => {});
+    const paths: string[] = [];
+    const file = mock((path: string) => {
+      paths.push(path);
+      return {
+        save,
+        delete: remove,
+        download: async (): Promise<[Buffer]> => [Buffer.from(objects[path]?.body ?? "")],
+      };
+    });
+    const getFiles = mock(async (opts: { prefix: string }) => [
+      Object.entries(objects)
+        .filter(([name]) => name.startsWith(opts.prefix))
+        .map(([name, o]) => ({
+          name,
+          metadata: { updated: o.updated },
+          download: async (): Promise<[Buffer]> => [Buffer.from(o.body)],
+        })),
+    ]);
+    const bucket = { name: "bucket-name", file, deleteFiles, getFiles } as unknown as PhotoBucket;
+    return { bucket, deleteFiles, save, remove, getFiles, paths };
+  }
+
+  test("deletePrefix deletes every object under the prefix, continuing past failures", async () => {
+    const { bucket, deleteFiles } = cleanupBucket();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    await store.deletePrefix("uploads/u1/");
+    expect(deleteFiles).toHaveBeenCalledWith({ prefix: "uploads/u1/", force: true });
+  });
+
+  test("writeJson saves the value as JSON at the path", async () => {
+    const { bucket, save, paths } = cleanupBucket();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    await store.writeJson("account-deletions/u1.json", { userId: "u1" });
+    expect(paths.at(-1)).toBe("account-deletions/u1.json");
+    expect(JSON.parse(save.mock.calls[0]![0])).toEqual({ userId: "u1" });
+    expect(save.mock.calls[0]![1]).toMatchObject({ contentType: "application/json" });
+  });
+
+  test("listJson reads every JSON object under the prefix with its update time", async () => {
+    const { bucket } = cleanupBucket({
+      "account-deletions/u1.json": { body: '{"userId":"u1"}', updated: "2026-12-03T10:00:00.000Z" },
+      "other/u2.json": { body: '{"userId":"u2"}', updated: "2026-12-03T11:00:00.000Z" },
+    });
+    const store = (await createPhotoStore(async () => bucket)())!;
+    expect(await store.listJson("account-deletions/")).toEqual([
+      { path: "account-deletions/u1.json", value: { userId: "u1" }, updated: "2026-12-03T10:00:00.000Z" },
+    ]);
+  });
+
+  test("listJson skips an object that isn't valid JSON", async () => {
+    const { bucket } = cleanupBucket({
+      "account-deletions/bad.json": { body: "{not json", updated: "2026-12-03T10:00:00.000Z" },
+      "account-deletions/u1.json": { body: '{"userId":"u1"}', updated: "2026-12-03T10:00:00.000Z" },
+    });
+    const store = (await createPhotoStore(async () => bucket)())!;
+    expect((await store.listJson("account-deletions/")).map((e) => e.path)).toEqual(["account-deletions/u1.json"]);
+  });
+
+  test("deleteObject deletes the path, a missing one included", async () => {
+    const { bucket, remove, paths } = cleanupBucket();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    await store.deleteObject("account-deletions/u1.json");
+    expect(paths.at(-1)).toBe("account-deletions/u1.json");
+    expect(remove).toHaveBeenCalledWith({ ignoreNotFound: true });
   });
 });

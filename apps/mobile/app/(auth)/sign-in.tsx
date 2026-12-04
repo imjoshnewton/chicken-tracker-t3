@@ -1,185 +1,202 @@
-import { useSignIn, useSSO } from "@clerk/clerk-expo";
-import { Link, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import * as AuthSession from "expo-auth-session";
+import { useAuth, useSignIn } from "@clerk/clerk-expo";
+import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { colors } from "../../constants/Colors";
-import { useIsWide } from "../../hooks/useIsWide";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
-WebBrowser.maybeCompleteAuthSession();
+import { AuthField, AuthFrame, AuthLink } from "../../components/auth/AuthFrame";
+import {
+  ProviderButtons,
+  useAuthFlowGuard,
+  useProviderSignIn,
+  useSessionSteps,
+} from "../../components/auth/ProviderButtons";
+import { PrimaryButton } from "../../components/ui/PrimaryButton";
+import { pressedStyle } from "../../components/ui/pressed";
+import { useIsWide } from "../../hooks/useIsWide";
+import { DELETED_NOTICE_TEXT } from "../../lib/accountDeleted";
+import { deletedMark, useDeletedMark } from "../../lib/deletedMarkStore";
+import { PRIVACY_POLICY_URL } from "../../lib/settings";
+import { AUTH_MESSAGES, clerkErrorMessage, isEmail } from "../../lib/signIn";
+import { useTheme } from "../../providers/ThemeProvider";
 
 export default function SignInScreen() {
-  const { signIn, setActive, isLoaded } = useSignIn();
-  const { startSSOFlow } = useSSO();
-  const router = useRouter();
+  const { colors, type } = useTheme();
   const wide = useIsWide();
+  const router = useRouter();
+  const { isSignedIn } = useAuth();
+  const { signIn, isLoaded } = useSignIn();
+  const { guard, busy } = useAuthFlowGuard();
+  const steps = useSessionSteps();
+  const { onApple, onGoogle } = useProviderSignIn(guard, steps);
+  const { notice } = useDeletedMark();
 
+  const [stage, setStage] = useState<"email" | "password">("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
 
-  React.useEffect(() => {
-    if (Platform.OS !== "web") {
-      void WebBrowser.warmUpAsync();
-      return () => { void WebBrowser.coolDownAsync(); };
+  // "OK" hides the notice; the mark itself is cleared only once Clerk reports signed out.
+  useEffect(() => {
+    if (dismissed && notice && !isSignedIn) void deletedMark.clear().catch(() => {});
+  }, [dismissed, notice, isSignedIn]);
+
+  const disabled = busy !== null;
+
+  const onContinue = () => {
+    if (disabled) return;
+    if (!isEmail(email)) {
+      setEmailError(AUTH_MESSAGES.email);
+      emailRef.current?.focus();
+      return;
     }
-  }, []);
+    setEmailError(null);
+    setPasswordError(null);
+    setStage("password");
+  };
 
-  const onGoogleSignIn = useCallback(async () => {
-    setGoogleLoading(true);
-    setError("");
-    try {
-      const { createdSessionId, setActive: setActiveSession } =
-        await startSSOFlow({
-          strategy: "oauth_google",
-          redirectUrl: "com.flocknerd.app://callback",
-        });
-
-      if (createdSessionId && setActiveSession) {
-        await setActiveSession({ session: createdSessionId });
-        router.replace("/(app)/(tabs)");
-      }
-    } catch (err: any) {
-      console.error("Google sign in error:", JSON.stringify(err));
-      setError(err.errors?.[0]?.longMessage || err.errors?.[0]?.message || "Google sign in failed");
-    } finally {
-      setGoogleLoading(false);
+  const onSignIn = () => {
+    if (!password) {
+      setPasswordError(AUTH_MESSAGES.password);
+      passwordRef.current?.focus();
+      return;
     }
-  }, [startSSOFlow]);
-
-  const onSignIn = async () => {
-    if (!isLoaded) return;
-    setLoading(true);
-    setError("");
-
-    try {
-      const result = await signIn.create({
-        identifier: email,
-        password,
-      });
-
-      if (result.status === "complete") {
-        await setActive({ session: result.createdSessionId });
-        router.replace("/(app)/(tabs)");
-      }
-    } catch (err: any) {
-      setError(err.errors?.[0]?.message || "Sign in failed");
-    } finally {
-      setLoading(false);
-    }
+    void guard
+      .run("email", async () => {
+        setPasswordError(null);
+        await steps.prepare();
+        try {
+          if (!isLoaded) throw new Error("Clerk isn't ready");
+          const result = await signIn.create({ identifier: email.trim(), password });
+          if (result.status !== "complete" || !result.createdSessionId) {
+            setPasswordError(AUTH_MESSAGES.signIn);
+            passwordRef.current?.focus();
+            return;
+          }
+          await steps.activate(result.createdSessionId);
+          steps.navigate();
+        } catch (e) {
+          setPasswordError(clerkErrorMessage(e, AUTH_MESSAGES.signIn));
+          passwordRef.current?.focus();
+        }
+      })
+      .catch(() => setPasswordError(AUTH_MESSAGES.signIn));
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <View style={wide ? [styles.inner, styles.innerWide] : styles.inner}>
-        <Text style={styles.title}>FlockNerd</Text>
-        <Text style={styles.subtitle}>Sign in to your account</Text>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <TouchableOpacity
-          style={[styles.googleButton, googleLoading && styles.buttonDisabled]}
-          onPress={onGoogleSignIn}
-          disabled={googleLoading}
-          accessibilityLabel="Continue with Google"
-          accessibilityRole="button"
-        >
-          {googleLoading ? (
-            <ActivityIndicator color={colors.gray[700]} />
-          ) : (
-            <View style={styles.googleButtonContent}>
-              <Ionicons name="logo-google" size={20} color={colors.gray[700]} style={{ marginRight: 10 }} />
-              <Text style={styles.googleButtonText}>Continue with Google</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-
-        <View style={styles.divider}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>or</Text>
-          <View style={styles.dividerLine} />
+    <AuthFrame title={wide ? "Sign in" : undefined}>
+      {notice && !dismissed ? (
+        <View accessibilityRole="alert" style={[styles.notice, { backgroundColor: colors.surfaceMuted }]}>
+          <Text style={[type.body, styles.noticeText, { color: colors.text }]} maxFontSizeMultiplier={1.4}>
+            {DELETED_NOTICE_TEXT[notice]}
+          </Text>
+          <View style={styles.noticeAction}>
+            <AuthLink label="OK" role="button" accessibilityLabel="Dismiss" onPress={() => setDismissed(true)} />
+          </View>
         </View>
+      ) : null}
 
-        <TextInput
-          style={styles.input}
-          placeholder="Email"
-          placeholderTextColor={colors.gray[400]}
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          keyboardType="email-address"
-        />
+      <ProviderButtons busy={busy} onApple={onApple} onGoogle={onGoogle} />
 
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          placeholderTextColor={colors.gray[400]}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-        />
+      {stage === "email" ? (
+        <>
+          <AuthField
+            label="Email address"
+            inputRef={emailRef}
+            value={email}
+            onChangeText={(t) => {
+              setEmail(t);
+              if (emailError) setEmailError(null);
+            }}
+            error={emailError}
+            editable={!disabled}
+            textContentType="emailAddress"
+            autoComplete="email"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="next"
+            onSubmitEditing={onContinue}
+          />
+          <PrimaryButton label="Continue with email" onPress={onContinue} disabled={disabled} />
+        </>
+      ) : (
+        <>
+          <View style={styles.emailRow}>
+            <Text
+              style={[type.body, styles.emailText, { color: colors.text }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.4}
+            >
+              {email.trim()}
+            </Text>
+            <AuthLink
+              label="Change"
+              role="button"
+              accessibilityLabel="Change email address"
+              disabled={disabled}
+              onPress={() => {
+                setPasswordError(null);
+                setStage("email");
+              }}
+            />
+          </View>
+          <AuthField
+            label="Password"
+            inputRef={passwordRef}
+            value={password}
+            onChangeText={(t) => {
+              setPassword(t);
+              if (passwordError) setPasswordError(null);
+            }}
+            error={passwordError}
+            editable={!disabled}
+            secureTextEntry
+            textContentType="password"
+            autoComplete="current-password"
+            autoCapitalize="none"
+            autoFocus
+            returnKeyType="go"
+            onSubmitEditing={onSignIn}
+          />
+          <PrimaryButton label="Sign in" onPress={onSignIn} disabled={disabled} loading={busy === "email"} />
+        </>
+      )}
 
-        <TouchableOpacity
-          style={[styles.button, loading && styles.buttonDisabled]}
-          onPress={onSignIn}
-          disabled={loading}
-          accessibilityLabel="Sign in"
-          accessibilityRole="button"
-        >
-          {loading ? (
-            <ActivityIndicator color={colors.white} />
-          ) : (
-            <Text style={styles.buttonText}>Sign In</Text>
-          )}
-        </TouchableOpacity>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Don't have an account? </Text>
-          <Link href="/(auth)/sign-up" asChild>
-            <TouchableOpacity hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Sign up" accessibilityRole="link">
-              <Text style={styles.link}>Sign Up</Text>
-            </TouchableOpacity>
-          </Link>
-        </View>
+      <View style={styles.footer}>
+        <Text style={[type.body, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+          New to FlockNerd?
+        </Text>
+        <AuthLink label="Create an account" disabled={disabled} onPress={() => router.push("/(auth)/sign-up")} />
       </View>
-    </KeyboardAvoidingView>
+
+      {PRIVACY_POLICY_URL ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Privacy Policy"
+          onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL as string).catch(() => {})}
+          style={({ pressed }) => [styles.legal, pressed && pressedStyle.pressed]}
+        >
+          <Text style={[type.meta, styles.legalText, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+            By continuing you agree to the <Text style={{ color: colors.primary }}>Privacy Policy</Text>.
+          </Text>
+        </Pressable>
+      ) : null}
+    </AuthFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  inner: { flex: 1, justifyContent: "center", paddingHorizontal: 24 },
-  innerWide: { width: "100%", maxWidth: 400, alignSelf: "center" },
-  title: { fontSize: 36, fontWeight: "bold", color: colors.primary, textAlign: "center", marginBottom: 8 },
-  subtitle: { fontSize: 16, color: colors.gray[500], textAlign: "center", marginBottom: 32 },
-  googleButton: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[300], borderRadius: 12, padding: 16, alignItems: "center", justifyContent: "center" },
-  googleButtonContent: { flexDirection: "row", alignItems: "center" },
-  googleButtonText: { color: colors.gray[700], fontSize: 16, fontWeight: "600" },
-  divider: { flexDirection: "row", alignItems: "center", marginVertical: 20 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: colors.gray[200] },
-  dividerText: { marginHorizontal: 12, color: colors.text.muted, fontSize: 14 },
-  input: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[200], borderRadius: 12, padding: 16, fontSize: 16, marginBottom: 12, color: colors.gray[900] },
-  button: { backgroundColor: colors.primary, borderRadius: 12, padding: 16, alignItems: "center", marginTop: 8 },
-  buttonDisabled: { opacity: 0.7 },
-  buttonText: { color: colors.white, fontSize: 16, fontWeight: "600" },
-  error: { color: colors.accent1, textAlign: "center", marginBottom: 16 },
-  footer: { flexDirection: "row", justifyContent: "center", marginTop: 24 },
-  footerText: { color: colors.gray[500] },
-  link: { color: colors.primary, fontWeight: "600" },
+  notice: { borderRadius: 20, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 },
+  noticeText: { fontSize: 15, lineHeight: 21 },
+  noticeAction: { alignItems: "flex-end" },
+  emailRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  emailText: { flexShrink: 1, fontSize: 16 },
+  footer: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", columnGap: 6 },
+  legal: { minHeight: 44, justifyContent: "center" },
+  legalText: { lineHeight: 17, textAlign: "center" },
 });

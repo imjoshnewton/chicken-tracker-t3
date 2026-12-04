@@ -1,4 +1,6 @@
 import { user } from "@lib/db/schema-postgres";
+import { isTombstoned } from "@lib/db-user";
+import { ACCOUNT_DELETION_PENDING, MISSING_ACCOUNT_MESSAGE } from "@flocknerd/shared";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { eq, sql } from "drizzle-orm";
 import superjson from "superjson";
@@ -63,8 +65,14 @@ const isAuthed = t.middleware(async ({ ctx, next }) => {
     console.error(`User not found with Clerk ID: ${ctx.auth.userId}`);
     throw new TRPCError({
       code: "UNAUTHORIZED",
-      message: "User not found in database"
+      message: MISSING_ACCOUNT_MESSAGE,
     });
+  }
+
+  // A tombstoned account is being deleted: refuse every protected call (the fast path; writes re-check under
+  // the user lock).
+  if (isTombstoned(dbUser)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: ACCOUNT_DELETION_PENDING });
   }
 
   return next({
@@ -82,3 +90,17 @@ const isAuthed = t.middleware(async ({ ctx, next }) => {
  * Protected procedure
  **/
 export const protectedProcedure = t.procedure.use(isAuthed);
+
+/**
+ * Signed in with Clerk, whatever the database holds: no user lookup, so it keeps working once the user row is
+ * tombstoned or gone (account deletion). The caller is `ctx.clerkUserId`.
+ */
+const isSignedIn = t.middleware(({ ctx, next }) => {
+  const clerkUserId: unknown = ctx.auth.userId;
+  if (typeof clerkUserId !== "string" || !clerkUserId) {
+    throw new TRPCError({ code: "UNAUTHORIZED" });
+  }
+  return next({ ctx: { clerkUserId } });
+});
+
+export const signedInProcedure = t.procedure.use(isSignedIn);

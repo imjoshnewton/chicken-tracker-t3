@@ -18,7 +18,9 @@
       "bundleIdentifier": "com.flocknerd.app",
       "icon": "./assets/icon/FlockNerd.icon",
       "appleTeamId": "Z499G7FHGQ",
+      "usesAppleSignIn": true,
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
         "UISupportedInterfaceOrientations~ipad": [
           "UIInterfaceOrientationPortrait",
@@ -45,6 +47,7 @@
       "expo-router",
       "expo-secure-store",
       "expo-image-picker",
+      "expo-apple-authentication",
       "./plugins/withPodDeploymentTarget",
       "./plugins/withSceneLifecycle",
       [

@@ -8,14 +8,28 @@ mock.module("@lib/auth", () => ({ currentUsr: async () => sessionUser }));
 mock.module("next/cache", () => ({ revalidatePath: () => undefined }));
 mock.module("@lib/onboarding", () => ({ FLOCK_ONBOARDING_ROUTE: "/app/onboarding" }));
 
+// The breed checks live in the service's ownership-checked wrappers (tested in onboarding.service.test.ts). Here
+// the wrappers stand in with the same contract: a foreign breed id throws NOT_FOUND before anything is saved.
 const assertBreedOwner = mock(async (id: string, userId: string) => {
   if (breedOwners[id] !== userId) throw new TRPCError({ code: "NOT_FOUND" });
 });
-mock.module("../services/ownership.service", () => ({ assertBreedOwner }));
-
 const saveBreedGroups = mock(async (_u: string, _i: unknown) => ({ currentStep: 4, flockId: "f1" }));
 const saveFirstEggLog = mock(async (_u: string, _i: unknown) => ({ currentStep: 5 }));
-mock.module("../services/onboarding.service", () => ({ saveBreedGroups, saveFirstEggLog }));
+const saveBreedGroupsForUser = mock(
+  async (userId: string, input: { groups: Array<{ id?: string; name: string }> }) => {
+    for (const group of input.groups) {
+      const breedId = group.id?.trim();
+      if (breedId) await assertBreedOwner(breedId, userId);
+    }
+    return saveBreedGroups(userId, input);
+  },
+);
+const saveFirstEggLogForUser = mock(async (userId: string, input: { skipped: boolean; breedId?: string }) => {
+  const breedId = input.breedId?.trim();
+  if (!input.skipped && breedId) await assertBreedOwner(breedId, userId);
+  return saveFirstEggLog(userId, input);
+});
+mock.module("../services/onboarding.service", () => ({ saveBreedGroupsForUser, saveFirstEggLogForUser }));
 
 const actions = await import("./onboarding.actions");
 
@@ -23,7 +37,9 @@ const group = { name: "G", breed: "Orpington", description: "", count: 3, averag
 
 beforeEach(() => {
   sessionUser = { id: "u1", clerkId: "clerk_u1" };
-  for (const m of [assertBreedOwner, saveBreedGroups, saveFirstEggLog]) m.mockClear();
+  for (const m of [assertBreedOwner, saveBreedGroups, saveFirstEggLog, saveBreedGroupsForUser, saveFirstEggLogForUser]) {
+    m.mockClear();
+  }
 });
 
 describe("saveBreedGroupSetup", () => {
@@ -38,7 +54,7 @@ describe("saveBreedGroupSetup", () => {
     const result = await actions.saveBreedGroupSetup({
       groups: [{ ...group, id: "b1" }, { ...group, id: " b2 " }],
     });
-    expect(result.success).toBe(false);
+    expect(result).toEqual({ success: false, error: "NOT_FOUND" });
     expect(saveBreedGroups).not.toHaveBeenCalled();
   });
 
@@ -46,6 +62,7 @@ describe("saveBreedGroupSetup", () => {
     const input = { groups: [{ ...group, id: "b1" }, group] };
     const result = await actions.saveBreedGroupSetup(input);
     expect(result).toEqual({ success: true, data: { nextStep: 4, flockId: "f1" } });
+    expect(saveBreedGroupsForUser.mock.calls[0]).toEqual(["u1", input]);
     expect(assertBreedOwner.mock.calls).toEqual([["b1", "u1"]]);
     expect(saveBreedGroups.mock.calls[0]).toEqual(["u1", input]);
   });
@@ -59,7 +76,7 @@ describe("saveOptionalEggLog", () => {
       count: 3,
       breedId: "b2",
     });
-    expect(result.success).toBe(false);
+    expect(result).toEqual({ success: false, error: "NOT_FOUND" });
     expect(saveFirstEggLog).not.toHaveBeenCalled();
   });
 
@@ -78,5 +95,6 @@ describe("saveOptionalEggLog", () => {
       breedId: "b1",
     });
     expect(result).toEqual({ success: true, data: { nextStep: 5 } });
+    expect(saveFirstEggLogForUser.mock.calls[0]?.[0]).toBe("u1");
   });
 });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { TRPCError } from "@trpc/server";
 
 let ownerError: unknown = null;
-const assertFlockOwner = mock(async (_flockId: string, _userId: string) => {
+const assertFlockOwner = mock(async (_flockId: string, _userId: string, _dbOrTx?: unknown) => {
   if (ownerError) throw ownerError;
 });
 type Item = { id: string; date: string; amount: number; category: string; memo: string | null };
@@ -26,6 +26,15 @@ const executeWithRetry = mock(async <T>(fn: () => Promise<T>) => {
 
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({ executeWithRetry, withTransaction: async () => undefined }));
+// The user lock as a recorder: it runs the callback on `fakeTx`, or refuses with `lockError`.
+const fakeTx = { tx: "fake" };
+let lockError: unknown = null;
+const withUserWriteLock = mock(async (_db: unknown, _userId: string, fn: (tx: unknown) => Promise<unknown>) => {
+  if (lockError) throw lockError;
+  return fn(fakeTx);
+});
+mock.module("../data/user-lock", () => ({ withUserWriteLock }));
+const forbidden = () => new TRPCError({ code: "FORBIDDEN", message: "ACCOUNT_DELETION_PENDING" });
 const createExpenseRepo = mock(async (..._args: unknown[]) => []);
 let updated: (typeof ownExpense)[] = [];
 const updateExpenseRepo = mock(async (..._args: unknown[]) => updated);
@@ -96,14 +105,23 @@ describe("expenses service getFlockExpensePage", () => {
 describe("expenses service deleteExpense", () => {
   beforeEach(() => {
     deleted = [];
+    lockError = null;
     deleteExpense.mockClear();
     executeWithRetry.mockClear();
+    withUserWriteLock.mockClear();
   });
 
-  test("the repository receives the expense id and the user id", async () => {
+  test("the repository receives the lock's transaction, the expense id and the user id", async () => {
     deleted = [ownExpense];
     await service.deleteExpense("e1", "u1");
-    expect(deleteExpense.mock.calls[0]?.slice(1)).toEqual(["e1", "u1"]);
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(deleteExpense.mock.calls[0]).toEqual([fakeTx, "e1", "u1"]);
+  });
+
+  test("a refused lock is FORBIDDEN and nothing is deleted", async () => {
+    lockError = forbidden();
+    expect(await code(service.deleteExpense("e1", "u1"))).toBe("FORBIDDEN");
+    expect(deleteExpense).not.toHaveBeenCalled();
   });
 
   test("an own entry is deleted and returned", async () => {
@@ -115,7 +133,7 @@ describe("expenses service deleteExpense", () => {
     deleted = [];
     expect(await code(service.deleteExpense("e1", "u1"))).toBe("NOT_FOUND");
     expect(deleteExpense).toHaveBeenCalledTimes(1);
-    expect(executeWithRetry).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -124,14 +142,29 @@ describe("expenses service createExpense", () => {
 
   beforeEach(() => {
     ownerError = null;
+    lockError = null;
     assertFlockOwner.mockClear();
     createExpenseRepo.mockClear();
+    withUserWriteLock.mockClear();
   });
 
   test("another user's flock is NOT_FOUND and nothing is inserted", async () => {
     ownerError = new TRPCError({ code: "NOT_FOUND" });
     expect(await code(service.createExpense(input, "u2"))).toBe("NOT_FOUND");
-    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u2"]);
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u2", fakeTx]);
+    expect(createExpenseRepo).not.toHaveBeenCalled();
+  });
+
+  test("runs under the owner's lock: the check and the insert get its transaction", async () => {
+    await service.createExpense(input, "u1");
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(assertFlockOwner.mock.calls[0]).toEqual(["f1", "u1", fakeTx]);
+    expect(createExpenseRepo.mock.calls[0]?.[0]).toBe(fakeTx);
+  });
+
+  test("a refused lock is FORBIDDEN and nothing is inserted", async () => {
+    lockError = forbidden();
+    expect(await code(service.createExpense(input, "u1"))).toBe("FORBIDDEN");
     expect(createExpenseRepo).not.toHaveBeenCalled();
   });
 
@@ -149,15 +182,29 @@ describe("expenses service updateExpense", () => {
 
   beforeEach(() => {
     updated = [updatedRow];
+    lockError = null;
     updateExpenseRepo.mockClear();
     executeWithRetry.mockClear();
+    withUserWriteLock.mockClear();
   });
 
   test("another user's expense or a missing id is NOT_FOUND, without a retry", async () => {
     updated = [];
     expect(await code(service.updateExpense(input, "u1"))).toBe("NOT_FOUND");
     expect(updateExpenseRepo).toHaveBeenCalledTimes(1);
-    expect(executeWithRetry).toHaveBeenCalledTimes(1);
+    expect(withUserWriteLock).toHaveBeenCalledTimes(1);
+  });
+
+  test("runs under the owner's lock: the owner-scoped update gets its transaction", async () => {
+    await service.updateExpense(input, "u1");
+    expect(withUserWriteLock.mock.calls[0]?.[1]).toBe("u1");
+    expect(updateExpenseRepo.mock.calls[0]?.[0]).toBe(fakeTx);
+  });
+
+  test("a refused lock is FORBIDDEN and nothing is updated", async () => {
+    lockError = forbidden();
+    expect(await code(service.updateExpense(input, "u1"))).toBe("FORBIDDEN");
+    expect(updateExpenseRepo).not.toHaveBeenCalled();
   });
 
   test("the repository gets ids, user and only the edit fields; empty memo is null", async () => {

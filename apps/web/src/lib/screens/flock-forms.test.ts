@@ -1,21 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { FlockBreed } from "@flocknerd/shared";
 import {
-  breedFormFrom,
   breedPhotoTarget,
   breedStillListed,
-  breedSubmission,
   createBreedSaveFlow,
   createUploadTracker,
   photoGate,
   createSubmitGuard,
-  editYearText,
   flockFormFrom,
   flockSubmission,
-  flockTypeChoices,
   imageFileError,
   imageUploadPath,
-  type BreedFormState,
   type BreedSaveState,
 } from "./flock-forms";
 
@@ -56,20 +51,6 @@ describe("imageUploadPath", () => {
     expect(imageUploadPath("u1", "f1", { type: "image/png" })).toBe("uploads/u1/f1.png");
     expect(imageUploadPath("u1", "f1", { type: "image/gif" })).toBe("uploads/u1/f1.gif");
     expect(imageUploadPath("u1", "breed-draft-d1", { type: "image/webp" })).toBe("uploads/u1/breed-draft-d1.webp");
-  });
-});
-
-describe("flockTypeChoices", () => {
-  test("the standard types for a known, empty or missing stored type", () => {
-    const standard = flockTypeChoices(null).map((t) => t.value);
-    expect(standard).toEqual(["chickens", "ducks", "quail", "other"]);
-    expect(flockTypeChoices("").map((t) => t.value)).toEqual(standard);
-    expect(flockTypeChoices("ducks").map((t) => t.value)).toEqual(standard);
-  });
-  test("an unknown stored type is an extra chip, labelled as stored", () => {
-    const choices = flockTypeChoices("Backyard flock");
-    expect(choices).toHaveLength(5);
-    expect(choices[4]).toEqual({ value: "Backyard flock", label: "Backyard flock" });
   });
 });
 
@@ -121,155 +102,6 @@ describe("flockFormFrom / flockSubmission", () => {
       error: "long",
     });
     expect(flockSubmission({ name: "x".repeat(255), description: "y".repeat(255), type: "chickens" }, f, null).ok).toBe(true);
-  });
-});
-
-describe("breedFormFrom / editYearText / breedSubmission", () => {
-  const NEW: BreedFormState = {
-    name: "",
-    breed: " Barred Rock ",
-    description: "",
-    countText: "5",
-    yearText: "256",
-    yearEdited: true,
-  };
-
-  test("a new breed starts empty", () => {
-    expect(breedFormFrom()).toEqual({
-      name: "",
-      breed: "",
-      description: "",
-      countText: "",
-      yearText: "",
-      yearEdited: false,
-    });
-  });
-
-  test("an existing breed prefills eggs per year", () => {
-    expect(breedFormFrom(breed())).toEqual({
-      name: "Henrietta",
-      breed: "Barred Rock",
-      description: "Calm",
-      countText: "4",
-      yearText: "256",
-      yearEdited: false,
-    });
-  });
-
-  test("a new breed creates without an imageUrl key", () => {
-    const r = breedSubmission(NEW, null, "f1", null);
-    expect(r).toEqual({
-      ok: true,
-      input: { name: "", breed: "Barred Rock", description: "", count: 5, averageProduction: 256 / 365, flockId: "f1" },
-    });
-    expect(r.ok && "imageUrl" in r.input).toBe(false);
-  });
-
-  test("a new breed with an upload sends it", () => {
-    const r = breedSubmission(NEW, null, "f1", "https://firebasestorage.googleapis.com/u");
-    expect(r.ok && (r.input as { imageUrl?: string }).imageUrl).toBe("https://firebasestorage.googleapis.com/u");
-  });
-
-  test("a new breed parses its field even when untouched", () => {
-    const r = breedSubmission({ ...NEW, yearText: "250–300", yearEdited: false }, null, "f1", null);
-    expect(r.ok && r.input.averageProduction).toBe(275 / 365);
-  });
-
-  test("an edit with the name cleared sends null and keeps the stored photo", () => {
-    const b = breed();
-    const r = breedSubmission({ ...breedFormFrom(b), name: "  " }, b, "f1", null);
-    expect(r.ok && r.input).toEqual({
-      id: "b1",
-      name: null,
-      breed: "Barred Rock",
-      description: "Calm",
-      count: 4,
-      averageProduction: 0.7,
-      imageUrl: "https://firebasestorage.googleapis.com/b",
-      flockId: "f1",
-    });
-  });
-
-  test("an edit with an upload sends the uploaded URL", () => {
-    const b = breed();
-    const r = breedSubmission(breedFormFrom(b), b, "f1", "https://firebasestorage.googleapis.com/new");
-    expect(r.ok && (r.input as { imageUrl: string }).imageUrl).toBe("https://firebasestorage.googleapis.com/new");
-  });
-
-  test("hens must be a whole number of up to three digits", () => {
-    for (const countText of ["", "-1", "2.5", "1000", "abc"]) {
-      expect(breedSubmission({ ...NEW, countText }, null, "f1", null)).toEqual({ ok: false, error: "count" });
-    }
-    const r = breedSubmission({ ...NEW, countText: "0" }, null, "f1", null);
-    expect(r.ok && r.input.count).toBe(0);
-  });
-
-  test("bad eggs per year is a rate error", () => {
-    for (const yearText of ["", "abc", "400", "300–250"]) {
-      expect(breedSubmission({ ...NEW, yearText }, null, "f1", null)).toEqual({ ok: false, error: "rate" });
-    }
-  });
-
-  test("an untouched field keeps the stored rate exactly", () => {
-    for (const [rate, shown] of [
-      [0.7, "256"],
-      [0.55, "201"],
-      [5, "1825"],
-    ] as const) {
-      const b = breed({ averageProduction: rate });
-      const form = breedFormFrom(b);
-      expect(form.yearText).toBe(shown);
-      const r = breedSubmission(form, b, "f1", null);
-      expect(r.ok && r.input.averageProduction).toBe(rate);
-    }
-  });
-
-  test("adding only spaces does not count as an edit", () => {
-    const b = breed();
-    const form = editYearText(breedFormFrom(b), "256 ", "256");
-    expect(form.yearText).toBe("256 ");
-    expect(form.yearEdited).toBe(false);
-    const r = breedSubmission(form, b, "f1", null);
-    expect(r.ok && r.input.averageProduction).toBe(0.7);
-  });
-
-  test("a changed value is parsed", () => {
-    const b = breed();
-    const r = breedSubmission(editYearText(breedFormFrom(b), "260", "256"), b, "f1", null);
-    expect(r.ok && r.input.averageProduction).toBe(260 / 365);
-  });
-
-  test("deleting and retyping the same value counts as edited (sticky)", () => {
-    const b = breed();
-    const cleared = editYearText(breedFormFrom(b), "", "256");
-    expect(cleared.yearEdited).toBe(true);
-    const back = editYearText(cleared, "256", "256");
-    expect(back.yearEdited).toBe(true);
-    const r = breedSubmission(back, b, "f1", null);
-    expect(r.ok && r.input.averageProduction).toBe(256 / 365);
-  });
-
-  test("a legacy over-range rate is kept untouched but refused once retyped", () => {
-    const b = breed({ averageProduction: 5 });
-    const form = breedFormFrom(b);
-    const kept = breedSubmission(form, b, "f1", null);
-    expect(kept.ok && kept.input.averageProduction).toBe(5);
-    const retyped = editYearText(editYearText(form, "", "1825"), "1825", "1825");
-    expect(breedSubmission(retyped, b, "f1", null)).toEqual({ ok: false, error: "rate" });
-  });
-
-  test("the breed is required", () => {
-    expect(breedSubmission({ ...NEW, breed: "" }, null, "f1", null)).toEqual({ ok: false, error: "breed" });
-    expect(breedSubmission({ ...NEW, breed: "   " }, null, "f1", null)).toEqual({ ok: false, error: "breed" });
-  });
-
-  test("text fields over 255 characters are refused", () => {
-    expect(breedSubmission({ ...NEW, name: "x".repeat(256) }, null, "f1", null)).toEqual({ ok: false, error: "long" });
-    expect(breedSubmission({ ...NEW, breed: "x".repeat(256) }, null, "f1", null)).toEqual({ ok: false, error: "long" });
-    expect(breedSubmission({ ...NEW, description: "x".repeat(256) }, null, "f1", null)).toEqual({
-      ok: false,
-      error: "long",
-    });
   });
 });
 

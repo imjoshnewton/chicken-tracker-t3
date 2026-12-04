@@ -37,6 +37,10 @@ mock.module("./Provider", () => ({ TrpcProvider: () => null }));
 mock.module("@lib/db", () => ({ db: {}, sql: {} }));
 mock.module("@lib/db/utils", () => ({
   withTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({}),
+  // The service's writes import the user lock, which needs it; the layout only reads.
+  runTransaction: async () => {
+    throw new Error("the layout writes nothing");
+  },
 }));
 const getFlockStatesByUserId = mock(async (_db: unknown, _userId: string) => rows);
 // The layout reads flocks once; the legacy list read must not run alongside it.

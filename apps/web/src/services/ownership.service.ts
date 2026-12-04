@@ -1,6 +1,7 @@
 import * as ownershipRepo from "../data/ownership.repository";
 import { db } from "@lib/db";
 import { TRPCError } from "@trpc/server";
+import type { DBOrTx } from "@lib/db/types";
 import { assertFlockOwner } from "./flocks.service";
 
 /**
@@ -10,19 +11,20 @@ import { assertFlockOwner } from "./flocks.service";
  */
 
 /** A breed is owned through its flock. */
-export const assertBreedOwner = async (breedId: string, userId: string): Promise<void> => {
-  const found = await ownershipRepo.getBreedRef(db, breedId);
+export const assertBreedOwner = async (breedId: string, userId: string, dbOrTx: DBOrTx = db): Promise<void> => {
+  const found = await ownershipRepo.getBreedRef(dbOrTx, breedId);
   if (!found) {
     throw new TRPCError({ code: "NOT_FOUND" });
   }
-  await assertFlockOwner(found.flockId, userId);
+  await assertFlockOwner(found.flockId, userId, dbOrTx);
 };
 
 export const assertNotificationOwner = async (
   notificationId: string,
   userId: string,
+  dbOrTx: DBOrTx = db,
 ): Promise<void> => {
-  const found = await ownershipRepo.getNotificationRef(db, notificationId);
+  const found = await ownershipRepo.getNotificationRef(dbOrTx, notificationId);
   if (!found || found.userId !== userId) {
     throw new TRPCError({ code: "NOT_FOUND" });
   }
