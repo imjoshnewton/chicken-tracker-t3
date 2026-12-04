@@ -8,7 +8,7 @@
  *     bun test src/services/tasks.service.integration.test.ts
  * It seeds its own user, flock and tasks tagged with a run id and removes them afterwards.
  */
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 
 type Service = typeof import("./tasks.service");
 type Repo = typeof import("../data/tasks.repository");
@@ -120,6 +120,10 @@ describe.skipIf(!Bun.env.E2E_NEON_BRANCH_ID)("tasks.service on the E2E branch", 
     await db.delete(schema.flock).where(eq(schema.flock.id, flockId));
     await db.delete(schema.user).where(eq(schema.user.id, userId));
   });
+
+  // Completion time is pinned: a successor is its chore's first scheduled time after completion.
+  beforeEach(() => setSystemTime(new Date("2026-12-03T06:00:00.000Z")));
+  afterEach(() => setSystemTime());
 
   test("a daily chore completed twice in sequence has one successor", async () => {
     expect(ready).toBe(true);
