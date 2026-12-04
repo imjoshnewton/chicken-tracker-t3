@@ -119,6 +119,12 @@ export async function setClerkSlot(
   return row;
 }
 
+/** Ids of every flock the user owns (deleted or not). */
+export async function findOwnedFlockIds(dbOrTx: DBOrTx, userId: string): Promise<string[]> {
+  const rows = await dbOrTx.select({ id: flock.id }).from(flock).where(eq(flock.userId, userId));
+  return rows.map((r) => r.id);
+}
+
 /**
  * The deletes that remove everything a user owns, in order: rows of the user's flocks (deleted or not),
  * then rows keyed on the user, then the flocks themselves. Flocks are deleted only here.

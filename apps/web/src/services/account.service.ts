@@ -6,8 +6,9 @@
  *     and every provisioning run refuses it, and the linked Clerk ids on the row are frozen.
  *  3. The linked Clerk users are deleted (the caller's last), holding the user lock, so two attempts serialize.
  *     A user Clerk no longer has counts as deleted.
- *  4. The bucket cleanup marker is written. Without it the database rows stay (the tombstone keeps them
- *     refused), so the photos can always be found again.
+ *  4. The bucket cleanup marker is written, naming the upload prefixes and each owned flock's summary images
+ *     (the flock ids are only known while the rows exist). Without it the database rows stay (the tombstone
+ *     keeps them refused), so the objects can always be found again.
  *  5. One transaction deletes everything the user owns and the user row.
  *  6. The photos under the marker's prefixes are swept; failures are only logged (the finisher retries).
  */
@@ -27,6 +28,7 @@ import { AppleRevokeError, appleRevoker as defaultAppleRevoker, type AppleRevoke
 import { photoStore as defaultPhotoStore, type PhotoStore } from "@lib/firebase-admin";
 import {
   deleteTombstonedUser,
+  findOwnedFlockIds,
   findUserById,
   findUserForDeletion,
   markDeletionRequested,
@@ -76,9 +78,17 @@ export function linkedIds(row: Pick<AccountRow, "clerkId" | "secondaryClerkId">)
   return [...new Set([row.clerkId, row.secondaryClerkId].filter((id): id is string => !!id))];
 }
 
-/** Where a user's uploads can live: under the user id and under each linked Clerk id (the legacy forms). */
-export function prefixes(row: AccountRow): string[] {
-  return [`uploads/${row.id}/`, ...linkedIds(row).map((id) => `uploads/${id}/`)];
+/**
+ * Where a user's objects can live: uploads under the user id and under each linked Clerk id (the legacy
+ * forms), and the legacy exporter's month summaries, `summary-images/{flockId}{month}{year}.png`, for each
+ * flock the user owns. Flock ids are fixed-length cuids, so a flock's prefix matches only its own images.
+ */
+export function prefixes(row: AccountRow, flockIds: readonly string[] = []): string[] {
+  return [
+    `uploads/${row.id}/`,
+    ...linkedIds(row).map((id) => `uploads/${id}/`),
+    ...flockIds.filter((id) => id.length > 0).map((id) => `summary-images/${id}`),
+  ];
 }
 
 const failed = (cause?: unknown) =>
@@ -148,15 +158,20 @@ export function createAccountService(deps: AccountDeps) {
     return found && isMarker(found.value) ? found.value : null;
   }
 
-  /** Writes (or refreshes) the cleanup marker, keeping an existing marker's fields. Throws `MarkerError`. */
+  /**
+   * Writes (or refreshes) the cleanup marker, keeping an existing marker's fields. Runs while the user row (and
+   * so its flocks) still exists; the row is tombstoned, so no flock can be added after the read. Throws
+   * `MarkerError`.
+   */
   async function writeMarker(row: AccountRow): Promise<DeletionMarker> {
     try {
       const store = await deps.photoStore();
       if (!store) throw new Error("No photo bucket configured");
+      const flockIds = await findOwnedFlockIds(db, row.id);
       const existing = await readMarker(store, row.id);
       const marker: DeletionMarker = {
         userId: row.id,
-        prefixes: [...new Set([...(existing?.prefixes ?? []), ...prefixes(row)])],
+        prefixes: [...new Set([...(existing?.prefixes ?? []), ...prefixes(row, flockIds)])],
         deletedAt: existing?.deletedAt ?? null,
         lastSweptAt: existing?.lastSweptAt ?? null,
       };

@@ -166,6 +166,14 @@ describe("runAccountFinisher: photo re-sweeps", () => {
     expect(result.swept).toBe(1);
   });
 
+  test("a marker naming flocks' summary images: the re-sweep removes those prefixes too", async () => {
+    put(marker("u1", { deletedAt: ago(16 * MIN), prefixes: ["uploads/u1/", "summary-images/f1", "summary-images/f2"] }));
+    const result = await runAccountFinisher(deps());
+    expect(deletedPrefixes).toEqual(["uploads/u1/", "summary-images/f1", "summary-images/f2"]);
+    expect(get("u1")?.lastSweptAt).toBe(NOW.toISOString());
+    expect(result.swept).toBe(1);
+  });
+
   test("deleted 10 minutes ago and never swept: not yet", async () => {
     put(marker("u1", { deletedAt: ago(10 * MIN) }));
     await runAccountFinisher(deps());

@@ -109,7 +109,15 @@ const deleteTombstonedUser = mock(async (dbOrTx: unknown, userId: string) => {
 
 mock.module("@lib/db", () => ({ db: ROOT_DB, sql: {} }));
 mock.module("../data/user-lock", () => ({ withClerkIdentityLock, withUserLock }));
+// The flocks each user owns (deleted or not), for the summary-image prefixes.
+const ownedFlocks = new Map<string, string[]>();
+const findOwnedFlockIds = mock(async (_dbOrTx: unknown, userId: string) => {
+  // Gone with the final transaction's flock delete.
+  return rows.has(userId) ? (ownedFlocks.get(userId) ?? []) : [];
+});
+
 mock.module("../data/account.repository", () => ({
+  findOwnedFlockIds,
   findUserForDeletion,
   findUserById,
   markDeletionRequested,
@@ -209,6 +217,7 @@ const wrote = () => events.filter((e) => /^(tombstone|clerk:|child|deleteUserRow
 
 beforeEach(() => {
   rows.clear();
+  ownedFlocks.clear();
   objects.clear();
   clerkUsers.clear();
   clerkFails.clear();
@@ -286,6 +295,31 @@ describe("deleteAccount", () => {
       lastSweptAt: NOW.toISOString(),
     });
     expect(store.deletePrefix.mock.calls.map((c) => c[0])).toEqual(["uploads/u1/", "uploads/c1/", "uploads/c2/"]);
+  });
+
+  test("the marker names each owned flock's summary images, written before the flocks are deleted, and the sweep removes them", async () => {
+    seed({ id: "u1", clerkId: "c1" });
+    ownedFlocks.set("u1", ["f1", "f2"]);
+    expect(await service.deleteAccount("c1", {})).toEqual({ revocation: "not-apple", completion: "done" });
+    const markers = events.filter((e) => e.startsWith("marker:")).map((e) => JSON.parse(e.slice(7)));
+    expect(markers[0]?.prefixes).toEqual(["uploads/u1/", "uploads/c1/", "summary-images/f1", "summary-images/f2"]);
+    expect(indexOf("marker:")).toBeLessThan(indexOf("child8"));
+    expect(store.deletePrefix.mock.calls.map((c) => c[0])).toEqual([
+      "uploads/u1/",
+      "uploads/c1/",
+      "summary-images/f1",
+      "summary-images/f2",
+    ]);
+  });
+
+  test("the flock lookup failing is a marker failure: no final transaction, the tombstone stays, scheduled", async () => {
+    seed({ id: "u1", clerkId: "c1" });
+    findOwnedFlockIds.mockImplementationOnce(async () => {
+      throw new Error("db down");
+    });
+    expect(await service.deleteAccount("c1", {})).toEqual({ revocation: "not-apple", completion: "scheduled" });
+    expect(indexOf("child0")).toBe(-1);
+    expect(rows.get("u1")?.deletionRequestedAt).toBeTruthy();
   });
 
   test("the marker is written before the final transaction, and deletedAt is set after it", async () => {
