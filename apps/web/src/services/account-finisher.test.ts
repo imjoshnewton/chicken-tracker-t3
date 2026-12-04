@@ -41,7 +41,7 @@ const get = (userId: string) => objects.get(path(userId)) as Marker | undefined;
 const store = {
   bucket: "b",
   stat: async () => null,
-  setDownloadToken: async () => {},
+  setDownloadToken: async (_path: string, token: string) => token,
   deletePrefix: async (prefix: string) => {
     if (failingPrefixes.has(prefix)) throw new Error("storage unavailable");
     deletedPrefixes.push(prefix);

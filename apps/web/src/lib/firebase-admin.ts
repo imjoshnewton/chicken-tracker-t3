@@ -47,8 +47,21 @@ export type PhotoBucket = {
       extensionHeaders: Record<string, string>;
     }): Promise<[string]>;
     exists(): Promise<[boolean]>;
-    getMetadata(): Promise<[{ size?: string | number; contentType?: string }, ...unknown[]]>;
-    setMetadata(metadata: { metadata: Record<string, string> }): Promise<unknown>;
+    getMetadata(): Promise<
+      [
+        {
+          size?: string | number;
+          contentType?: string;
+          metageneration?: string | number;
+          metadata?: Record<string, string | null | undefined>;
+        },
+        ...unknown[],
+      ]
+    >;
+    setMetadata(
+      metadata: { metadata: Record<string, string> },
+      options?: { ifMetagenerationMatch?: string | number },
+    ): Promise<unknown>;
     save(data: string, opts: { contentType: string; resumable: false }): Promise<unknown>;
     download(): Promise<[Buffer]>;
     delete(opts: { ignoreNotFound: true }): Promise<unknown>;
@@ -105,10 +118,13 @@ export type PhotoStore = {
   /** The object's stored size and content type, or null when there is no such object. */
   stat(path: string): Promise<StoredPhoto | null>;
   /**
-   * Sets the Firebase download token through the JSON API, so the metadata key is stored exactly as
-   * `firebaseStorageDownloadTokens` whatever happened to the upload's headers.
+   * Gives the object a Firebase download token and resolves the token in effect, which is the one to serve.
+   * Idempotent: a token already on the object (under the exact `firebaseStorageDownloadTokens` key) is reused.
+   * Otherwise `token` is written through the JSON API, so the key is stored exactly whatever happened to the
+   * upload's headers, guarded by the metageneration just read. A slower, older call therefore can't overwrite
+   * a token a later call already set: its write is refused, and it resolves the token that won.
    */
-  setDownloadToken(path: string, token: string): Promise<void>;
+  setDownloadToken(path: string, token: string): Promise<string>;
   /** Deletes every object under the prefix (continuing past individual failures, then rejecting). */
   deletePrefix(prefix: string): Promise<void>;
   /** Writes `value` as a JSON object at the path, replacing any object there. */
@@ -118,6 +134,16 @@ export type PhotoStore = {
   /** Deletes the object; a missing one is not an error. */
   deleteObject(path: string): Promise<void>;
 };
+
+/** The first Firebase download token in custom metadata (Firebase keeps a comma-separated list), if any. */
+function firstDownloadToken(metadata: Record<string, string | null | undefined> | undefined): string | null {
+  const first = metadata?.firebaseStorageDownloadTokens?.split(",")[0]?.trim();
+  return first ? first : null;
+}
+
+/** A GCS precondition failure (HTTP 412). */
+const isPreconditionFailed = (error: unknown) =>
+  typeof error === "object" && error !== null && (error as { code?: unknown }).code === 412;
 
 /** A photo store over the configured bucket; null when no bucket is configured. */
 export function createPhotoStore(getBucket: () => Promise<PhotoBucket | null>): () => Promise<PhotoStore | null> {
@@ -135,7 +161,23 @@ export function createPhotoStore(getBucket: () => Promise<PhotoBucket | null>): 
         return { size, contentType: typeof metadata.contentType === "string" ? metadata.contentType : "" };
       },
       setDownloadToken: async (path, token) => {
-        await bucket.file(path).setMetadata({ metadata: { firebaseStorageDownloadTokens: token } });
+        const file = bucket.file(path);
+        const [current] = await file.getMetadata();
+        const existing = firstDownloadToken(current.metadata);
+        if (existing) return existing;
+        const precondition =
+          current.metageneration === undefined ? undefined : { ifMetagenerationMatch: current.metageneration };
+        try {
+          await file.setMetadata({ metadata: { firebaseStorageDownloadTokens: token } }, precondition);
+          return token;
+        } catch (error) {
+          if (!isPreconditionFailed(error)) throw error;
+          // Another call wrote first: serve its token.
+          const [after] = await file.getMetadata();
+          const winner = firstDownloadToken(after.metadata);
+          if (winner) return winner;
+          throw error;
+        }
       },
       deletePrefix: async (prefix) => {
         await bucket.deleteFiles({ prefix, force: true });

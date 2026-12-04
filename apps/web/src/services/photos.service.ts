@@ -120,8 +120,8 @@ const isUploadedImage = (stored: StoredPhoto, ext: string) =>
 /**
  * Finishes an upload made through `createBreedPhotoUpload`: re-checks the flock and breed (under the caller's lock), accepts only a path
  * inside the caller's own prefix for them, checks the object is there within the limits, then sets a fresh
- * download token on it through the Admin SDK (bounded by `STORAGE_TIMEOUT_MS`) and returns the URL that token
- * serves. The token set by the upload's header is not relied on.
+ * download token on it through the Admin SDK (bounded by `STORAGE_TIMEOUT_MS`; idempotent, see
+ * `PhotoStore.setDownloadToken`) and returns the URL the token in effect serves. The token set by the upload's header is not relied on.
  */
 export const confirmBreedPhotoUpload = async (
   input: { flockId: string; breedId?: string; path: string },
@@ -148,13 +148,15 @@ export const confirmBreedPhotoUpload = async (
     throw unavailable();
   }
 
-  const token = crypto.randomUUID();
+  const offered = crypto.randomUUID();
   const photoStoreHandle = store;
-  // Under the lock again, so a deletion requested since the check refuses the new token.
-  await withUserWriteLock(db, userId, async () => {
+  // Under the lock again, so a deletion requested since the check refuses the new token. The store keeps a token
+  // already on the object, and a timed-out earlier attempt landing late can't replace this one's, so the URL
+  // returned here keeps working.
+  const token = await withUserWriteLock(db, userId, async () => {
     try {
-      await withTimeout("setDownloadToken", opts.storageTimeoutMs ?? STORAGE_TIMEOUT_MS, () =>
-        photoStoreHandle.setDownloadToken(input.path, token),
+      return await withTimeout("setDownloadToken", opts.storageTimeoutMs ?? STORAGE_TIMEOUT_MS, () =>
+        photoStoreHandle.setDownloadToken(input.path, offered),
       );
     } catch (error) {
       throw unavailable(error);

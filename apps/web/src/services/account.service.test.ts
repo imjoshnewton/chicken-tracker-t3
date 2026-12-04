@@ -161,7 +161,7 @@ let prefixDeleteFails = false;
 const store = {
   bucket: "b",
   stat: async () => null,
-  setDownloadToken: async () => {},
+  setDownloadToken: async (_path: string, token: string) => token,
   writeJson: mock(async (path: string, value: unknown) => {
     if (markerWriteFails) throw new Error("bucket down");
     events.push(`marker:${JSON.stringify(value)}`);

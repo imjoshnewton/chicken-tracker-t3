@@ -118,7 +118,7 @@ function fakeStore() {
     store: {
       bucket: "b",
       stat: async () => null,
-      setDownloadToken: async () => {},
+      setDownloadToken: async (_path: string, token: string) => token,
       writeJson: async (path: string, value: unknown) => {
         objects.set(path, structuredClone(value));
       },

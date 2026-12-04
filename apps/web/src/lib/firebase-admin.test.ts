@@ -154,13 +154,73 @@ describe("createPhotoStore", () => {
     expect(await store.stat("p")).toEqual({ size: Number.NaN, contentType: "" });
   });
 
-  test("setDownloadToken writes the Firebase token as custom metadata through the JSON API", async () => {
-    const { bucket, file, setMetadata } = fakeBucket();
+  test("setDownloadToken writes the Firebase token as custom metadata through the JSON API, guarded by the metageneration", async () => {
+    const { bucket, file, setMetadata } = fakeBucket({ metadata: { size: "1", metageneration: "3" } });
     const store = (await createPhotoStore(async () => bucket)())!;
-    await store.setDownloadToken("uploads/u1/x.jpg", "tok");
+    expect(await store.setDownloadToken("uploads/u1/x.jpg", "tok")).toBe("tok");
     expect(file.mock.calls.at(-1)?.[0]).toBe("uploads/u1/x.jpg");
     expect(setMetadata).toHaveBeenCalledTimes(1);
     expect(setMetadata.mock.calls[0]?.[0]).toEqual({ metadata: { firebaseStorageDownloadTokens: "tok" } });
+    expect((setMetadata.mock.calls[0] as unknown[])[1]).toEqual({ ifMetagenerationMatch: "3" });
+  });
+
+  test("setDownloadToken reuses a token already on the object and writes nothing", async () => {
+    const { bucket, setMetadata } = fakeBucket({
+      metadata: { metageneration: "2", metadata: { firebaseStorageDownloadTokens: "earlier,second" } },
+    });
+    const store = (await createPhotoStore(async () => bucket)())!;
+    expect(await store.setDownloadToken("p", "tok")).toBe("earlier");
+    expect(setMetadata).not.toHaveBeenCalled();
+  });
+
+  /** One object with GCS's metageneration precondition; each setMetadata waits for its own release. */
+  function racingObject() {
+    let meta: { metageneration: string; metadata: Record<string, string> } = { metageneration: "1", metadata: {} };
+    const releases: Array<() => void> = [];
+    const file = () => ({
+      exists: async (): Promise<[boolean]> => [true],
+      getMetadata: async () => [structuredClone(meta)] as [Record<string, unknown>],
+      setMetadata: (m: { metadata: Record<string, string> }, o?: { ifMetagenerationMatch?: string }) =>
+        new Promise<[unknown]>((resolve, reject) => {
+          releases.push(() => {
+            if (o?.ifMetagenerationMatch !== undefined && o.ifMetagenerationMatch !== meta.metageneration) {
+              reject(Object.assign(new Error("Precondition Failed"), { code: 412 }));
+              return;
+            }
+            meta = { metageneration: String(Number(meta.metageneration) + 1), metadata: { ...meta.metadata, ...m.metadata } };
+            resolve([{}]);
+          });
+        }),
+    });
+    const bucket = { name: "b", file } as unknown as PhotoBucket;
+    return { bucket, releases, token: () => meta.metadata.firebaseStorageDownloadTokens };
+  }
+
+  test("a stalled earlier write landing after a retry can't overwrite the retry's token", async () => {
+    const { bucket, releases, token } = racingObject();
+    const store = (await createPhotoStore(async () => bucket)())!;
+    // A reads the object and its write stalls (its caller has timed out and moved on).
+    const a = store.setDownloadToken("p", "tok-a");
+    await Bun.sleep(0);
+    // B, the retry, reads the same metageneration and its write lands first.
+    const b = store.setDownloadToken("p", "tok-b");
+    await Bun.sleep(0);
+    releases[1]!();
+    expect(await b).toBe("tok-b");
+    // A lands late: the precondition refuses it, and it reports the token that won.
+    releases[0]!();
+    expect(await a.catch(() => "rejected")).toBe("tok-b");
+    expect(token()).toBe("tok-b");
+  });
+
+  test("a write refused by the precondition with no token on the object rejects", async () => {
+    const getMetadata = mock(async () => [{ metageneration: "1", metadata: {} }] as [Record<string, unknown>]);
+    const setMetadata = mock(async () => {
+      throw Object.assign(new Error("Precondition Failed"), { code: 412 });
+    });
+    const bucket = { name: "b", file: () => ({ getMetadata, setMetadata }) } as unknown as PhotoBucket;
+    const store = (await createPhotoStore(async () => bucket)())!;
+    await expect(store.setDownloadToken("p", "tok")).rejects.toThrow("Precondition Failed");
   });
 });
 

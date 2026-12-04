@@ -33,8 +33,12 @@ let objects: Record<string, { size: number; contentType: string }> = {};
 let storeResult: "ok" | "null" | "throw" = "ok";
 let setTokenFails = false;
 const stat = mock(async (path: string) => objects[path] ?? null);
-const setDownloadToken = mock(async (_path: string, _token: string) => {
+// The token each object serves; the store keeps the first one set (it is idempotent) and resolves it.
+let storedTokens: Record<string, string> = {};
+const setDownloadToken = mock(async (path: string, token: string): Promise<string> => {
   if (setTokenFails) throw new Error("svc@proj.iam.gserviceaccount.com lacks storage.objects.update");
+  storedTokens[path] ??= token;
+  return storedTokens[path]!;
 });
 const photoStore = mock(async () => {
   if (storeResult === "throw") throw new Error("Failed to parse private key");
@@ -203,6 +207,7 @@ describe("confirmBreedPhotoUpload", () => {
     setTokenFails = false;
     stat.mockClear();
     setDownloadToken.mockClear();
+    storedTokens = {};
     photoStore.mockClear();
     withUserWriteLock.mockClear();
     refuseLockCall = null;
@@ -250,10 +255,34 @@ describe("confirmBreedPhotoUpload", () => {
     });
   });
 
-  test("each confirm sets its own token", async () => {
-    await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
-    await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+  test("each confirm offers its own token, and the URL carries the token the store says is in effect", async () => {
+    const first = await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    const second = await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
     expect(setDownloadToken.mock.calls[0]![1]).not.toBe(setDownloadToken.mock.calls[1]![1]);
+    expect(second.downloadUrl).toBe(first.downloadUrl);
+    expect(second.downloadUrl).toEndWith(`token=${storedTokens[breedPath]}`);
+  });
+
+  test("a timed-out request landing after its successful retry leaves the retry's URL valid", async () => {
+    // A's token write stalls past the timeout; B (the retry) completes; then A's write lands.
+    let landA!: () => void;
+    setDownloadToken.mockImplementationOnce(
+      (path: string, token: string) =>
+        new Promise<string>((resolve) => {
+          landA = () => {
+            storedTokens[path] ??= token;
+            resolve(storedTokens[path]!);
+          };
+        }),
+    );
+    const a = await code(
+      confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1", { storageTimeoutMs: 20 }),
+    );
+    expect(a.code).toBe("INTERNAL_SERVER_ERROR");
+    const b = await confirmBreedPhotoUpload({ flockId: "f1", breedId: "b1", path: breedPath }, "u1");
+    landA();
+    await Bun.sleep(0);
+    expect(b.downloadUrl).toEndWith(`token=${storedTokens[breedPath]}`);
   });
 
   test("a draft upload for a breed not saved yet is confirmed", async () => {
