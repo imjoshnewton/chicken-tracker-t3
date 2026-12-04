@@ -100,6 +100,36 @@ describe("provisionDecision", () => {
     expect(d.clerkUserExists).toHaveBeenCalledWith("c1");
   });
 
+  test("an email match for a Clerk user that no longer exists is refused, never linked", async () => {
+    const r = row({ clerkId: null });
+    const d = deps(undefined, r, false);
+    expect(await provisionDecision(tx, "c-deleted", "a@b.co", true, d)).toEqual({ kind: "refuse" });
+    expect(d.clerkUserExists).toHaveBeenCalledWith("c-deleted");
+    // The secondary slot too: a deleted account's late webhook must not attach to the replacement account.
+    const d2 = deps(undefined, row(), false);
+    expect(await provisionDecision(tx, "c-deleted", "a@b.co", true, d2)).toEqual({ kind: "refuse" });
+  });
+
+  test("an email match with both slots taken is refused when the Clerk user no longer exists", async () => {
+    const d = deps(undefined, row({ secondaryClerkId: "c-other" }), false);
+    expect(await provisionDecision(tx, "c-deleted", "a@b.co", true, d)).toEqual({ kind: "refuse" });
+  });
+
+  test("a link checks that the Clerk user exists before deciding", async () => {
+    const d = deps(undefined, row({ clerkId: null }));
+    await provisionDecision(tx, "c1", "a@b.co", true, d);
+    expect(d.clerkUserExists).toHaveBeenCalledTimes(1);
+    expect(d.clerkUserExists).toHaveBeenCalledWith("c1");
+  });
+
+  test("a Clerk existence check that fails (timeout) rejects: no decision, nothing linked", async () => {
+    const d = deps(undefined, row({ clerkId: null }));
+    d.clerkUserExists.mockImplementationOnce(async () => {
+      throw new Error("Clerk getUser timed out");
+    });
+    await expect(provisionDecision(tx, "c1", "a@b.co", true, d)).rejects.toThrow("timed out");
+  });
+
   test("otherwise insert; no email skips the email lookup", async () => {
     expect(await provisionDecision(tx, "c1", "a@b.co", true, deps(undefined, undefined))).toEqual({ kind: "insert" });
     const d = deps(undefined, undefined);

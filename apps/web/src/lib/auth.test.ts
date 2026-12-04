@@ -99,7 +99,9 @@ mock.module("../data/account.repository", () => ({
     return r;
   },
 }));
-mock.module("@lib/clerk-admin", () => ({ clerkAdmin: { exists: async () => true } }));
+// Which Clerk ids Clerk no longer has (deleted accounts).
+let deletedInClerk = new Set<string>();
+mock.module("@lib/clerk-admin", () => ({ clerkAdmin: { exists: async (id: string) => !deletedInClerk.has(id) } }));
 
 const { currentUsr } = await import("./auth");
 const { requireUserId } = await import("../actions/require-user");
@@ -131,6 +133,7 @@ beforeEach(() => {
   writes.length = 0;
   lockLog.length = 0;
   clerkLocks = [];
+  deletedInClerk = new Set();
 });
 
 describe("currentUsr fast path", () => {
@@ -203,5 +206,17 @@ describe("currentUsr provisioning (under the Clerk identity lock)", () => {
     expect(lockLog.map((e) => e.what)).toContain("decision");
     expect(lockLog.at(-1)?.what).toBe("insert");
     expect(usr.clerkId).toBe("clerk_new");
+  });
+  test("a deleted Clerk identity whose email now belongs to a replacement account is refused; that row is untouched", async () => {
+    clerkUser = signIn("verified", "clerk_deleted");
+    deletedInClerk.add("clerk_deleted");
+    const replacement = row({ id: "u_replacement", clerkId: "clerk_owner", secondaryClerkId: null });
+    rows = [replacement];
+    const before = { ...replacement };
+    const usr = await currentUsr();
+    expect(writes).toEqual([]);
+    expect(rows).toEqual([before]);
+    expect(usr.id).toBe("clerk_deleted");
+    expect("clerkId" in usr).toBe(false);
   });
 });

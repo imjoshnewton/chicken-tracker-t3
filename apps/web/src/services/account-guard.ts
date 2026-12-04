@@ -47,9 +47,9 @@ const defaultProvisionDeps: ProvisionDeps<UserRow> = {
  * What signing in with `clerkId` may do to the database. Call it only inside
  * `withClerkIdentityLock(tx, [clerkId])`, so deletion and a second provisioning run can't interleave.
  *  1. A row already holds the Clerk id: `existing`, or `refuse` when it is tombstoned.
- *  2. A row has the email: tombstoned → `refuse`; live and the email verified → `link` into its first free
- *     slot, or `existing` (no write) when both slots are taken; live but unverified → `refuse` (an insert would
- *     collide with the unique email index).
+ *  2. A row has the email: tombstoned → `refuse`; live but unverified → `refuse` (an insert would collide with
+ *     the unique email index); Clerk no longer has the user → `refuse`; otherwise `link` into its first free
+ *     slot, or `existing` (no write) when both slots are taken.
  *  3. Clerk no longer has the user (deleted mid-flight) → `refuse`.
  *  4. Otherwise `insert`.
  */
@@ -67,6 +67,9 @@ export async function provisionDecision<R extends ProvisionRow = UserRow>(
     const byEmail = await deps.findUserByEmail(tx, email);
     if (byEmail) {
       if (isTombstoned(byEmail) || !emailVerified) return { kind: "refuse" };
+      // A late webhook (or a stale session) for a deleted account must never attach to the live account that
+      // now has its email: the identity has to still exist in Clerk before any email match counts.
+      if (!(await deps.clerkUserExists(clerkId))) return { kind: "refuse" };
       const slot = freeSlot(byEmail);
       return slot ? { kind: "link", row: byEmail, slot } : { kind: "existing", row: byEmail };
     }
