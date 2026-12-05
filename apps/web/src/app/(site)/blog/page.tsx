@@ -2,35 +2,9 @@ import Link from "next/link";
 import { getAllPosts } from "@lib/blog";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "Blog - FlockNerd",
-  description:
-    "Tips, guides, and stories about backyard chicken keeping and egg production.",
-  openGraph: {
-    title: "Blog - FlockNerd",
-    description:
-      "Tips, guides, and stories about backyard chicken keeping and egg production.",
-    url: "https://flocknerd.com/blog",
-    siteName: "FlockNerd",
-    type: "website",
-    images: [
-      {
-        url: "https://flocknerd.com/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "FlockNerd — Egg-ceptional Insights",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Blog - FlockNerd",
-    description:
-      "Tips, guides, and stories about backyard chicken keeping and egg production.",
-    images: ["https://flocknerd.com/og-image.png"],
-    site: "@imjoshnewton",
-  },
-};
+import { blogSeo, pageMetadata } from "@lib/seo";
+
+export const metadata: Metadata = pageMetadata(blogSeo);
 
 function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString("en-US", {
@@ -45,9 +19,14 @@ export default function BlogIndex() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
-      <h1 className="mb-8 text-3xl font-bold text-primary sm:text-4xl">
-        Blog
+      <h1 className="mb-2 text-3xl font-bold text-primary sm:text-4xl">
+        Backyard chicken keeping blog
       </h1>
+      <p className="mb-8 text-lg text-gray-600">
+        Tips and guides on keeping backyard chickens and tracking egg
+        production, from the chicken keeper who makes FlockNerd, a free egg and
+        flock tracker.
+      </p>
       <div className="space-y-8">
         {posts.map((post) => (
           <article
