@@ -8,11 +8,20 @@ import expenses from "../../../public/track-expenses.png";
 import PWAExample from "./PWAExample";
 import LearnMoreButton from "./LearnMoreButton";
 import { Button } from "@components/ui/button";
+import type { Metadata } from "next";
+
+import { homeSeo, pageMetadata, softwareApplicationJsonLd } from "@lib/seo";
+
+export const metadata: Metadata = pageMetadata(homeSeo);
 
 const Home = () => {
   return (
     <>
       <main className="justify-cente flex min-h-screen flex-col items-center p-0">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareApplicationJsonLd) }}
+        />
         <section className="relative flex h-auto w-full flex-col items-center justify-center py-36 lg:h-[75vh]">
           <div className="flex max-w-5xl flex-col items-center justify-center gap-0 text-white">
             <Image
@@ -40,7 +49,7 @@ const Home = () => {
               className="animate__animated animate__fadeInUp z-0 mb-6  text-3xl lg:text-6xl"
               style={{ animationDelay: "0.15s" }}
             >
-              Welcome to FlockNerd!
+              Chicken egg tracker for backyard flocks
             </h1>
             {/* </MotionDiv> */}
             {/* <MotionDiv delay={0.3}> */}
@@ -51,9 +60,11 @@ const Home = () => {
               className="animate__animated animate__fadeInUp z-0 mb-4 max-w-3xl px-3  text-center lg:px-0"
               style={{ animationDelay: "0.3s" }}
             >
-              Are you a backyard chicken, duck, or quail farmer looking to track
-              egg production and expenses for your flock? Look no further.
-              FlockNerd is the perfect app for you.
+              FlockNerd is a free egg tracker for people who keep chickens,
+              ducks, or quail at home. Log each day&apos;s eggs, record feed and
+              other costs, keep a profile for each breed in your flock, and see
+              which coop chores are due today. Your counts turn into trends, so a drop in laying
+              shows up early instead of getting lost in a spreadsheet.
             </p>
             {/* </MotionDiv> */}
             {/* <MotionDiv delay={0.45}> */}
