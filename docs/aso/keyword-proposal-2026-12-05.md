@@ -56,7 +56,7 @@ Other storefronts:
 | Blog H1 | Blog | Backyard chicken keeping blog |
 | Blog post `<title>` | `<post> - FlockNerd` | `<post> \| FlockNerd` (the post title already leads) |
 
-The shorter home title variant is "Chicken Egg Tracker: FlockNerd" (30 chars). The longer one is used on the web because a page title has room for about 60 characters, and "flock manager" has its own hint evidence.
+The App Store title is "FlockNerd: Chicken Egg Tracker" (30 chars). The longer keyword-first title is used on the web because a page title has room for about 60 characters, and "flock manager" has its own hint evidence.
 
 Home lead paragraph (replaces "Are you a backyard chicken, duck, or quail farmer... Look no further."):
 
@@ -64,23 +64,22 @@ Home lead paragraph (replaces "Are you a backyard chicken, duck, or quail farmer
 
 FlockNerd has breed profiles, not per-hen profiles, so the copy says "breed".
 
-## App Store, for the future native build (not written to App Store Connect)
+## App Store (live in App Store Connect)
 
-**Current state, read from App Store Connect:**
+**Current state, read from App Store Connect on 2026-12-06:**
 - App 6842557735 has one locale, en-US.
-- Name is "FlockNerd", with no subtitle and no keywords.
-- Version 1.0 is in Prepare for Submission with an empty description.
+- Version 1.0 is in Prepare for Submission.
 
-Per the task, this proposal lives in this doc only.
+On 2026-12-06 Josh chose the brand-first title "FlockNerd: Chicken Egg Tracker" (30 / 30). The earlier draft recommended "Chicken Egg Tracker: FlockNerd".
 
-| Field | Proposed | Chars |
+| Field | Live | Chars |
 |---|---|---|
-| Title | Chicken Egg Tracker: FlockNerd | 30 / 30 |
+| Title | FlockNerd: Chicken Egg Tracker | 30 / 30 |
 | Subtitle | Backyard Flock & Coop Chores | 28 / 30 |
 | Keywords | `poultry,hen,duck,quail,homestead,laying,log,expense,feed,counter,production,breed,keeper,manager` | 96 / 100 |
 
 **Keyword field rules checked:**
-- No word repeats the title or subtitle (chicken, egg, tracker, flocknerd, backyard, flock, coop, chores).
+- No word repeats the title or subtitle (flocknerd, chicken, egg, tracker, backyard, flock, coop, chores).
 - No plurals, no repeats, no spaces after commas.
 - No competitor brand names.
 
