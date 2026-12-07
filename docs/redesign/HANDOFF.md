@@ -1,5 +1,7 @@
 # FlockNerd redesign (mobile, web and iPad): handoff for Claude Code
 
+> **Superseded as a status report (2026-12-07).** This file is the design spec: mockups, tokens, and screen rules. The branch note and the "design material only" sentence below are out of date. Steps 1–6, the web phases, and the iPad layouts are on `main`. Read [docs/ROADMAP.md](../ROADMAP.md) before doing any suggested step. Do not branch from `redesign/homestead-mobile`.
+
 Branch: `redesign/homestead-mobile`. Do all of this work on this branch and open a PR into `main` when a phase is done. Do not commit to `main`.
 
 This branch currently adds design material only. No app behaviour has changed yet.

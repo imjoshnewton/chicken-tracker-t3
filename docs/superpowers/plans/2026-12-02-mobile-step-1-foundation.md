@@ -1,5 +1,7 @@
 # Mobile step 1 — theme, fonts, shared components, floating tab bar — Implementation Plan
 
+> **Status (2026-12-07): done.** On `main` (PR #13). The checkboxes below were the writing plan. Live status: [docs/ROADMAP.md](../../ROADMAP.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give the Expo app the Homestead foundation: shared tokens, a `useTheme()` hook with light/dark/system, the new fonts and stroke icons, a small component kit, and the floating tab bar, without yet replacing any screen.

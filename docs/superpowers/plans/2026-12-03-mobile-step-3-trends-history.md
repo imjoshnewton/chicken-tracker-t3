@@ -1,5 +1,7 @@
 # Mobile step 3: Trends and History — Implementation Plan
 
+> **Status (2026-12-07): done.** On `main` (PR #15). The checkboxes below were the writing plan. Live status: [docs/ROADMAP.md](../../ROADMAP.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add the Trends and History tabs for the current flock, and retire the old Logs and Expenses tabs.
