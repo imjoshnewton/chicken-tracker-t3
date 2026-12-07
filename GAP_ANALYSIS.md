@@ -1,5 +1,7 @@
 # Gap Analysis: chicken-tracker-t3 vs personal-compass Architecture
 
+> **Superseded.** The repository layer this file asks for is `apps/web/src/data/`. Do not treat the gaps below as open work. Current status: [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Reference Architecture (personal-compass)
 
 The personal-compass app follows a clean three-layer architecture:

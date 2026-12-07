@@ -1,5 +1,7 @@
 # FlockNerd Mobile App — Implementation Spec
 
+> **Superseded.** This spec tracked the February 2026 screen-for-screen port (four tabs, NativeWind, EAS, victory-native). The Homestead redesign replaced that structure. The checkboxes below are not the current app. Current status: [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Status Legend
 - [ ] Not started
 - [~] In progress

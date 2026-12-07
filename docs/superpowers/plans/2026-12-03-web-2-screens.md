@@ -1,5 +1,7 @@
 # Web 2: Today, Trends, History and the Add dialogs — Implementation Plan
 
+> **Status (2026-12-07): done.** On `main` (PR #19). The checkboxes below were the writing plan. Live status: [docs/ROADMAP.md](../../ROADMAP.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give the signed-in web app its three Homestead screens — Today at `/app`, Trends at `/app/trends` and History at `/app/history` — plus the 480 px Add expense / Add chore dialogs, swap the shell's primary nav to Today / Trends / History / Flock with a working Add button, redirect `/app/logs` and `/app/expenses` (308) to History, and fix the chore recurrence contract before the first new chore form ships.

@@ -1,5 +1,7 @@
 # Homestead redesign: design
 
+> **Status (2026-12-07): partly done.** Screen rules below still apply. Steps 1–6, the web PRs, and the iPad layouts are on `main`. Step 7 is not, except the iOS icon. Live status: [docs/ROADMAP.md](../../ROADMAP.md).
+
 Date: 2026-12-02
 Source of truth for screens and rules: `docs/redesign/HANDOFF.md` and the mockups under `docs/redesign/mockups/`. This document records the decisions made on top of the handoff and how the work is sequenced. Where this document is silent, follow the handoff.
 

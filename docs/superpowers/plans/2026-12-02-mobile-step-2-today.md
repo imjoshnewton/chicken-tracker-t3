@@ -1,5 +1,7 @@
 # Mobile step 2: current flock, Today, Add expense — Implementation Plan
 
+> **Status (2026-12-07): done.** On `main` (PR #14). The checkboxes below were the writing plan. Live status: [docs/ROADMAP.md](../../ROADMAP.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make logging today's eggs and ticking off chores the first screen of the app, for a flock the user chose, and add expenses from a bottom sheet.

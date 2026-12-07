@@ -1,5 +1,7 @@
 # Mobile step 4: Flock, Monthly summary, Notifications, Settings — Implementation Plan
 
+> **Status (2026-12-07): done.** On `main` (PR #17). The checkboxes below were the writing plan. Live status: [docs/ROADMAP.md](../../ROADMAP.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the old Flock, Notifications and Settings screens with the Homestead versions, add the Monthly summary, move Settings out of the tabs, and close the ownership gaps in the existing procedures these screens call.

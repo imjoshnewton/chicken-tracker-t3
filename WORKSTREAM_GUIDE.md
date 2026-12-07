@@ -1,5 +1,7 @@
 # Flock View Refactoring Workstreams
 
+> **Superseded.** The `workstream-1`, `workstream-2`, and `workstream-3` directories are not in this repo. Do not follow the steps below. Current status: [docs/ROADMAP.md](docs/ROADMAP.md).
+
 This project has been set up with 3 parallel workstreams to explore different approaches to refactoring the flock view component.
 
 ## Quick Start
