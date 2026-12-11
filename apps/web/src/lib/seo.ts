@@ -21,14 +21,14 @@ export interface PageSeo {
 export const homeSeo: PageSeo = {
   title: "Chicken Egg Tracker & Flock Manager | FlockNerd",
   description:
-    "Free chicken egg tracker for backyard flocks. Log daily eggs, feed and flock costs, breeds, and coop chores. For chickens, ducks, and quail.",
+    "Chicken egg tracker for backyard flocks. Log daily eggs, feed and flock costs, breeds, and coop chores. For chickens, ducks, and quail.",
   path: "/",
 };
 
 export const aboutSeo: PageSeo = {
   title: "Egg Tracker Built by a Chicken Keeper | About FlockNerd",
   description:
-    "FlockNerd is a free egg tracker for backyard flocks, made by one chicken keeper in Pennsylvania. Here is who makes it and why.",
+    "FlockNerd is an egg tracker for backyard flocks, made by one chicken keeper in Pennsylvania. Here is who makes it and why.",
   path: "/about",
 };
 
@@ -67,7 +67,7 @@ export function pageMetadata(seo: PageSeo): Metadata {
 /** For signed-in app pages and sign-in screens: keep them out of search results. */
 export const noIndex: Metadata["robots"] = { index: false, follow: false };
 
-/** schema.org SoftwareApplication data for the landing page. */
+/** schema.org SoftwareApplication data for the landing page. No price: FlockNerd will be paid later, so none is promised here. */
 export const softwareApplicationJsonLd = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
@@ -76,5 +76,4 @@ export const softwareApplicationJsonLd = {
   applicationCategory: "LifestyleApplication",
   operatingSystem: "Web",
   description: homeSeo.description,
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 } as const;

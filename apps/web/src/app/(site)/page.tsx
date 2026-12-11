@@ -60,7 +60,7 @@ const Home = () => {
               className="animate__animated animate__fadeInUp z-0 mb-4 max-w-3xl px-3  text-center lg:px-0"
               style={{ animationDelay: "0.3s" }}
             >
-              FlockNerd is a free egg tracker for people who keep chickens,
+              FlockNerd is an egg tracker for people who keep chickens,
               ducks, or quail at home. Log each day&apos;s eggs, record feed and
               other costs, keep a profile for each breed in your flock, and see
               which coop chores are due today. Your counts turn into trends, so a drop in laying

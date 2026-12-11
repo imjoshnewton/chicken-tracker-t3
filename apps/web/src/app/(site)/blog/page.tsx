@@ -24,7 +24,7 @@ export default function BlogIndex() {
       </h1>
       <p className="mb-8 text-lg text-gray-600">
         Tips and guides on keeping backyard chickens and tracking egg
-        production, from the chicken keeper who makes FlockNerd, a free egg and
+        production, from the chicken keeper who makes FlockNerd, an egg and
         flock tracker.
       </p>
       <div className="space-y-8">

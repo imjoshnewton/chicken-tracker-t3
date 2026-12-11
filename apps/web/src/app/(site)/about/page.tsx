@@ -13,7 +13,7 @@ export default function AboutPage() {
         About FlockNerd, the egg tracker built by a chicken keeper
       </h1>
       <p className="mb-10 text-lg text-tertiary font-medium">
-        FlockNerd is a free egg and flock tracker for people who keep
+        FlockNerd is an egg and flock tracker for people who keep
         chickens, ducks, or quail at home. One chicken keeper makes it, and
         this page explains why.
       </p>

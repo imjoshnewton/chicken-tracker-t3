@@ -40,8 +40,12 @@ describe("public page search copy", () => {
     expect(noIndex).toEqual({ index: false, follow: false });
   });
 
-  test("the landing page JSON-LD is a free SoftwareApplication", () => {
+  test("the landing page JSON-LD is a SoftwareApplication with no price", () => {
     expect(softwareApplicationJsonLd["@type"]).toBe("SoftwareApplication");
-    expect(softwareApplicationJsonLd.offers.price).toBe("0");
+    expect("offers" in softwareApplicationJsonLd).toBe(false);
+  });
+
+  test("no page copy promises the app is free", () => {
+    for (const seo of Object.values(pages)) expect(`${seo.title} ${seo.description}`).not.toMatch(/\bfree\b/i);
   });
 });

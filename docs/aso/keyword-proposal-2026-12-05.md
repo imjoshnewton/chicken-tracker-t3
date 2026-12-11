@@ -48,7 +48,7 @@ Other storefronts:
 | Page | Before | After |
 |---|---|---|
 | Home `<title>` | `FlockNerd - Egg-ceptional Insights` (also set by a hard-coded `<title>` tag) | `Chicken Egg Tracker & Flock Manager \| FlockNerd` (47 chars) |
-| Home description | Track your backyard flock's egg production, expenses, and health. Free for chicken, duck, and quail keepers. | Free chicken egg tracker for backyard flocks. Log daily eggs, feed and flock costs, breeds, and coop chores. For chickens, ducks, and quail. (140 chars) |
+| Home description | Track your backyard flock's egg production, expenses, and health. Free for chicken, duck, and quail keepers. | Chicken egg tracker for backyard flocks. Log daily eggs, feed and flock costs, breeds, and coop chores. For chickens, ducks, and quail. (135 chars) |
 | Home H1 | Welcome to FlockNerd! | Chicken egg tracker for backyard flocks |
 | About `<title>` | About - FlockNerd | Egg Tracker Built by a Chicken Keeper \| About FlockNerd (55) |
 | About H1 | About FlockNerd | About FlockNerd, the egg tracker built by a chicken keeper |
@@ -60,7 +60,7 @@ The App Store title is "FlockNerd: Chicken Egg Tracker" (30 chars). The longer k
 
 Home lead paragraph (replaces "Are you a backyard chicken, duck, or quail farmer... Look no further."):
 
-> FlockNerd is a free egg tracker for people who keep chickens, ducks, or quail at home. Log each day's eggs, record feed and other costs, keep a profile for each breed in your flock, and see which coop chores are due today. Your counts turn into trends, so a drop in laying shows up early instead of getting lost in a spreadsheet.
+> FlockNerd is an egg tracker for people who keep chickens, ducks, or quail at home. Log each day's eggs, record feed and other costs, keep a profile for each breed in your flock, and see which coop chores are due today. Your counts turn into trends, so a drop in laying shows up early instead of getting lost in a spreadsheet.
 
 FlockNerd has breed profiles, not per-hen profiles, so the copy says "breed".
 
@@ -87,4 +87,4 @@ Apple combines words across the three fields, so "backyard chicken", "chicken eg
 
 Description first paragraph (315 chars):
 
-> FlockNerd is a free egg tracker for people who keep chickens, ducks, or quail at home. Log each day's eggs, record feed and other costs, keep a profile for each breed, and see which coop chores are due today. Your counts turn into trends, so a drop in laying shows up early instead of getting lost in a spreadsheet.
+> FlockNerd is an egg tracker for people who keep chickens, ducks, or quail at home. Log each day's eggs, record feed and other costs, keep a profile for each breed, and see which coop chores are due today. Your counts turn into trends, so a drop in laying shows up early instead of getting lost in a spreadsheet.
