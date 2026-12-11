@@ -3,7 +3,10 @@ import { appEntryRedirect, isOnboardingPath, normalizeFlockOnboardingContext } f
 import { auth } from "@clerk/nextjs/server";
 import { needsOnboarding, parseAppearance } from "@flocknerd/shared";
 import { cookies, headers } from "next/headers";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+
+import { noIndex } from "@lib/seo";
 
 import { APPEARANCE_COOKIE, FLOCK_COOKIE } from "../../lib/shell/cookies";
 import { toShellFlocks } from "../../lib/shell/current-flock";
@@ -13,9 +16,10 @@ import { getServerClient } from "../_trpc/serverClient";
 import AppLayout from "./AppLayout";
 import { TrpcProvider } from "./Provider";
 
-export const metadata = {
-  title: "FlockNerd - Egg-ceptional Insights",
-  description: "Flock Stats for Nerds",
+export const metadata: Metadata = {
+  // App page titles already name FlockNerd, so they skip the site-wide " | FlockNerd" suffix.
+  title: { default: "FlockNerd", template: "%s" },
+  robots: noIndex,
 };
 
 export default async function RootLayout({
