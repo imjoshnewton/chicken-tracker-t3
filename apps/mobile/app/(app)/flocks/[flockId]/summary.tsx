@@ -26,7 +26,7 @@ import { Column, Columns } from "../../../../components/wide/Columns";
 import { StatTiles } from "../../../../components/wide/StatTiles";
 import { waitFor } from "../../../../components/wide/waitFor";
 import { useIsWide } from "../../../../hooks/useIsWide";
-import { latitudeWaitable, useFlockLatitude } from "../../../../hooks/useFlockLatitude";
+import { latitudeWaitable, useFlockLatitude, useRefetchFlockLocation } from "../../../../hooks/useFlockLatitude";
 import { useTodayOnFocus } from "../../../../hooks/useToday";
 import { formatPerDay, formatTarget } from "../../../../lib/money";
 import {
@@ -93,6 +93,7 @@ export default function SummaryScreen() {
   const summary = summaryQuery.data as MonthSummary | undefined;
   const breeds = (breedsQuery.data ?? null) as BreedInfo[] | null;
   const latitude = useFlockLatitude(flockId);
+  const refetchLocation = useRefetchFlockLocation(flockId);
   // The month's average seasonal target, from live breeds only (the full list still feeds the breed rows).
   const target = useMemo(() => {
     if (!summary || !breeds || latitude === null) return null;
@@ -111,7 +112,7 @@ export default function SummaryScreen() {
     setRefreshing(true);
     try {
       // The provider's flock list too, so a renamed flock's name in the headline updates.
-      await Promise.all([summaryQuery.refetch(), breedsQuery.refetch(), utils.flocks.getFlocks.refetch()]);
+      await Promise.all([summaryQuery.refetch(), breedsQuery.refetch(), utils.flocks.getFlocks.refetch(), refetchLocation()]);
     } finally {
       setRefreshing(false);
     }

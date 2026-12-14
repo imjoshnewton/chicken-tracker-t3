@@ -139,7 +139,7 @@ export default function FlockEditScreen() {
     if (!enabled) return;
     setRefreshing(true);
     try {
-      await flockQuery.refetch();
+      await Promise.all([flockQuery.refetch(), locationQuery.refetch()]);
     } finally {
       setRefreshing(false);
     }
@@ -151,7 +151,7 @@ export default function FlockEditScreen() {
   } else if (!flock) {
     body =
       flockQuery.isError && !flockQuery.isFetching ? (
-        <StateCard message="Couldn't load this flock." actionLabel="Try again" onAction={() => void flockQuery.refetch()} />
+        <StateCard message="Couldn't load this flock." actionLabel="Try again" onAction={() => void Promise.all([flockQuery.refetch(), locationQuery.refetch()])} />
       ) : (
         <StateCard message="Loading flock" loading />
       );

@@ -19,7 +19,7 @@ export function SummaryHero({ headline, size = "default", note }: SummaryHeroPro
   const large = size === "large";
   return (
     <Card padded={false} style={[styles.card, large && styles.cardLarge]}>
-      <View accessible accessibilityLabel={headline.accessibilityLabel} style={styles.inner}>
+      <View accessible accessibilityLabel={note ? `${headline.accessibilityLabel}. ${note}` : headline.accessibilityLabel} style={styles.inner}>
         <Text style={[styles.caption, { color: colors.textAccent }]} numberOfLines={2} maxFontSizeMultiplier={1.4}>
           {headline.caption}
         </Text>

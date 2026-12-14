@@ -37,7 +37,7 @@ import {
   type SheetHandle,
 } from "../../../components/ui";
 import { useIsWide } from "../../../hooks/useIsWide";
-import { latitudeWaitable, useFlockLatitude } from "../../../hooks/useFlockLatitude";
+import { latitudeWaitable, useFlockLatitude, useRefetchFlockLocation } from "../../../hooks/useFlockLatitude";
 import { useTodayOnFocus } from "../../../hooks/useToday";
 import { choreToggleAction } from "../../../lib/choreRows";
 import { logStatus, type JustLogged } from "../../../lib/logStatus";
@@ -90,6 +90,7 @@ export default function TodayScreen() {
   );
   const flockQuery = trpc.flocks.getFlock.useQuery({ flockId: flockId ?? "" }, { enabled: !!flockId });
   const latitude = useFlockLatitude(flockId ?? "");
+  const refetchLocation = useRefetchFlockLocation(flockId ?? "");
   // Wide only: the 30-day window behind the stat tiles and breed rates (the same reads as Trends).
   const w = trendsWindow("30d", today);
   const wideInput = { flockId: flockId ?? "", from: w.from, to: w.to };
@@ -247,6 +248,7 @@ export default function TodayScreen() {
         totalsQuery.refetch(),
         flockQuery.refetch(),
         unreadQuery.refetch(),
+        refetchLocation(),
         ...(wide
           ? [wideTotalsQuery.refetch(), expensesQuery.refetch(), ratesQuery.refetch(), breedsQuery.refetch()]
           : []),

@@ -14,3 +14,9 @@ export function useFlockLatitude(flockId: string): number | null {
 export function latitudeWaitable(latitude: number | null) {
   return { isError: false, isFetching: latitude === null, data: latitude ?? undefined, refetch: async () => undefined };
 }
+
+/** Refetches the flock's ZIP lookup, so a pull-to-refresh retries a failed lookup instead of keeping the default latitude. */
+export function useRefetchFlockLocation(flockId: string): () => Promise<unknown> {
+  const utils = trpc.useUtils();
+  return () => (flockId === "" ? Promise.resolve() : utils.flocks.getFlockLocation.refetch({ flockId }));
+}

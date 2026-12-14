@@ -23,7 +23,7 @@ import {
   type SheetHandle,
 } from "../../../components/ui";
 import { useIsWide } from "../../../hooks/useIsWide";
-import { latitudeWaitable, useFlockLatitude } from "../../../hooks/useFlockLatitude";
+import { latitudeWaitable, useFlockLatitude, useRefetchFlockLocation } from "../../../hooks/useFlockLatitude";
 import { useTodayOnFocus } from "../../../hooks/useToday";
 import { formatMoney } from "../../../lib/money";
 import {
@@ -69,6 +69,7 @@ export default function TrendsScreen() {
   const breeds = breedsQuery.data ?? null;
   const liveBreeds = useMemo(() => (breeds ? breeds.filter((b) => !b.deleted) : null), [breeds]);
   const latitude = useFlockLatitude(flockId ?? "");
+  const refetchLocation = useRefetchFlockLocation(flockId ?? "");
   const birds = liveBreeds ? flockBirds(liveBreeds) : null;
 
   const totals = totalsQuery.data as { date: DateOnly; total: number }[] | undefined;
@@ -81,7 +82,7 @@ export default function TrendsScreen() {
         retry();
         return;
       }
-      await Promise.all([totalsQuery.refetch(), expensesQuery.refetch(), ratesQuery.refetch(), breedsQuery.refetch()]);
+      await Promise.all([totalsQuery.refetch(), expensesQuery.refetch(), ratesQuery.refetch(), breedsQuery.refetch(), refetchLocation()]);
     } finally {
       setRefreshing(false);
     }
