@@ -4,9 +4,12 @@ export {
   choresForToday,
   notQueryFor,
   prefillCount,
+  seasonNote,
+  seasonalTarget,
   sevenDayAverage,
   weekChartValue,
   weekPercent,
+  weekTargets,
   withTodayTotal,
 } from "@flocknerd/shared";
 export type {

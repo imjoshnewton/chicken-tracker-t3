@@ -1,4 +1,10 @@
-import { dailyTarget, type MonthString } from "@flocknerd/shared";
+import {
+  averageTarget,
+  firstOfNextMonthDateOnly,
+  monthStartDateOnly,
+  seasonNote,
+  type MonthString,
+} from "@flocknerd/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
@@ -23,6 +29,7 @@ import { Column, Columns } from "../../../../components/wide/Columns";
 import { StatTiles } from "../../../../components/wide/StatTiles";
 import { waitFor } from "../../../../components/wide/waitFor";
 import { useIsWide } from "../../../../hooks/useIsWide";
+import { latitudeWaitable, useFlockLatitude } from "../../../../hooks/useFlockLatitude";
 import { useTodayOnFocus } from "../../../../hooks/useToday";
 import { formatPerDay, formatTarget } from "../../../../lib/money";
 import {
@@ -87,7 +94,19 @@ export default function SummaryScreen() {
 
   const summary = summaryQuery.data as MonthSummary | undefined;
   const breeds = (breedsQuery.data ?? null) as BreedInfo[] | null;
-  const target = useMemo(() => (breeds ? dailyTarget(breeds.filter((b) => !b.deleted)) : null), [breeds]);
+  const latitude = useFlockLatitude(flockId);
+  // The month's average seasonal target, from live breeds only (the full list still feeds the breed rows).
+  const target = useMemo(() => {
+    if (!breeds || latitude === null) return null;
+    const from = monthStartDateOnly(month);
+    return averageTarget(
+      breeds.filter((b) => !b.deleted),
+      from,
+      firstOfNextMonthDateOnly(from),
+      latitude,
+    );
+  }, [breeds, latitude, month]);
+  const note = latitude !== null && target !== null && target > 0 ? seasonNote(`${month}-15`, latitude) : null;
   const loaded = summary !== undefined && target !== null && flockName !== null;
 
   const [refreshing, setRefreshing] = useState(false);
@@ -138,7 +157,7 @@ export default function SummaryScreen() {
   if (!enabled || isNotFound(summaryQuery.error) || isNotFound(breedsQuery.error)) {
     body = <StateCard message="This flock isn't available" actionLabel="Go back" onAction={goBack} />;
   } else {
-    const headWait = waitFor([summaryQuery, breedsQuery, flocksWaitable], "this month");
+    const headWait = waitFor([summaryQuery, breedsQuery, flocksWaitable, latitudeWaitable(latitude)], "this month");
     let head: React.ReactNode = headWait;
     let byBreed: React.ReactNode = null;
     if (!headWait && summary && breeds && target !== null && flockName !== null) {
@@ -149,7 +168,7 @@ export default function SummaryScreen() {
         <>
           <Columns stretch>
             <Column basis={300}>
-              <SummaryHero headline={summaryHeadline(summary, flockName, target)} size="large" />
+              <SummaryHero headline={summaryHeadline(summary, flockName, target)} size="large" note={note} />
             </Column>
             <Column basis={460} grow={2}>
               <Card padded={false} style={styles.chartCard}>
@@ -186,7 +205,7 @@ export default function SummaryScreen() {
         </>
       ) : (
         <>
-          <SummaryHero headline={summaryHeadline(summary, flockName, target)} />
+          <SummaryHero headline={summaryHeadline(summary, flockName, target)} note={note} />
           <StatStrip variant="card" items={summaryStripItems(summary)} />
         </>
       );

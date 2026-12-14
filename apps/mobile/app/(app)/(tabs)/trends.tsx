@@ -1,4 +1,4 @@
-import { dailyTarget, flockBirds, type DateOnly } from "@flocknerd/shared";
+import { averageTarget, flockBirds, type DateOnly } from "@flocknerd/shared";
 import { useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -23,6 +23,7 @@ import {
   type SheetHandle,
 } from "../../../components/ui";
 import { useIsWide } from "../../../hooks/useIsWide";
+import { latitudeWaitable, useFlockLatitude } from "../../../hooks/useFlockLatitude";
 import { useTodayOnFocus } from "../../../hooks/useToday";
 import { formatMoney } from "../../../lib/money";
 import {
@@ -67,7 +68,7 @@ export default function TrendsScreen() {
 
   const breeds = breedsQuery.data ?? null;
   const liveBreeds = useMemo(() => (breeds ? breeds.filter((b) => !b.deleted) : null), [breeds]);
-  const target = liveBreeds ? dailyTarget(liveBreeds) : null;
+  const latitude = useFlockLatitude(flockId ?? "");
   const birds = liveBreeds ? flockBirds(liveBreeds) : null;
 
   const totals = totalsQuery.data as { date: DateOnly; total: number }[] | undefined;
@@ -110,9 +111,11 @@ export default function TrendsScreen() {
       />
     );
   } else {
-    const chartWait = waitFor([totalsQuery, breedsQuery], "eggs");
+    const chartWait = waitFor([totalsQuery, breedsQuery, latitudeWaitable(latitude)], "eggs");
     let chart: React.ReactNode = chartWait;
-    if (!chartWait && totals && summary) {
+    if (!chartWait && totals && summary && liveBreeds && latitude !== null) {
+      // The shown window's own average, so the line matches the bars it sits on.
+      const target = averageTarget(liveBreeds, w.from, w.to, latitude);
       const { bars, targetRatio } = buildTrendBars(totals, w, target, summary.bestDay?.date ?? null);
       const { fromLabel, toLabel } = trendsAxisLabels(range, w);
       chart = (

@@ -602,7 +602,7 @@ function TodayKit({ section }: { section(title: string): React.ReactNode }) {
         }
         onOpen={noop}
       />
-      <WeekCard bars={buildWeekChart(series, count, 8)} percent={weekPercent(series, 8)} />
+      <WeekCard bars={buildWeekChart(series, count, 8)} percent={weekPercent(series, Array(7).fill(8))} />
       <PrimaryButton label="Add sheet (expense form)" tone="primary" onPress={() => addRef.current?.present()} />
 
       {section("EggHero, logged just now")}
@@ -865,7 +865,7 @@ function FlockScreensKit({ section }: { section(title: string): React.ReactNode 
       </View>
 
       {section("Flock")}
-      <StatStrip variant="card" items={flockStripItems(KIT_FLOCK_BREEDS)} />
+      <StatStrip variant="card" items={flockStripItems(KIT_FLOCK_BREEDS, "2026-06-15", 40)} />
       <View style={styles.section}>
         <SectionHeader title="Breeds" action={{ label: "Add breed", onPress: noop }} />
         <BreedList rows={flockBreedRows(KIT_FLOCK_BREEDS, summary.breedTotals, days)} onPress={noop} />

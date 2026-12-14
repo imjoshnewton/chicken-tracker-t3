@@ -3,6 +3,7 @@ import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
+import { useTodayOnFocus } from "../../hooks/useToday";
 import { requireOnboardingDone, type OnboardingState } from "../../lib/freshQuery";
 import { finishTransition, summaryRowLabel, type OnboardingFlow } from "../../lib/onboardingFlow";
 import { trpc } from "../../lib/trpc";
@@ -31,6 +32,7 @@ export function SummaryStep({
   renderFrame: RenderStepFrame;
 }) {
   const { colors, type } = useTheme();
+  const today = useTodayOnFocus();
   const router = useRouter();
   const utils = trpc.useUtils();
   const finish = trpc.onboarding.finish.useMutation();
@@ -90,7 +92,7 @@ export function SummaryStep({
       ))}
     </Card>,
     onContinue,
-    <TotalsStrip items={onboardingTotals(breeds).items} />,
+    <TotalsStrip items={onboardingTotals(breeds, today).items} />,
   );
 }
 

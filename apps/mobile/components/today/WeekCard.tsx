@@ -5,11 +5,11 @@ import { weekChartValue, type WeekBar } from "../../lib/today";
 import { useTheme } from "../../providers/ThemeProvider";
 import { Card } from "../ui";
 
-type WeekCardProps = { bars: WeekBar[]; percent: number | null };
+type WeekCardProps = { bars: WeekBar[]; percent: number | null; note?: string | null };
 
 const BAR_AREA = 44;
 
-export function WeekCard({ bars, percent }: WeekCardProps) {
+export function WeekCard({ bars, percent, note }: WeekCardProps) {
   const { colors, hero } = useTheme();
   const numberColor = (isToday: boolean) => (isToday ? colors.warmText : colors.text);
 
@@ -67,6 +67,11 @@ export function WeekCard({ bars, percent }: WeekCardProps) {
           ))}
         </View>
       </View>
+      {note ? (
+        <Text style={[styles.note, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+          {note}
+        </Text>
+      ) : null}
     </Card>
   );
 }
@@ -76,6 +81,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", flexWrap: "wrap", columnGap: 8, alignItems: "baseline", justifyContent: "space-between" },
   title: { fontFamily: fontFamily.bodySemi, fontSize: 14 },
   percent: { fontFamily: fontFamily.body, fontSize: 13, fontVariant: ["tabular-nums"] },
+  note: { fontFamily: fontFamily.body, fontSize: 13 },
   chart: { gap: 10 },
   row: { flexDirection: "row", gap: 10 },
   barsRow: { height: BAR_AREA, alignItems: "flex-end" },

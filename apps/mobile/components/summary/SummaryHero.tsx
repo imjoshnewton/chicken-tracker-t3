@@ -9,10 +9,12 @@ type SummaryHeroProps = {
   headline: ReturnType<typeof summaryHeadline>;
   /** `large`: the wide layout's 96 pt total, filling its column's height with the text centred. */
   size?: "default" | "large";
+  /** The season note under the headline, shown only when there is a target. */
+  note?: string | null;
 };
 
 /** The month's headline: who laid, the total, and the rate against the breed target. One accessibility element. */
-export function SummaryHero({ headline, size = "default" }: SummaryHeroProps) {
+export function SummaryHero({ headline, size = "default", note }: SummaryHeroProps) {
   const { colors } = useTheme();
   const large = size === "large";
   return (
@@ -39,6 +41,11 @@ export function SummaryHero({ headline, size = "default" }: SummaryHeroProps) {
         <Text style={[styles.line, { color: colors.text }]} maxFontSizeMultiplier={1.4}>
           {headline.line}
         </Text>
+        {note ? (
+          <Text style={[styles.note, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+            {note}
+          </Text>
+        ) : null}
       </View>
     </Card>
   );
@@ -54,5 +61,6 @@ const styles = StyleSheet.create({
   totalLarge: { fontSize: 96, lineHeight: 96, flexShrink: 1 },
   totalRowLarge: { flexWrap: "wrap" },
   unit: { fontFamily: fontFamily.body, fontSize: 16 },
+  note: { fontFamily: fontFamily.body, fontSize: 13 },
   line: { fontFamily: fontFamily.body, fontSize: 14, fontVariant: ["tabular-nums"] },
 });
