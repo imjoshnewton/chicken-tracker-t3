@@ -92,6 +92,18 @@ describe("flockFormFrom / flockSubmission", () => {
     expect(flockSubmission({ ...s, zip: "15301-1234" }, f, null)).toEqual({ ok: false, error: "zip" });
   });
 
+  test("with the ZIP lookup failed and the field untouched, the input has no zip key", () => {
+    const f = { id: "f1", imageUrl: null };
+    const r = flockSubmission({ name: "Coop", description: "", type: "", zip: "" }, f, null, true);
+    expect(r.ok).toBe(true);
+    expect(r.ok && "zip" in r.input).toBe(false);
+  });
+
+  test("with the ZIP lookup failed but a ZIP typed, the typed ZIP is sent", () => {
+    const f = { id: "f1", imageUrl: null };
+    const r = flockSubmission({ name: "Coop", description: "", type: "", zip: " 15301 " }, f, null, false);
+    expect(r.ok && r.input.zip).toBe("15301");  });
+
   test("an upload wins; otherwise the stored photo is kept", () => {
     const up = "https://firebasestorage.googleapis.com/a";
     const old = "https://firebasestorage.googleapis.com/old";

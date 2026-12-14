@@ -88,6 +88,8 @@ function EditFlockBody({
   const location = trpc.flocks.getFlockLocation.useQuery({ flockId: flock.id });
   const zipTouched = useRef(false);
   const storedZip = location.data?.zip;
+  const zipLoading = () => storedZip === undefined && !location.isError && !zipTouched.current;
+  const omitZip = () => storedZip === undefined && location.isError && !zipTouched.current;
   useEffect(() => {
     if (storedZip === undefined || zipTouched.current) return;
     zipTouched.current = true;
@@ -123,10 +125,10 @@ function EditFlockBody({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    // Saving before the stored ZIP has loaded would clear it.
-    if (guard.busy() || (storedZip === undefined && !zipTouched.current)) return;
+    // Saving while the stored ZIP is still loading would clear it; if its lookup failed, the save leaves it alone.
+    if (guard.busy() || zipLoading()) return;
     // Validate before waiting for an upload, so a mistake shows at once.
-    const first = flockSubmission(form, flock, photo.uploadedRef.current);
+    const first = flockSubmission(form, flock, photo.uploadedRef.current, omitZip());
     if (!first.ok) {
       setFieldError(first.error);
       focusError(first.error, form);
@@ -142,7 +144,7 @@ function EditFlockBody({
         return;
       }
       const latest = formRef.current;
-      const result = flockSubmission(latest, flock, photo.uploadedRef.current);
+      const result = flockSubmission(latest, flock, photo.uploadedRef.current, omitZip());
       if (!result.ok) {
         setSaving(false);
         setFieldError(result.error);
@@ -196,7 +198,7 @@ function EditFlockBody({
   const invalid = (on: boolean) => (on ? ({ "aria-invalid": true, "aria-describedby": errorId } as const) : {});
   const zipInvalid = fieldError === "zip";
   const zipUnknown = /^\d{5}$/.test(form.zip.trim()) && latitudeForZip(form.zip.trim()) === null;
-  const saveBlocked = busy || photo.uploading || (storedZip === undefined && !zipTouched.current);
+  const saveBlocked = busy || photo.uploading || zipLoading();
 
   return (
     <form noValidate onSubmit={(e) => void submit(e)} className="flex min-w-0 flex-col gap-3.5">

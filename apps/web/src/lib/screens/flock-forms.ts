@@ -36,15 +36,20 @@ export function flockSubmission(
   s: FlockFormState,
   flock: { id: string; imageUrl: string | null },
   uploaded: string | null,
+  /** The stored ZIP couldn't be read and the field is untouched: send no `zip`, so the server keeps it. */
+  omitZip = false,
 ):
-  | { ok: true; input: { id: string; name: string; description: string; type: string; imageUrl: string; zip: string } }
+  | { ok: true; input: { id: string; name: string; description: string; type: string; imageUrl: string; zip?: string } }
   | { ok: false; error: "name" | "long" | "zip" } {
   const payload = flockSavePayload(s, flock);
   if (payload.name === "") return { ok: false, error: "name" };
   if (payload.name.length > FLOCK_TEXT_MAX || payload.description.length > FLOCK_TEXT_MAX) return { ok: false, error: "long" };
+  const { zip: _typed, ...rest } = payload;
+  const base = { ...rest, imageUrl: uploaded ?? flock.imageUrl ?? "" };
+  if (omitZip) return { ok: true, input: base };
   const zip = normalizeZip(payload.zip);
   if (!zip.ok) return { ok: false, error: "zip" };
-  return { ok: true, input: { ...payload, imageUrl: uploaded ?? flock.imageUrl ?? "", zip: zip.zip } };
+  return { ok: true, input: { ...base, zip: zip.zip } };
 }
 
 // ── Breed form ───────────────────────────────────────────────────────────────
