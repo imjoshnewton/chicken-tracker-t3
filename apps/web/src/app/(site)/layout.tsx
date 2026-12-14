@@ -8,10 +8,6 @@ import { AccountMenu } from "@components/auth/AccountMenu";
 
 
 
-export const metadata = {
-  title: "FlockNerd - Egg-ceptional Insights",
-  description: "Flock Stats for Nerds",
-};
 
 export default async function RootLayout({
   children,

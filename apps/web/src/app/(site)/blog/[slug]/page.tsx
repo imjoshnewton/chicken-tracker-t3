@@ -24,7 +24,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       : "https://flocknerd.com/og-image.png";
 
   return {
-    title: `${post.title} - FlockNerd`,
+    title: { absolute: `${post.title} | FlockNerd` },
+    alternates: { canonical: `https://flocknerd.com/blog/${slug}` },
     description: post.summary,
     openGraph: {
       title: post.title,

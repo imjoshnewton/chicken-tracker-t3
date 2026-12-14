@@ -2,44 +2,20 @@ import Link from "next/link";
 import { Button } from "@components/ui/button";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "About - FlockNerd",
-  description:
-    "FlockNerd is built by a chicken keeper who writes code. Learn the story behind the app.",
-  openGraph: {
-    title: "About - FlockNerd",
-    description:
-      "FlockNerd is built by a chicken keeper who writes code. Learn the story behind the app.",
-    url: "https://flocknerd.com/about",
-    siteName: "FlockNerd",
-    type: "website",
-    images: [
-      {
-        url: "https://flocknerd.com/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "FlockNerd — Egg-ceptional Insights",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "About - FlockNerd",
-    description:
-      "FlockNerd is built by a chicken keeper who writes code. Learn the story behind the app.",
-    images: ["https://flocknerd.com/og-image.png"],
-    site: "@imjoshnewton",
-  },
-};
+import { aboutSeo, pageMetadata } from "@lib/seo";
+
+export const metadata: Metadata = pageMetadata(aboutSeo);
 
 export default function AboutPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <h1 className="mb-2 text-3xl font-bold text-primary sm:text-4xl">
-        About FlockNerd
+        About FlockNerd, the egg tracker built by a chicken keeper
       </h1>
       <p className="mb-10 text-lg text-tertiary font-medium">
-        Built by a chicken keeper who writes code.
+        FlockNerd is an egg and flock tracker for people who keep
+        chickens, ducks, or quail at home. One chicken keeper makes it, and
+        this page explains why.
       </p>
 
       <div className="prose prose-lg max-w-none text-gray-700">

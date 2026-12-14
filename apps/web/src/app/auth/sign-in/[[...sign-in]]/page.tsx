@@ -1,10 +1,14 @@
+import type { Metadata } from "next";
+
+import { noIndex } from "@lib/seo";
 import { AuthShell } from "@components/auth/AuthShell";
 import { SignInForm } from "@components/auth/SignInForm";
 
 import { getDefaultSignInRedirect } from "@lib/auth-redirect";
 
-export const metadata = {
-  title: "FlockNerd - Sign in",
+export const metadata: Metadata = {
+  title: "Sign in",
+  robots: noIndex,
 };
 
 interface SignInPageProps {
