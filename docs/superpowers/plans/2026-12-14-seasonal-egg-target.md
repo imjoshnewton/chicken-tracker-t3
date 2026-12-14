@@ -30,7 +30,8 @@
 
 ## Review Focus
 
-1. Week spanning a factor change: the Today week card must sum each day's own target, not today's target × 7.
+1. Week spanning a factor change: the Today week card percent must sum each day's own target, not today's target × 7.
+   The bars share one scale, the week's highest daily target.
 2. A flock with no live breeds, or all breeds at rate 0: target 0, percent null, no season note shown beside "—".
 3. A ZIP with spaces or a ZIP+4 (`15301-1234`): the form trims, and rejects anything that isn't exactly 5 digits with a
    field error rather than silently saving garbage.
@@ -170,7 +171,9 @@ return 24 - (24 / Math.PI) * Math.acos(Math.min(1, Math.max(-1, x)));
 - [ ] **Step 2: Run** the three test files with `bun test <paths>` from the owning package. Expected: FAIL.
 - [ ] **Step 3: Implement** the changes in the files listed above.
 - [ ] **Step 4: Run** the same tests. Expected: PASS. Then `cd apps/web && bunx tsc --noEmit` and `cd packages/shared && bunx tsc --noEmit`.
-  Expected: no new errors. Mobile callers of `flockSavePayload` will fail tsc until Task 6, which is expected. Note it in the report.
+  Shared is expected to be clean. Web is expected to have errors only in `EditFlockDialog.tsx`, where the new `"zip"` error
+  reaches handlers typed for `"name" | "long"`. Task 5 fixes those. Mobile callers of `flockSavePayload` fail until Task 6.
+  List every remaining error in the report.
 - [ ] **Step 5: Commit** `feat: flocks save an optional ZIP code and expose it for seasonal targets`.
 
 ### Task 4: Shared screen functions take seasonal targets
@@ -183,7 +186,9 @@ return 24 - (24 / Math.PI) * Math.acos(Math.min(1, Math.max(-1, x)));
     `Today's target` and value `formatTarget(seasonalTarget(live, today, latitude))`.
   - `packages/shared/src/screens/onboarding.ts`: `onboardingTotals(breeds, today: DateOnly)`. The target is
     `seasonalTarget(live, today, DEFAULT_LATITUDE)`, because onboarding has no ZIP. The label stays `Daily target`.
-- Test: `screens/today.test.ts`, `screens/flock.test.ts`, `screens/onboarding.test.ts`, `wide/today.test.ts`.
+    `groupFormsTotals`, which calls `onboardingTotals`, also gains a `today: DateOnly` parameter and passes it through.
+- Test: `screens/today.test.ts`, `screens/flock.test.ts`, `screens/onboarding.test.ts`, `wide/today.test.ts`. Update the
+  `groupFormsTotals` tests for its new parameter.
 
 `buildWeekChart`, `buildTrendBars`, `summaryHeadline`, `summaryShareText`, `summaryChart` and `trendChartA11y` keep their
 single-number `target` parameter. Callers pass the seasonal value: the week's max daily target, the window's
@@ -191,7 +196,7 @@ single-number `target` parameter. Callers pass the seasonal value: the week's ma
 
 **Interfaces:**
 - Consumes: `seasonalTarget`, `DEFAULT_LATITUDE` (Task 1).
-- Produces: the three new signatures above.
+- Produces: the new signatures above, `groupFormsTotals(..., today: DateOnly)` included.
 
 - [ ] **Step 1: Write failing tests.**
   - `weekPercent`:
@@ -221,12 +226,14 @@ single-number `target` parameter. Callers pass the seasonal value: the week's ma
     - `seasonNote(today, lat)` is shown under the week meta when the target is above 0.
   - `components/homestead/trends/TrendsScreen.tsx`: target = `averageTarget(liveBreeds, w.from, w.to, lat)`.
   - `components/homestead/summary/SummaryScreen.tsx`:
-    - Target = `averageTarget(breeds, monthStart, firstOfNextMonth, lat)`.
+    - Target = `averageTarget(breeds.filter((b) => !b.deleted), monthStart, firstOfNextMonth, lat)`. The full list,
+      deleted breeds included, still feeds the per-breed rows as today.
     - `seasonNote(<month>-15, lat)` goes under the header when the target is above 0.
   - `components/homestead/flock/FlockScreen.tsx` and `FlockStrip.tsx`:
     - `flockStripItems(breeds, today, lat)`.
     - `seasonNote(today, lat)` under the strip when the target is above 0.
-  - `components/homestead/onboarding/SummaryStep.tsx` and `FirstEggLogStep.tsx`: `onboardingTotals(breeds, today)`.
+  - `components/homestead/onboarding/SummaryStep.tsx`, `FirstEggLogStep.tsx` and `BreedGroupsStep.tsx`:
+    `onboardingTotals(breeds, today)` / `groupFormsTotals(..., today)`.
   - `components/homestead/flock/EditFlockDialog.tsx`:
     - A `ZIP code` text field after the description, with `inputMode="numeric"`, `autoComplete="postal-code"` and
       `maxLength={10}`.
@@ -252,10 +259,11 @@ single-number `target` parameter. Callers pass the seasonal value: the week's ma
 - Modify:
   - `apps/mobile/app/(app)/(tabs)/index.tsx`: same week logic as web Today, with the note under the week card.
   - `apps/mobile/app/(app)/(tabs)/trends.tsx`: window `averageTarget`.
-  - `apps/mobile/app/(app)/flocks/[flockId]/summary.tsx` and `components/summary/SummaryHero.tsx`: month `averageTarget`,
-    with the note.
+  - `apps/mobile/app/(app)/flocks/[flockId]/summary.tsx` and `components/summary/SummaryHero.tsx`: month `averageTarget` over
+    live breeds only (`breeds.filter((b) => !b.deleted)`), with the note.
   - `apps/mobile/app/(app)/flocks/[flockId]/index.tsx`: `flockStripItems(breeds, today, lat)`, with the note.
-  - `apps/mobile/components/onboarding/SummaryStep.tsx` and `EggLogStep.tsx`: `onboardingTotals(breeds, today)`.
+  - `apps/mobile/components/onboarding/SummaryStep.tsx`, `EggLogStep.tsx` and `BreedsStep.tsx`:
+    `onboardingTotals(breeds, today)` / `groupFormsTotals(..., today)`.
   - `apps/mobile/app/(app)/flocks/[flockId]/edit.tsx`: a ZIP field with `keyboardType="number-pad"` and
     `textContentType="postalCode"`. It uses the same error and note copy, `normalizeZip` before save, and
     `flockSavePayload` with `zip`.
@@ -264,6 +272,6 @@ single-number `target` parameter. Callers pass the seasonal value: the week's ma
 
 - [ ] **Step 1: Build check.** Run `cd apps/mobile && bunx tsc --noEmit`. Expected: errors only in these files.
 - [ ] **Step 2: Implement** the changes above.
-- [ ] **Step 3: Run** `cd apps/mobile && bunx tsc --noEmit && bun run lint`. Expected: clean. Run mobile tests touching these
-  screens (`bun test` on any `*.test.ts(x)` beside them, if present).
+- [ ] **Step 3: Run** `cd apps/mobile && bunx tsc --noEmit`. Expected: clean. The mobile app has no lint script. Run the
+  mobile tests touching these screens (`bun test` on any `*.test.ts(x)` beside them, if present).
 - [ ] **Step 4: Commit** `feat(mobile): seasonal egg targets on every screen, and a ZIP code on Edit flock`.
