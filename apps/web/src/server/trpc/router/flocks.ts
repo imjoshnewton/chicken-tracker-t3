@@ -80,6 +80,11 @@ export const flocksRouter = router({
         includeDeleted: input.includeDeleted,
       });
     }),
+  getFlockLocation: protectedProcedure
+    .input(z.object({ flockId: z.string() }))
+    .query(async ({ input, ctx }) => {
+      return flocksService.getFlockLocation(input.flockId, ctx.session.user.id);
+    }),
   getFlocks: protectedProcedure.query(async ({ ctx }) => {
     return flocksService.getUserFlocks(ctx.session.user.id);
   }),
@@ -107,6 +112,7 @@ export const flocksRouter = router({
         description: z.string(),
         type: z.string(),
         imageUrl: z.string().nullable(),
+        zip: z.string().regex(/^(\d{5})?$/).optional(),
         default: z.boolean().optional(),
       }),
     )
@@ -116,6 +122,7 @@ export const flocksRouter = router({
         description: input.description,
         type: input.type,
         imageUrl: input.imageUrl,
+        zip: input.zip,
       });
       if (!result) {
         throw new Error("Flock not found");

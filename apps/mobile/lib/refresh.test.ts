@@ -282,7 +282,7 @@ function recordingUtils() {
     ],
     logs: ["getLogs", "getLogsByFlock", "getFlockLogPage"],
     expenses: ["getExpenses", "getFlockExpensePage"],
-    flocks: ["getFlock", "getFlockBreeds", "getFlocks"],
+    flocks: ["getFlock", "getFlockBreeds", "getFlocks", "getFlockLocation"],
     auth: ["getUser", "getUserNotifications", "getUserUnreadNotifications"],
   };
   const utils: Record<string, Record<string, ReturnType<typeof proc>>> = {};
@@ -409,14 +409,16 @@ describe("refresh helpers (recording utils)", () => {
     ]);
   });
 
-  it("refreshAfterFlockChange cancels getFlocks and that flock's getFlock before invalidating them, nothing else", async () => {
+  it("refreshAfterFlockChange cancels getFlocks and that flock's getFlock and getFlockLocation before invalidating them, nothing else", async () => {
     const { utils, calls } = recordingUtils();
     await refreshAfterFlockChange(utils, "f1");
     expect(calls).toEqual([
       { op: "cancel", path: "flocks.getFlocks", args: [] },
       { op: "cancel", path: "flocks.getFlock", args: [{ flockId: "f1" }] },
+      { op: "cancel", path: "flocks.getFlockLocation", args: [{ flockId: "f1" }] },
       { op: "invalidate", path: "flocks.getFlocks", args: [] },
       { op: "invalidate", path: "flocks.getFlock", args: [{ flockId: "f1" }] },
+      { op: "invalidate", path: "flocks.getFlockLocation", args: [{ flockId: "f1" }] },
     ]);
   });
 

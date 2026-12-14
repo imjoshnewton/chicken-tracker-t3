@@ -53,6 +53,7 @@ export type RefreshUtils = {
   flocks: {
     getFlock: Proc<{ flockId: string }>;
     getFlockBreeds: Proc<{ flockId: string }>;
+    getFlockLocation: Proc<{ flockId: string }>;
     getFlocks: Proc<undefined>;
   };
   auth: {
@@ -211,7 +212,7 @@ export async function refreshAfterBreedChange(utils: RefreshUtils, flockId: stri
 }
 
 /**
- * After a flock update: cancels and invalidates the whole flock list and that flock's own read, each cancel with
+ * After a flock update: cancels and invalidates the whole flock list and that flock's own reads (flock and location), each cancel with
  * the scope of its invalidate. Another flock's reads are never touched. Never rejects.
  */
 export async function refreshAfterFlockChange(utils: RefreshUtils, flockId: string): Promise<void> {
@@ -219,6 +220,10 @@ export async function refreshAfterFlockChange(utils: RefreshUtils, flockId: stri
   await refreshQueries([
     { cancel: () => utils.flocks.getFlocks.cancel(), invalidate: () => utils.flocks.getFlocks.invalidate() },
     { cancel: () => utils.flocks.getFlock.cancel(scope), invalidate: () => utils.flocks.getFlock.invalidate(scope) },
+    {
+      cancel: () => utils.flocks.getFlockLocation.cancel(scope),
+      invalidate: () => utils.flocks.getFlockLocation.invalidate(scope),
+    },
   ]);
 }
 

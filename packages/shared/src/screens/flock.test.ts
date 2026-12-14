@@ -224,16 +224,23 @@ describe("flockSavePayload", () => {
   it("trims text and sends the stored imageUrl unchanged", () => {
     expect(
       flockSavePayload(
-        { name: "  Backyard  ", description: " Our hens ", type: "ducks" },
+        { name: "  Backyard  ", description: " Our hens ", type: "ducks", zip: "15301" },
         { id: "f1", imageUrl: "file:///local.jpg" },
       ),
-    ).toEqual({ id: "f1", name: "Backyard", description: "Our hens", type: "ducks", imageUrl: "file:///local.jpg" });
+    ).toEqual({
+      id: "f1",
+      name: "Backyard",
+      description: "Our hens",
+      type: "ducks",
+      imageUrl: "file:///local.jpg",
+      zip: "15301",
+    });
   });
 
   it("keeps an https photo and a missing photo as they are", () => {
-    expect(flockSavePayload({ name: "A", description: "", type: "chickens" }, { id: "f1", imageUrl: "https://x/f.jpg" }).imageUrl).toBe(
+    expect(flockSavePayload({ name: "A", description: "", type: "chickens", zip: "" }, { id: "f1", imageUrl: "https://x/f.jpg" }).imageUrl).toBe(
       "https://x/f.jpg",
     );
-    expect(flockSavePayload({ name: "A", description: "", type: "chickens" }, { id: "f1", imageUrl: null }).imageUrl).toBeNull();
+    expect(flockSavePayload({ name: "A", description: "", type: "chickens", zip: "" }, { id: "f1", imageUrl: null }).imageUrl).toBeNull();
   });
 });

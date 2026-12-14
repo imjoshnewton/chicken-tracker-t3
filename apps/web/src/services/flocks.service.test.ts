@@ -33,6 +33,8 @@ const getFlockBreedsRepo = mock(
 );
 const getFlockById = mock(async (_db: unknown, _flockId: string) => ({ id: "f1", breeds: [] }));
 const getFlockTasks = mock(async (_db: unknown, _flockId: string) => []);
+let zipRow: { zip: string | null } | undefined;
+const getFlockZipRepo = mock(async (_db: unknown, _flockId: string, _userId: string) => zipRow);
 const updateFlockRepo = mock(async (_tx: unknown, id: string, _data: unknown) => [{ id }]);
 const createFlockRepo = mock(async (_tx: unknown, data: { id: string }) => [data]);
 let deletedFlock: { id: string; userId: string } | null = null;
@@ -45,6 +47,7 @@ mock.module("../data/flocks.repository", () => ({
   getFlockBreeds: getFlockBreedsRepo,
   getFlockById,
   getFlockTasks,
+  getFlockZip: getFlockZipRepo,
   updateFlock: updateFlockRepo,
   createFlock: createFlockRepo,
   deleteFlock: deleteFlockRepo,
@@ -74,7 +77,7 @@ const store = {
 };
 mock.module("@lib/firebase-admin", () => ({ photoStore: async () => (storeConfigured ? store : null) }));
 
-const { assertFlockOwner, getUserFlockStates, getFlockBreeds, getFlockWithTasks, updateFlock, createFlock, deleteFlock } = await import(
+const { assertFlockOwner, getUserFlockStates, getFlockBreeds, getFlockWithTasks, getFlockLocation, updateFlock, createFlock, deleteFlock } = await import(
   "./flocks.service"
 );
 
@@ -173,12 +176,40 @@ describe("getFlockWithTasks", () => {
   });
 });
 
+describe("getFlockLocation", () => {
+  beforeEach(() => {
+    getFlockZipRepo.mockClear();
+  });
+
+  test("returns the stored ZIP, scoped to the user", async () => {
+    zipRow = { zip: "15301" };
+    await expect(getFlockLocation("f1", "u1")).resolves.toEqual({ zip: "15301" });
+    expect(getFlockZipRepo.mock.calls[0]?.slice(1)).toEqual(["f1", "u1"]);
+  });
+
+  test("an unset ZIP is an empty string", async () => {
+    zipRow = { zip: null };
+    await expect(getFlockLocation("f1", "u1")).resolves.toEqual({ zip: "" });
+  });
+
+  test("a flock the user doesn't own is 'Flock not found'", async () => {
+    zipRow = undefined;
+    await expect(getFlockLocation("f2", "u1")).rejects.toThrow("Flock not found");
+  });
+});
+
 describe("updateFlock", () => {
   const data = { name: "Coop", description: "", type: "chicken", imageUrl: "https://x/y.jpg" };
 
   beforeEach(() => {
     getFlockBasic.mockClear();
     updateFlockRepo.mockClear();
+  });
+
+  test("passes the ZIP to the repository", async () => {
+    row = { id: "f1", userId: "u1", deleted: false };
+    await updateFlock("f1", "u1", { ...data, zip: "15301" });
+    expect(updateFlockRepo.mock.calls[0]?.[2]).toMatchObject({ zip: "15301" });
   });
 
   test("another user's flock is NOT_FOUND and nothing is written", async () => {

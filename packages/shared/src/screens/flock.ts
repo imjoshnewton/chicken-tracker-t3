@@ -107,15 +107,16 @@ export function breedSavePayload(
 
 /** The `updateFlock` input: trimmed text, and the stored `imageUrl` unchanged (the screen can't pick a photo). */
 export function flockSavePayload(
-  draft: { name: string; description: string; type: string },
+  draft: { name: string; description: string; type: string; zip: string },
   flock: { id: string; imageUrl: string | null },
-): { id: string; name: string; description: string; type: string; imageUrl: string | null } {
+): { id: string; name: string; description: string; type: string; imageUrl: string | null; zip: string } {
   return {
     id: flock.id,
     name: draft.name.trim(),
     description: draft.description.trim(),
     type: draft.type,
     imageUrl: flock.imageUrl,
+    zip: draft.zip,
   };
 }
 
