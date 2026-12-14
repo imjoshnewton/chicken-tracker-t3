@@ -12,6 +12,8 @@ import {
   type BreedFormBreed,
   type FlockBreed,
 } from "./flock";
+import { dailyTarget } from "../stats";
+import { formatTarget } from "./money";
 
 const breed = (over: Partial<FlockBreed> & { id: string }): FlockBreed => ({
   name: null,
@@ -91,13 +93,23 @@ describe("flockStripItems", () => {
       breed({ id: "b", count: 5, averageProduction: 0.9 }),
       breed({ id: "c", count: 5, averageProduction: 0.6 }),
       breed({ id: "d", count: 9, deleted: true }),
-    ]);
+    ], "2026-06-21", 40);
     expect(items.map(i => i.value)).toEqual(["16", "3", "12"]);
-    expect(items.map(i => i.label)).toEqual(["Birds", "Breeds", "Daily target"]);
+    expect(items.map(i => i.label)).toEqual(["Birds", "Breeds", "Today's target"]);
     expect(items[2]!.tone).toBe("action");
   });
+  it("matches the flat target at midsummer and is lower in February", () => {
+    const live = [breed({ id: "a", count: 6, averageProduction: 0.75 }), breed({ id: "b", count: 5, averageProduction: 0.9 })];
+    expect(flockStripItems(live, "2026-06-21", 40)[2]).toEqual({
+      label: "Today's target",
+      value: formatTarget(dailyTarget(live)),
+      tone: "action",
+    });
+    const feb = Number(flockStripItems(live, "2026-02-01", 40.4)[2]!.value);
+    expect(feb).toBeLessThan(Number(formatTarget(dailyTarget(live))));
+  });
   it("dashes the target with no breeds", () => {
-    expect(flockStripItems([]).map(i => i.value)).toEqual(["0", "0", "–"]);
+    expect(flockStripItems([], "2026-06-21", 40).map(i => i.value)).toEqual(["0", "0", "–"]);
   });
 });
 

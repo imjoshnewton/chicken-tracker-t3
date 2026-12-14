@@ -1,7 +1,7 @@
 import { flockTypeOptions } from "../constants";
 import { compareDateOnly, formatDateOnly, isDateOnly, type DateOnly } from "../date-only";
 import { EGG_COUNT_MAX } from "../limits";
-import { dailyTarget } from "../stats";
+import { DEFAULT_LATITUDE, seasonalTarget } from "../season";
 import { formatEggsPerYear, parseEggsPerYear } from "./laying-rate";
 import { NO_VALUE, formatTarget } from "./money";
 
@@ -128,10 +128,10 @@ export type OnboardingTotals = {
   items: OnboardingTotalItem[];
 };
 
-export function onboardingTotals(breeds: OnboardingBreed[]): OnboardingTotals {
+export function onboardingTotals(breeds: OnboardingBreed[], today: DateOnly): OnboardingTotals {
   const live = breeds.filter((b) => !b.deleted);
   const birds = live.reduce((sum, b) => sum + b.count, 0);
-  const target = dailyTarget(live);
+  const target = seasonalTarget(live, today, DEFAULT_LATITUDE);
   return {
     birds,
     target,
@@ -322,9 +322,10 @@ export function groupsSubmission(
 }
 
 /** Live totals while typing: an invalid count counts no birds, an invalid rate no eggs. */
-export function groupFormsTotals(forms: GroupForm[]): OnboardingTotals {
+export function groupFormsTotals(forms: GroupForm[], today: DateOnly): OnboardingTotals {
   return onboardingTotals(
     forms.map((f) => ({ count: parseCount(f.countText) ?? 0, averageProduction: groupRate(f) ?? 0 })),
+    today,
   );
 }
 

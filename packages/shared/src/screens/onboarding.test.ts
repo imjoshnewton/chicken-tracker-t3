@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { dailyTarget } from "../stats";
 import { NO_VALUE } from "./money";
 import {
   ONBOARDING_MAX_GROUPS,
@@ -26,6 +27,7 @@ import {
 } from "./onboarding";
 
 const TODAY = "2026-12-03";
+const MIDSUMMER = "2026-06-21";
 
 function keys() {
   let n = 0;
@@ -163,7 +165,7 @@ describe("onboardingTotals", () => {
       { count: 6, averageProduction: 0.8 },
       { count: 5, averageProduction: 0.7 },
       { count: 3, averageProduction: 0.6, deleted: true },
-    ]);
+    ], MIDSUMMER);
     expect(t.birds).toBe(11);
     expect(t.items).toEqual([
       { label: "Birds", value: "11", highlight: false },
@@ -171,12 +173,17 @@ describe("onboardingTotals", () => {
     ]);
   });
   it("shows a dash for no target", () => {
-    const t = onboardingTotals([]);
+    const t = onboardingTotals([], MIDSUMMER);
     expect(t.target).toBe(0);
     expect(t.items).toEqual([
       { label: "Birds", value: "0", highlight: false },
       { label: "Daily target", value: NO_VALUE, highlight: true },
     ]);
+  });
+  it("equals the flat target at midsummer and is lower in February", () => {
+    const breeds = [{ count: 6, averageProduction: 0.8 }];
+    expect(onboardingTotals(breeds, MIDSUMMER).target).toBeCloseTo(dailyTarget(breeds), 10);
+    expect(onboardingTotals(breeds, "2026-02-01").target).toBeLessThan(dailyTarget(breeds));
   });
 });
 
@@ -293,7 +300,7 @@ describe("groupFormsTotals", () => {
       form({ countText: "6", yearText: "292" }),
       form({ countText: "x", yearText: "256" }),
       form({ countText: "2", yearText: "abc" }),
-    ]);
+    ], MIDSUMMER);
     expect(t.birds).toBe(8);
     expect(t.items[1]).toEqual({ label: "Daily target", value: "4.8", highlight: true });
   });

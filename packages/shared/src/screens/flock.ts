@@ -1,6 +1,7 @@
 import { recurrenceOptions } from "../constants";
-import { formatDateOnly, monthStartDateOnly, type MonthString } from "../date-only";
-import { dailyTarget, flockBirds } from "../stats";
+import { formatDateOnly, monthStartDateOnly, type DateOnly, type MonthString } from "../date-only";
+import { seasonalTarget } from "../season";
+import { flockBirds } from "../stats";
 import { formatMoney, formatPerDay, formatTarget, NO_VALUE } from "./money";
 
 /** The URL when it can be shown (a stored local file URI can't be), else null. */
@@ -161,12 +162,20 @@ export function flockBreedRows(
     });
 }
 
-export function flockStripItems(breeds: FlockBreed[]): { label: string; value: string; tone?: "action" }[] {
+export function flockStripItems(
+  breeds: FlockBreed[],
+  today: DateOnly,
+  latitude: number,
+): { label: string; value: string; tone?: "action" }[] {
   const live = breeds.filter(b => !b.deleted);
   return [
     { label: "Birds", value: String(flockBirds(live)) },
     { label: "Breeds", value: String(live.length) },
-    { label: "Daily target", value: live.length === 0 ? NO_VALUE : formatTarget(dailyTarget(live)), tone: "action" },
+    {
+      label: "Today's target",
+      value: live.length === 0 ? NO_VALUE : formatTarget(seasonalTarget(live, today, latitude)),
+      tone: "action",
+    },
   ];
 }
 

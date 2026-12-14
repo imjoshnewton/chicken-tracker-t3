@@ -89,10 +89,25 @@ describe("weekPercent", () => {
   it("uses the 7 shown days only and ignores unsaved counts", () => {
     // index 0 is 7 days ago (20, must not count); shown days are indexes 1..7
     const s = series([20, 7, 7, 7, 7, 7, 7, 0], [true, true, true, true, true, true, true, true]);
-    expect(weekPercent(s, 6)).toBe(Math.round(((6 * 7) / 7 / 6) * 100));
+    expect(weekPercent(s, Array(7).fill(6))).toBe(Math.round(((6 * 7) / 7 / 6) * 100));
   });
   it("is null with no target", () => {
-    expect(weekPercent(series([1, 1, 1, 1, 1, 1, 1, 1]), 0)).toBeNull();
+    expect(weekPercent(series([1, 1, 1, 1, 1, 1, 1, 1]), [0, 0, 0, 0, 0, 0, 0])).toBeNull();
+  });
+  const ones = [1, 1, 1, 1, 1, 1, 1, 1];
+  const allLogged = Array(8).fill(true);
+  it("is 100 when logged totals equal the targets", () => {
+    expect(weekPercent(series(ones, allLogged), [1, 1, 1, 1, 1, 1, 1])).toBe(100);
+  });
+  it("halves with doubled targets", () => {
+    expect(weekPercent(series(ones, allLogged), [2, 2, 2, 2, 2, 2, 2])).toBe(50);
+  });
+  it("sums the week rather than comparing per day", () => {
+    expect(weekPercent(series([0, 0, 0, 0, 0, 0, 0, 7], allLogged), [1, 1, 1, 1, 1, 1, 1])).toBe(100);
+  });
+  it("treats missing targets as 0", () => {
+    expect(weekPercent(series(ones, allLogged), [])).toBeNull();
+    expect(weekPercent(series(ones, allLogged), [2, 2, 2, 2, 2, 2])).toBe(Math.round((1 / (12 / 7)) * 100));
   });
 });
 
