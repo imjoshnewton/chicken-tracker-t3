@@ -1,13 +1,11 @@
 "use client";
 
 import {
-  averageTarget,
-  firstOfNextMonthDateOnly,
   formatTarget,
-  monthStartDateOnly,
   monthStepper,
   monthTitle,
   summaryBreedRows,
+  summaryAverageTarget,
   summaryHeadline,
   seasonNote,
   summaryShareText,
@@ -101,15 +99,13 @@ function SummaryForDay({
   const latitude = useFlockLatitude(flockId);
   // The month's average seasonal target, from live breeds only (the full list still feeds the breed rows).
   const target = useMemo(() => {
-    if (!breeds || latitude === null) return null;
-    const from = monthStartDateOnly(m);
-    return averageTarget(
+    if (!summary || !breeds || latitude === null) return null;
+    return summaryAverageTarget(
+      summary,
       breeds.filter((b) => !b.deleted),
-      from,
-      firstOfNextMonthDateOnly(from),
       latitude,
     );
-  }, [breeds, latitude, m]);
+  }, [summary, breeds, latitude]);
   const note = latitude !== null && target !== null && target > 0 ? seasonNote(`${m}-15`, latitude) : null;
 
   const view = useMemo(() => {

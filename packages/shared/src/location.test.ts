@@ -2,6 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { ZIP3_LATITUDE, flockLatitude, latitudeForZip, normalizeZip } from "./location";
 
 describe("latitudeForZip", () => {
+  it("trims surrounding whitespace", () => {
+    expect(latitudeForZip(" 15301 ")).toBe(latitudeForZip("15301"));
+    expect(latitudeForZip(" 15301")).not.toBeNull();
+  });
   it("resolves Pennsylvania", () => {
     expect(Math.abs(latitudeForZip("15301")! - 40.2)).toBeLessThan(0.5);
   });

@@ -101,7 +101,7 @@ New shared functions, in a new `packages/shared/src/season.ts`:
 |---|---|
 | Today week card | The percent is logged eggs over the sum of the 7 days' own targets. The bars keep one shared height scale (the week's highest daily target); they show no per-bar target marker today, and that doesn't change. |
 | Trends | The window's `averageTarget` drives the single target line and the percent. The chart stays one flat line for v1 (design call): the percent stays honest, and a curved target line is a later change if wanted. |
-| Summary (month) | `averageTarget` for that month, in the headline, chart (one flat line), percent and share text. |
+| Summary (month) | `averageTarget` over the days the summary covers (its `[from, to)`: the whole month for a past month, 1st through today for the current one, so it compares like with like against `avgPerDay`), in the headline, chart (one flat line), percent and share text. |
 | Flock screen stat | Renamed "Today's target", showing `seasonalTarget` for today. |
 | Onboarding summary | `seasonalTarget` for today. |
 

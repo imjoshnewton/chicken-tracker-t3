@@ -87,6 +87,10 @@ describe("flockBreedRows", () => {
 });
 
 describe("flockStripItems", () => {
+  it("shows a placeholder target while latitude loads", () => {
+    const items = flockStripItems([breed({ id: "a", count: 6, averageProduction: 0.75 })], "2026-06-21", null);
+    expect(items.map(i => i.value)).toEqual(["6", "1", "…"]);
+  });
   it("shows birds, breeds and daily target", () => {
     const items = flockStripItems([
       breed({ id: "a", count: 6, averageProduction: 0.75 }),

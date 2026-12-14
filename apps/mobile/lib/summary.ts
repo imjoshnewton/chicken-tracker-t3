@@ -7,6 +7,7 @@ export {
   monthTitle,
   spendingRows,
   spendingTotal,
+  summaryAverageTarget,
   summaryBreedRows,
   summaryHeadline,
   summaryMonthParam,

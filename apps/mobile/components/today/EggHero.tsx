@@ -1,3 +1,4 @@
+import { formatTarget } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from "react-native";
 
@@ -113,7 +114,7 @@ export function EggHero({
         items={[
           { label: "Yesterday", value: String(readouts.yesterday) },
           { label: "7-day avg", value: readouts.average.toFixed(1) },
-          { label: "Target", value: readouts.target === null ? "…" : readouts.target > 0 ? String(readouts.target) : "–", tone: "action" },
+          { label: "Target", value: readouts.target === null ? "…" : readouts.target > 0 ? formatTarget(readouts.target) : "–", tone: "action" },
         ]}
       />
 

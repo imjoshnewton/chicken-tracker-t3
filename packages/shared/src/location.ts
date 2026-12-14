@@ -10,8 +10,9 @@ export function normalizeZip(text: string): { ok: true; zip: string } | { ok: fa
 }
 
 export function latitudeForZip(zip: string | null | undefined): number | null {
-  if (!zip || !/^\d{5}$/.test(zip)) return null;
-  return ZIP3_LATITUDE[zip.slice(0, 3)] ?? null;
+  const z = zip?.trim();
+  if (!z || !/^\d{5}$/.test(z)) return null;
+  return ZIP3_LATITUDE[z.slice(0, 3)] ?? null;
 }
 
 export function flockLatitude(zip: string | null | undefined): number {

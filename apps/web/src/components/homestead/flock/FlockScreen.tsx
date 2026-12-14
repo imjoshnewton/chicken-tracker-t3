@@ -24,7 +24,7 @@ import { Card } from "../ui/Card";
 import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { PageHeader } from "../ui/PageHeader";
 import { StateCard } from "../ui/StateCard";
-import { latitudeWaitable, useFlockLatitude } from "../ui/useFlockLatitude";
+import { useFlockLatitude } from "../ui/useFlockLatitude";
 import { useToday } from "../ui/useToday";
 import { waitFor } from "../ui/waitFor";
 import { BreedDialog } from "./BreedDialog";
@@ -90,7 +90,7 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
     [breeds, ratesQuery.data, w.days],
   );
   const stripItems = useMemo(
-    () => (breeds && latitude !== null ? flockStripItems(breeds, today, latitude) : null),
+    () => (breeds ? flockStripItems(breeds, today, latitude) : null),
     [breeds, today, latitude],
   );
   const targetToday =
@@ -129,8 +129,8 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
     );
   };
 
-  // One page-level loading or error card until the flock is there; every card below needs it.
-  const flockWait = flock ? waitFor([latitudeWaitable(latitude)], "this flock") : waitFor([flockQuery], "this flock");
+  // One page-level loading or error card until the flock is there; only the strip and note wait on latitude.
+  const flockWait = flock ? null : waitFor([flockQuery], "this flock");
   const about = flock ? flockAbout({ description: flock.description, type: flock.type }) : null;
 
   return (

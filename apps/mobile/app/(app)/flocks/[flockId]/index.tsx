@@ -143,6 +143,7 @@ export default function FlockScreen() {
     }
   } else if (latitude === null) {
     // The strip's targets need the flock's latitude.
+    title = flock.name;
     body = <StateCard message="Loading flock" loading />;
   } else {
     title = flock.name;

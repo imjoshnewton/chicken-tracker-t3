@@ -165,7 +165,7 @@ export function flockBreedRows(
 export function flockStripItems(
   breeds: FlockBreed[],
   today: DateOnly,
-  latitude: number,
+  latitude: number | null,
 ): { label: string; value: string; tone?: "action" }[] {
   const live = breeds.filter(b => !b.deleted);
   return [
@@ -173,7 +173,8 @@ export function flockStripItems(
     { label: "Breeds", value: String(live.length) },
     {
       label: "Today's target",
-      value: live.length === 0 ? NO_VALUE : formatTarget(seasonalTarget(live, today, latitude)),
+      value:
+        live.length === 0 ? NO_VALUE : latitude === null ? "…" : formatTarget(seasonalTarget(live, today, latitude)),
       tone: "action",
     },
   ];

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { averageTarget, summaryAverageTarget } from "@flocknerd/shared";
 import { monthRange, summarizeMonth } from "./month-summary";
 
 const none = { daily: [], breeds: [], categories: [] };
@@ -80,5 +81,26 @@ describe("summarizeMonth", () => {
     });
     expect(s.daysLogged).toBe(1);
     expect(s.bestDay).toBeNull();
+  });
+});
+
+describe("summary target range matches the days avgPerDay divides by", () => {
+  const breeds = [{ count: 10, averageProduction: 0.8 }];
+  const reads = { daily: [], breeds: [], categories: [] };
+  const daysIn = (from: string, to: string) => {
+    let n = 0;
+    for (let d = new Date(from + "T00:00:00Z"); d < new Date(to + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1)) n++;
+    return n;
+  };
+  test("current month on the 10th covers 10 days", () => {
+    const s = summarizeMonth("2026-12", "2026-12-10", reads);
+    expect(daysIn(s.from, s.to)).toBe(10);
+    expect(s.days).toBe(10);
+    expect(summaryAverageTarget(s, breeds, 45)).toBe(averageTarget(breeds, "2026-12-01", "2026-12-11", 45));
+  });
+  test("past month covers the whole month", () => {
+    const s = summarizeMonth("2026-11", "2026-12-10", reads);
+    expect(daysIn(s.from, s.to)).toBe(s.days);
+    expect(s.days).toBe(30);
   });
 });

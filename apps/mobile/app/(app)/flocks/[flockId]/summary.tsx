@@ -1,7 +1,4 @@
 import {
-  averageTarget,
-  firstOfNextMonthDateOnly,
-  monthStartDateOnly,
   seasonNote,
   type MonthString,
 } from "@flocknerd/shared";
@@ -37,6 +34,7 @@ import {
   monthTitle,
   spendingRows,
   spendingTotal,
+  summaryAverageTarget,
   summaryBreedRows,
   summaryHeadline,
   summaryMonthParam,
@@ -97,15 +95,13 @@ export default function SummaryScreen() {
   const latitude = useFlockLatitude(flockId);
   // The month's average seasonal target, from live breeds only (the full list still feeds the breed rows).
   const target = useMemo(() => {
-    if (!breeds || latitude === null) return null;
-    const from = monthStartDateOnly(month);
-    return averageTarget(
+    if (!summary || !breeds || latitude === null) return null;
+    return summaryAverageTarget(
+      summary,
       breeds.filter((b) => !b.deleted),
-      from,
-      firstOfNextMonthDateOnly(from),
       latitude,
     );
-  }, [breeds, latitude, month]);
+  }, [summary, breeds, latitude]);
   const note = latitude !== null && target !== null && target > 0 ? seasonNote(`${month}-15`, latitude) : null;
   const loaded = summary !== undefined && target !== null && flockName !== null;
 
