@@ -11,3 +11,4 @@ export * from "./screens";
 export * from "./recurrence";
 export * from "./limits";
 export * from "./season";
+export * from "./location";
