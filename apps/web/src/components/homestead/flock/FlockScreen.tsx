@@ -3,6 +3,7 @@
 import {
   flockStripItems,
   seasonNote,
+  seasonalTarget,
   monthOfDateOnly,
   summaryLinkView,
   taskRowView,
@@ -92,8 +93,9 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
     () => (breeds && latitude !== null ? flockStripItems(breeds, today, latitude) : null),
     [breeds, today, latitude],
   );
-  const hasLive = !!breeds?.some((b) => !b.deleted);
-  const note = latitude !== null && hasLive ? seasonNote(today, latitude) : null;
+  const targetToday =
+    breeds && latitude !== null ? seasonalTarget(breeds.filter((b) => !b.deleted), today, latitude) : 0;
+  const note = latitude !== null && targetToday > 0 ? seasonNote(today, latitude) : null;
   // Not memoised: "today" / "tomorrow" follow the clock on every render (and `today` re-renders at midnight).
   const choreRows = tasks ? choreSchedule(tasks.map((t) => ({ ...t, completed: !!t.completed })), new Date()) : null;
 
