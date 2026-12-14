@@ -5,6 +5,7 @@ import { onboardingSummary, onboardingTotals } from "@flocknerd/shared";
 import { finishOnboarding } from "../../../actions/onboarding.actions";
 import { Card } from "../ui/Card";
 import { FIELD_HINT } from "../flock/fields";
+import { useToday } from "../ui/useToday";
 import { OnboardingFrame } from "./OnboardingFrame";
 import { useStepSubmitter, type StepProps } from "./useStepSubmitter";
 
@@ -31,7 +32,9 @@ export function SummaryStep({
   const step = useStepSubmitter(onBack);
   const [error, setError] = useState<string | null>(null);
 
-  const totals = onboardingTotals(breeds).items;
+  // Null until the browser's day is known.
+  const today = useToday();
+  const totals = today === null ? null : onboardingTotals(breeds, today).items;
   const rows = onboardingSummary({ flock, breeds, firstEggLog: context.firstEggLog });
 
   function onContinue() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { refreshAfterFlockChange } from "@flocknerd/shared";
+import { latitudeForZip, refreshAfterFlockChange } from "@flocknerd/shared";
 import { trpc } from "@utils/trpc";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -17,7 +17,7 @@ import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
 import { ARIA_DISABLED, PrimaryButton } from "../ui/Buttons";
 import { Chip } from "../ui/Chip";
 import { ConfirmDialog, HsDialog } from "../ui/HsDialog";
-import { FieldError, FIELD_LABEL, TEXT_INPUT } from "./fields";
+import { FIELD_HINT, FieldError, FIELD_LABEL, TEXT_INPUT } from "./fields";
 import { PhotoField, usePhotoUpload } from "./PhotoField";
 
 export type EditableFlock = {
@@ -31,6 +31,7 @@ export type EditableFlock = {
 const MESSAGES = {
   name: "Enter the flock's name.",
   long: "Keep each field under 255 characters.",
+  zip: "Enter a 5-digit ZIP code, or leave it empty.",
 } as const;
 
 type FieldKey = keyof typeof MESSAGES;
@@ -83,6 +84,15 @@ function EditFlockBody({
   const [guard] = useState(createSubmitGuard);
 
   const [form, setForm] = useState<FlockFormState>(() => flockFormFrom(flock));
+  // The stored ZIP arrives with its own query; it fills the field once, unless the user has typed there first.
+  const location = trpc.flocks.getFlockLocation.useQuery({ flockId: flock.id });
+  const zipTouched = useRef(false);
+  const storedZip = location.data?.zip;
+  useEffect(() => {
+    if (storedZip === undefined || zipTouched.current) return;
+    zipTouched.current = true;
+    setForm((f) => ({ ...f, zip: storedZip }));
+  }, [storedZip]);
   // The latest values, for a save that waited for an upload while the user kept typing.
   const formRef = useRef(form);
   formRef.current = form;
@@ -93,6 +103,7 @@ function EditFlockBody({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLInputElement>(null);
+  const zipRef = useRef<HTMLInputElement>(null);
 
   const busy = saving || deleting;
   useEffect(() => onLockChange(busy || photo.uploading), [busy, photo.uploading, onLockChange]);
@@ -106,12 +117,14 @@ function EditFlockBody({
 
   const focusError = (error: FieldKey, s: FlockFormState) => {
     const descriptionLong = s.description.trim().length > 255 && s.name.trim().length <= 255;
-    (error === "long" && descriptionLong ? descriptionRef : nameRef).current?.focus();
+    const target = error === "zip" ? zipRef : error === "long" && descriptionLong ? descriptionRef : nameRef;
+    target.current?.focus();
   };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (guard.busy()) return;
+    // Saving before the stored ZIP has loaded would clear it.
+    if (guard.busy() || (storedZip === undefined && !zipTouched.current)) return;
     // Validate before waiting for an upload, so a mistake shows at once.
     const first = flockSubmission(form, flock, photo.uploadedRef.current);
     if (!first.ok) {
@@ -174,12 +187,16 @@ function EditFlockBody({
 
   const nameId = `${id}-name`;
   const descriptionId = `${id}-description`;
+  const zipId = `${id}-zip`;
+  const zipHintId = `${id}-zip-hint`;
   const typeLabelId = `${id}-type`;
   const errorId = `${id}-error`;
   const nameInvalid = fieldError === "name" || (fieldError === "long" && form.name.trim().length > 255);
   const descriptionInvalid = fieldError === "long" && form.description.trim().length > 255;
   const invalid = (on: boolean) => (on ? ({ "aria-invalid": true, "aria-describedby": errorId } as const) : {});
-  const saveBlocked = busy || photo.uploading;
+  const zipInvalid = fieldError === "zip";
+  const zipUnknown = /^\d{5}$/.test(form.zip.trim()) && latitudeForZip(form.zip.trim()) === null;
+  const saveBlocked = busy || photo.uploading || (storedZip === undefined && !zipTouched.current);
 
   return (
     <form noValidate onSubmit={(e) => void submit(e)} className="flex min-w-0 flex-col gap-3.5">
@@ -211,6 +228,35 @@ function EditFlockBody({
           {...invalid(descriptionInvalid)}
           className={TEXT_INPUT}
         />
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <label htmlFor={zipId} className={FIELD_LABEL}>
+          ZIP code
+        </label>
+        <input
+          ref={zipRef}
+          id={zipId}
+          inputMode="numeric"
+          autoComplete="postal-code"
+          maxLength={10}
+          value={form.zip}
+          onChange={(e) => {
+            zipTouched.current = true;
+            update({ zip: e.target.value });
+          }}
+          {...(zipInvalid
+            ? ({ "aria-invalid": true, "aria-describedby": errorId } as const)
+            : zipUnknown
+              ? ({ "aria-describedby": zipHintId } as const)
+              : {})}
+          className={TEXT_INPUT}
+        />
+        {zipUnknown ? (
+          <p id={zipHintId} className={FIELD_HINT}>
+            We couldn&apos;t place this ZIP code, so the target uses a general US season.
+          </p>
+        ) : null}
       </div>
 
       {fieldError ? <FieldError id={errorId}>{MESSAGES[fieldError]}</FieldError> : null}

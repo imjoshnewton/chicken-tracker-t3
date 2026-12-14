@@ -2,9 +2,9 @@
 
 import {
   TRENDS_RANGE_OPTIONS,
+  averageTarget,
   breedRateRows,
   buildTrendBars,
-  dailyTarget,
   flockBirds,
   trendChartA11y,
   trendStats,
@@ -27,6 +27,7 @@ import { RangeTiles } from "../today/RangeTiles";
 import { PageHeader } from "../ui/PageHeader";
 import { Segmented } from "../ui/Segmented";
 import { StateCard } from "../ui/StateCard";
+import { latitudeWaitable, useFlockLatitude } from "../ui/useFlockLatitude";
 import { useToday } from "../ui/useToday";
 import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { waitFor, type Waitable } from "../ui/waitFor";
@@ -111,7 +112,7 @@ function TrendsForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock }
 
   const breeds = breedsQuery.data;
   const liveBreeds = useMemo(() => (breeds ? breeds.filter((b) => !b.deleted) : null), [breeds]);
-  const target = liveBreeds ? dailyTarget(liveBreeds) : null;
+  const latitude = useFlockLatitude(flockId);
   const birds = liveBreeds ? flockBirds(liveBreeds) : null;
 
   // Each query's data tagged with the range it belongs to, once it is the selected range's.
@@ -148,17 +149,20 @@ function TrendsForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock }
   const spendSnap = useKept(expensesNow);
 
   const chart = useMemo(() => {
-    if (!chartSnap || !liveBreeds) return null;
+    if (!chartSnap || !liveBreeds || latitude === null) return null;
+    // The shown window's own average, so the line matches the bars it sits on.
+    const target = averageTarget(liveBreeds, chartSnap.w.from, chartSnap.w.to, latitude);
     const summary = trendsSummary(chartSnap.data, chartSnap.w);
     const { bars, targetRatio } = buildTrendBars(chartSnap.data, chartSnap.w, target, summary.bestDay?.date ?? null);
     return {
+      target,
       summary,
       bars,
       targetRatio,
       axis: trendsAxisLabels(chartSnap.range, chartSnap.w),
       a11y: trendChartA11y(chartSnap.range, summary, target),
     };
-  }, [chartSnap, liveBreeds, target]);
+  }, [chartSnap, liveBreeds, latitude]);
 
   const tiles = useMemo(() => {
     if (!tilesSnap || birds === null) return null;
@@ -177,7 +181,7 @@ function TrendsForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock }
     return { rows: spendingRows(spendSnap.data), total };
   }, [spendSnap]);
 
-  const chartWait = waitFor([totalsQuery, breedsQuery].map(selected), "eggs", !!chartSnap);
+  const chartWait = waitFor([...[totalsQuery, breedsQuery].map(selected), latitudeWaitable(latitude)], "eggs", !!chartSnap);
   const tilesWait = waitFor([totalsQuery, expensesQuery, breedsQuery].map(selected), "stats", !!tilesSnap);
   const ratesWait = waitFor([ratesQuery, breedsQuery].map(selected), "eggs by breed", !!ratesSnap);
   const spendWait = waitFor([expensesQuery].map(selected), "spending", !!spendSnap);
@@ -202,7 +206,7 @@ function TrendsForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock }
         actions={<Segmented<TrendsRange> label="Range" options={RANGE_OPTIONS} value={range} onChange={setRange} />}
       />
 
-      {chartWait ?? (chart ? <TrendChart target={target} {...chart} /> : null)}
+      {chartWait ?? (chart ? <TrendChart {...chart} /> : null)}
       {tilesWait ?? (tiles ? <RangeTiles tiles={tiles} /> : null)}
 
       <div className="flex min-w-0 flex-wrap gap-5">

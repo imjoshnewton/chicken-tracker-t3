@@ -1,12 +1,15 @@
 "use client";
 
 import {
-  dailyTarget,
+  averageTarget,
+  firstOfNextMonthDateOnly,
   formatTarget,
+  monthStartDateOnly,
   monthStepper,
   monthTitle,
   summaryBreedRows,
   summaryHeadline,
+  seasonNote,
   summaryShareText,
   type DateOnly,
   type MonthSummary,
@@ -31,6 +34,7 @@ import { HsBarChart } from "../ui/HsBarChart";
 import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { PageHeader } from "../ui/PageHeader";
 import { StateCard } from "../ui/StateCard";
+import { latitudeWaitable, useFlockLatitude } from "../ui/useFlockLatitude";
 import { useToday } from "../ui/useToday";
 import { waitFor, type Waitable } from "../ui/waitFor";
 import { ShareButton } from "./ShareButton";
@@ -94,7 +98,19 @@ function SummaryForDay({
 
   const summary: MonthSummary | null = shownSummary(summaryQuery.data, m);
   const breeds = breedsQuery.data;
-  const target = useMemo(() => (breeds ? dailyTarget(breeds.filter((b) => !b.deleted)) : null), [breeds]);
+  const latitude = useFlockLatitude(flockId);
+  // The month's average seasonal target, from live breeds only (the full list still feeds the breed rows).
+  const target = useMemo(() => {
+    if (!breeds || latitude === null) return null;
+    const from = monthStartDateOnly(m);
+    return averageTarget(
+      breeds.filter((b) => !b.deleted),
+      from,
+      firstOfNextMonthDateOnly(from),
+      latitude,
+    );
+  }, [breeds, latitude, m]);
+  const note = latitude !== null && target !== null && target > 0 ? seasonNote(`${m}-15`, latitude) : null;
 
   const view = useMemo(() => {
     if (!summary || !breeds || target === null) return null;
@@ -142,7 +158,7 @@ function SummaryForDay({
     data: summary ?? undefined,
     refetch: summaryQuery.refetch,
   };
-  const wait = waitFor([summaryWait, breedsQuery], "this month");
+  const wait = waitFor([summaryWait, breedsQuery, latitudeWaitable(latitude)], "this month");
 
   return (
     <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
@@ -175,6 +191,7 @@ function SummaryForDay({
           />
         </>,
       )}
+      {note && !wait ? <p className="min-w-0 text-[0.8125rem] text-hs-text-muted">{note}</p> : null}
 
       {wait ??
         (summary && view ? (

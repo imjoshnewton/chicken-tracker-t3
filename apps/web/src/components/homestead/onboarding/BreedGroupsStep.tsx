@@ -14,6 +14,7 @@ import { saveBreedGroupSetup } from "../../../actions/onboarding.actions";
 import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
 import { ARIA_DISABLED } from "../ui/Buttons";
 import { FIELD_HINT } from "../flock/fields";
+import { useToday } from "../ui/useToday";
 import { GroupCard, editClears, groupErrorField, groupFieldId } from "./GroupCard";
 import { OnboardingFrame } from "./OnboardingFrame";
 import { STEP_SAVE_FAILED, useStepSubmitter, type StepProps } from "./useStepSubmitter";
@@ -61,7 +62,9 @@ export function BreedGroupsStep({
 
   const atMax = forms.length >= ONBOARDING_MAX_GROUPS;
   const addHintId = `${id}-add-hint`;
-  const totals = groupFormsTotals(forms).items;
+  // Null until the browser's day is known.
+  const today = useToday();
+  const totals = today === null ? null : groupFormsTotals(forms, today).items;
 
   function change(next: GroupForm) {
     setForms((fs) => fs.map((f) => (f.key === next.key ? next : f)));

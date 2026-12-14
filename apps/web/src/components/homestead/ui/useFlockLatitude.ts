@@ -1,0 +1,16 @@
+"use client";
+
+import { DEFAULT_LATITUDE, flockLatitude } from "@flocknerd/shared";
+import { trpc } from "@utils/trpc";
+
+/** The flock's latitude from its ZIP code: `null` while loading, the default latitude if the lookup fails. */
+export function useFlockLatitude(flockId: string): number | null {
+  const query = trpc.flocks.getFlockLocation.useQuery({ flockId });
+  if (query.isError) return DEFAULT_LATITUDE;
+  return query.data ? flockLatitude(query.data.zip) : null;
+}
+
+/** The latitude as a `waitFor` input: loading until it is there (a failed lookup already yields the default). */
+export function latitudeWaitable(latitude: number | null) {
+  return { isError: false, isFetching: latitude === null, data: latitude ?? undefined, refetch: async () => undefined };
+}
