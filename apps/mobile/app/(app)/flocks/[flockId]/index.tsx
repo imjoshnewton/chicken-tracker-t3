@@ -25,6 +25,7 @@ import { Column, Columns } from "../../../../components/wide/Columns";
 import { WideHeader } from "../../../../components/wide/WideHeader";
 import { fontFamily } from "../../../../constants/theme";
 import { useIsWide } from "../../../../hooks/useIsWide";
+import { useFlockLatitude, useRefetchFlockLocation } from "../../../../hooks/useFlockLatitude";
 import { useTodayOnFocus } from "../../../../hooks/useToday";
 import { taskRowView } from "../../../../lib/choreRows";
 import {
@@ -32,6 +33,8 @@ import {
   flockBreedRows,
   flockStripItems,
   recurringChores,
+  seasonNote,
+  seasonalTarget,
   summaryLinkView,
   type FlockBreed,
 } from "../../../../lib/flock";
@@ -67,6 +70,8 @@ export default function FlockScreen() {
   const flockQuery = trpc.flocks.getFlock.useQuery({ flockId }, { enabled, retry });
   const ratesQuery = trpc.stats.getBreedRates.useQuery({ flockId, from: w.from, to: w.to }, { enabled, retry });
   const summaryQuery = trpc.stats.getMonthSummary.useQuery({ flockId, month, today }, { enabled, retry });
+  const latitude = useFlockLatitude(flockId);
+  const refetchLocation = useRefetchFlockLocation(flockId);
 
   // Completions go through the app-wide controller, so a chore pending on Today (undo window or saving) can't be
   // edited here.
@@ -95,7 +100,7 @@ export default function FlockScreen() {
     if (!enabled) return;
     setRefreshing(true);
     try {
-      await Promise.all([flockQuery.refetch(), ratesQuery.refetch(), summaryQuery.refetch()]);
+      await Promise.all([flockQuery.refetch(), ratesQuery.refetch(), summaryQuery.refetch(), refetchLocation()]);
     } finally {
       setRefreshing(false);
     }
@@ -129,6 +134,7 @@ export default function FlockScreen() {
           actionLabel="Try again"
           onAction={() => {
             void flockQuery.refetch();
+            void refetchLocation();
             if (ratesQuery.isError) void ratesQuery.refetch();
             if (summaryQuery.isError) void summaryQuery.refetch();
           }}
@@ -137,6 +143,10 @@ export default function FlockScreen() {
     } else {
       body = <StateCard message="Loading flock" loading />;
     }
+  } else if (latitude === null) {
+    // The strip's targets need the flock's latitude.
+    title = flock.name;
+    body = <StateCard message="Loading flock" loading />;
   } else {
     title = flock.name;
     editPill = (
@@ -179,6 +189,20 @@ export default function FlockScreen() {
       />
     ) : null;
 
+    const stripItems = flockStripItems(breeds, today, latitude);
+    // The season note only explains a target that exists: today's target of the live breeds.
+    const targetToday = seasonalTarget(
+      breeds.filter((b) => !b.deleted),
+      today,
+      latitude,
+    );
+    const noteText = targetToday > 0 ? seasonNote(today, latitude) : null;
+    const note = noteText ? (
+      <Text style={[styles.note, { color: colors.textMuted }]} maxFontSizeMultiplier={1.4}>
+        {noteText}
+      </Text>
+    ) : null;
+
     const description = flock.description?.trim() ?? "";
     const summaryError =
       summary === undefined && summaryQuery.isError && !summaryQuery.isFetching ? (
@@ -195,7 +219,8 @@ export default function FlockScreen() {
         <Columns>
           <Column basis={320}>
             <FlockPhoto uri={displayableImage(flock.imageUrl)} name={flock.name} size="wide" />
-            <StatStrip variant="card" items={flockStripItems(breeds)} />
+            <StatStrip variant="card" items={stripItems} />
+            {note}
             <Card padded={false} style={styles.aboutCard}>
               <Text
                 accessibilityRole="header"
@@ -241,7 +266,8 @@ export default function FlockScreen() {
       body = (
         <>
           <FlockPhoto uri={displayableImage(flock.imageUrl)} name={flock.name} />
-          <StatStrip variant="card" items={flockStripItems(breeds)} />
+          <StatStrip variant="card" items={stripItems} />
+          {note}
           {description !== "" ? (
             <Text style={[type.body, styles.description, { color: colors.textMuted }]}>{description}</Text>
           ) : null}
@@ -306,6 +332,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { paddingHorizontal: 20, gap: 12 },
   description: { paddingHorizontal: 4 },
+  note: { fontFamily: fontFamily.body, fontSize: 13, paddingHorizontal: 4 },
   section: { gap: 6 },
   aboutCard: { borderRadius: 24, padding: 20, gap: 6 },
   aboutTitle: { fontFamily: fontFamily.bodySemi, fontSize: 13 },

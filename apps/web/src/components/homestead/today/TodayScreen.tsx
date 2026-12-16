@@ -6,18 +6,20 @@ import {
   breedRateRows,
   choreToggleAction,
   choresForToday,
-  dailyTarget,
   flockBirds,
   formatDateOnly,
   logStatus,
   prefillCount,
   refreshAfterLog,
+  seasonNote,
+  seasonalTarget,
   sevenDayAverage,
   totalsRangeFor,
   trendStats,
   trendsSummary,
   trendsWindow,
   weekPercent,
+  weekTargets,
   withTodayTotal,
   type ChoreTask,
   type DateOnly,
@@ -35,6 +37,7 @@ import { OutlineButton } from "../ui/Buttons";
 import { PageHeader } from "../ui/PageHeader";
 import { StateCard } from "../ui/StateCard";
 import { UndoToast } from "../ui/UndoToast";
+import { latitudeWaitable, useFlockLatitude } from "../ui/useFlockLatitude";
 import { useToday } from "../ui/useToday";
 import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { waitFor } from "../ui/waitFor";
@@ -105,10 +108,11 @@ function TodayForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock })
   const expensesQuery = trpc.stats.getRangeExpenses.useQuery(rangeInput);
   const ratesQuery = trpc.stats.getBreedRates.useQuery(rangeInput);
   const createLog = trpc.logs.createLog.useMutation();
+  const latitude = useFlockLatitude(flockId);
 
   const breeds = breedsQuery.data;
   const liveBreeds = useMemo(() => (breeds ? breeds.filter((b) => !b.deleted) : null), [breeds]);
-  const target = liveBreeds ? dailyTarget(liveBreeds) : null;
+  const target = liveBreeds && latitude !== null ? seasonalTarget(liveBreeds, today, latitude) : null;
   const birds = liveBreeds ? flockBirds(liveBreeds) : 0;
 
   const series = useMemo(
@@ -244,11 +248,20 @@ function TodayForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock })
     () => (series ? withTodayTotal(series, todayTotal, todayHasLogs) : null),
     [series, todayTotal, todayHasLogs],
   );
-  const weekBars = useMemo(
-    () => (weekSeries && target !== null ? buildWeekChart(weekSeries, count, target) : null),
-    [weekSeries, count, target],
+  // One target per shown day, so the chart, the percent and the note follow the season.
+  const targets = useMemo(
+    () =>
+      weekSeries && liveBreeds && latitude !== null
+        ? weekTargets(liveBreeds, weekSeries.slice(-7).map((d) => d.date), latitude)
+        : null,
+    [weekSeries, liveBreeds, latitude],
   );
-  const weekPct = weekSeries && target !== null ? weekPercent(weekSeries, target) : null;
+  const weekBars = useMemo(
+    () => (weekSeries && targets ? buildWeekChart(weekSeries, count, Math.max(...targets)) : null),
+    [weekSeries, count, targets],
+  );
+  const weekPct = weekSeries && targets ? weekPercent(weekSeries, targets) : null;
+  const weekNote = latitude !== null && target !== null && target > 0 ? seasonNote(today, latitude) : null;
 
   // Right column: the last 30 days.
   const rangeRows = rangeTotalsQuery.data as DayRow[] | undefined;
@@ -266,9 +279,10 @@ function TodayForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock })
     [ratesQuery.data, breeds, w.days],
   );
 
-  const heroWait = waitFor([totalsQuery, breedsQuery], "today's eggs");
+  const latWaitable = latitudeWaitable(latitude);
+  const heroWait = waitFor([totalsQuery, breedsQuery, latWaitable], "today's eggs");
   const choresWait = waitFor([flockQuery], "chores");
-  const weekWait = waitFor([totalsQuery, breedsQuery], "the last 7 days");
+  const weekWait = waitFor([totalsQuery, breedsQuery, latWaitable], "the last 7 days");
   const tilesWait = waitFor([rangeTotalsQuery, expensesQuery, breedsQuery], "the last 30 days");
   const ratesWait = waitFor([ratesQuery, breedsQuery], "eggs by breed");
 
@@ -319,7 +333,7 @@ function TodayForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock })
         </div>
 
         <div className="flex min-w-0 flex-[1.5_1_440px] flex-col gap-5">
-          {weekWait ?? (weekBars ? <WeekCard bars={weekBars} percent={weekPct} /> : null)}
+          {weekWait ?? (weekBars ? <WeekCard bars={weekBars} percent={weekPct} note={weekNote} /> : null)}
           {tilesWait ?? (tiles ? <RangeTiles tiles={tiles} /> : null)}
           {ratesWait ?? (rateRows ? <BreedRatesCard rows={rateRows} flockHref={`/app/flocks/${flockId}`} /> : null)}
         </div>

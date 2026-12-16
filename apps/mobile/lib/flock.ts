@@ -7,6 +7,8 @@ export {
   flockSavePayload,
   flockStripItems,
   recurringChores,
+  seasonNote,
+  seasonalTarget,
   summaryLinkView,
 } from "@flocknerd/shared";
 export type {

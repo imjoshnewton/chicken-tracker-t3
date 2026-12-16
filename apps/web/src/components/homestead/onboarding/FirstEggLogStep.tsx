@@ -60,7 +60,7 @@ export function FirstEggLogStep({
     setForm(breedIds.includes(initial.breedId) ? initial : { ...initial, breedId: "" });
   }
 
-  const totals = onboardingTotals(live).items;
+  const totals = today === null ? null : onboardingTotals(live, today).items;
   const breedOptions = [
     { value: "", label: "All breeds" },
     ...live.map((b) => ({ value: b.id, label: b.name || b.breed || "Unnamed breed" })),

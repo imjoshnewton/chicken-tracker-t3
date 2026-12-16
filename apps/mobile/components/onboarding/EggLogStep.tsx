@@ -240,7 +240,7 @@ export function EggLogStep({
       ) : null}
     </View>,
     onContinue,
-    <TotalsStrip items={onboardingTotals(live).items} />,
+    <TotalsStrip items={onboardingTotals(live, today).items} />,
   );
 }
 

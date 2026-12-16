@@ -94,16 +94,30 @@ export async function updateFlock(
     description: string;
     type: string;
     imageUrl: string | null;
+    zip?: string;
   },
 ) {
+  const { zip, ...rest } = data;
   return dbOrTx
     .update(flock)
     .set({
-      ...data,
+      ...rest,
       imageUrl: data.imageUrl || "",
+      // Omitted when not sent, so a save that doesn't know the ZIP leaves the stored one alone.
+      ...(zip === undefined ? {} : { zip }),
     })
     .where(eq(flock.id, id))
     .returning();
+}
+
+/** The ZIP of flock `flockId`, only when `userId` owns it (deleted or not); undefined otherwise. */
+export async function getFlockZip(dbOrTx: DBOrTx, flockId: string, userId: string) {
+  const [row] = await dbOrTx
+    .select({ zip: flock.zip })
+    .from(flock)
+    .where(and(eq(flock.id, flockId), eq(flock.userId, userId)))
+    .limit(1);
+  return row;
 }
 
 /** The flock `flockId`, only when `userId` owns it (deleted or not). */

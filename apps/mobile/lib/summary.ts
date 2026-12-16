@@ -1,8 +1,13 @@
 export {
+  averageTarget,
+  firstOfNextMonthDateOnly,
+  monthStartDateOnly,
+  seasonNote,
   monthStepper,
   monthTitle,
   spendingRows,
   spendingTotal,
+  summaryAverageTarget,
   summaryBreedRows,
   summaryHeadline,
   summaryMonthParam,

@@ -60,8 +60,10 @@ describe("flockFormFrom / flockSubmission", () => {
       name: "Coop",
       description: "",
       type: "",
+      zip: "",
     });
     expect(flockFormFrom({ name: "Coop", description: "d", type: "ducks" }).type).toBe("ducks");
+    expect(flockFormFrom({ name: "Coop", description: null, type: null, zip: "15301" }).zip).toBe("15301");
   });
 
   test("an unknown stored type is kept as is, and saved unchanged when untouched", () => {
@@ -72,16 +74,40 @@ describe("flockFormFrom / flockSubmission", () => {
   });
 
   test("trims, and sends an empty imageUrl when there is none", () => {
-    expect(flockSubmission({ name: "  Coop  ", description: " x ", type: "ducks" }, { id: "f1", imageUrl: null }, null)).toEqual({
+    expect(
+      flockSubmission({ name: "  Coop  ", description: " x ", type: "ducks", zip: "" }, { id: "f1", imageUrl: null }, null),
+    ).toEqual({
       ok: true,
-      input: { id: "f1", name: "Coop", description: "x", type: "ducks", imageUrl: "" },
+      input: { id: "f1", name: "Coop", description: "x", type: "ducks", imageUrl: "", zip: "" },
     });
   });
+
+  test("a ZIP is trimmed into the input, and an invalid one is refused", () => {
+    const f = { id: "f1", imageUrl: null };
+    const s = { name: "Coop", description: "", type: "chickens" };
+    const padded = flockSubmission({ ...s, zip: " 15301 " }, f, null);
+    expect(padded.ok && padded.input.zip).toBe("15301");
+    const empty = flockSubmission({ ...s, zip: "" }, f, null);
+    expect(empty.ok && empty.input.zip).toBe("");
+    expect(flockSubmission({ ...s, zip: "15301-1234" }, f, null)).toEqual({ ok: false, error: "zip" });
+  });
+
+  test("with the ZIP lookup failed and the field untouched, the input has no zip key", () => {
+    const f = { id: "f1", imageUrl: null };
+    const r = flockSubmission({ name: "Coop", description: "", type: "", zip: "" }, f, null, true);
+    expect(r.ok).toBe(true);
+    expect(r.ok && "zip" in r.input).toBe(false);
+  });
+
+  test("with the ZIP lookup failed but a ZIP typed, the typed ZIP is sent", () => {
+    const f = { id: "f1", imageUrl: null };
+    const r = flockSubmission({ name: "Coop", description: "", type: "", zip: " 15301 " }, f, null, false);
+    expect(r.ok && r.input.zip).toBe("15301");  });
 
   test("an upload wins; otherwise the stored photo is kept", () => {
     const up = "https://firebasestorage.googleapis.com/a";
     const old = "https://firebasestorage.googleapis.com/old";
-    const s = { name: "Coop", description: "", type: "chickens" };
+    const s = { name: "Coop", description: "", type: "chickens", zip: "" };
     const a = flockSubmission(s, { id: "f1", imageUrl: null }, up);
     expect(a.ok && a.input.imageUrl).toBe(up);
     const b = flockSubmission(s, { id: "f1", imageUrl: old }, null);
@@ -92,16 +118,16 @@ describe("flockFormFrom / flockSubmission", () => {
 
   test("a blank name and long fields are refused", () => {
     const f = { id: "f1", imageUrl: null };
-    expect(flockSubmission({ name: "   ", description: "", type: "chickens" }, f, null)).toEqual({ ok: false, error: "name" });
-    expect(flockSubmission({ name: "Coop", description: "x".repeat(256), type: "chickens" }, f, null)).toEqual({
+    expect(flockSubmission({ name: "   ", description: "", type: "chickens", zip: "" }, f, null)).toEqual({ ok: false, error: "name" });
+    expect(flockSubmission({ name: "Coop", description: "x".repeat(256), type: "chickens", zip: "" }, f, null)).toEqual({
       ok: false,
       error: "long",
     });
-    expect(flockSubmission({ name: "x".repeat(256), description: "", type: "chickens" }, f, null)).toEqual({
+    expect(flockSubmission({ name: "x".repeat(256), description: "", type: "chickens", zip: "" }, f, null)).toEqual({
       ok: false,
       error: "long",
     });
-    expect(flockSubmission({ name: "x".repeat(255), description: "y".repeat(255), type: "chickens" }, f, null).ok).toBe(true);
+    expect(flockSubmission({ name: "x".repeat(255), description: "y".repeat(255), type: "chickens", zip: "" }, f, null).ok).toBe(true);
   });
 });
 

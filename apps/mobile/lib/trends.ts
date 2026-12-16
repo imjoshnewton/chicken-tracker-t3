@@ -1,4 +1,5 @@
 export {
+  averageTarget,
   TRENDS_RANGE_OPTIONS,
   bestDayLabel,
   breedRateA11yLabel,

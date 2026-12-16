@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { averageTarget } from "../season";
 import {
   monthStepper,
   monthTitle,
   spendingRows,
   spendingTotal,
+  summaryAverageTarget,
   summaryBreedRows,
   summaryHeadline,
   summaryMonthParam,
@@ -135,5 +137,20 @@ describe("summaryShareText", () => {
     expect(summaryShareText({ ...empty, totalSpent: 12.5 }, "Main Coop", 12)).toBe(
       "Main Coop, November 2026: no eggs logged. Spent $13.",
     );
+  });
+});
+
+describe("summaryAverageTarget", () => {
+  const breeds = [{ count: 10, averageProduction: 0.8 }];
+  it("averages a past month over the whole month", () => {
+    expect(summaryAverageTarget(nov, breeds, 45)).toBe(averageTarget(breeds, "2026-11-01", "2026-12-01", 45));
+  });
+  it("averages the current month over 1st..today only (the days avgPerDay divides by)", () => {
+    // On the 10th the summary covers [Dec 1, Dec 11): 10 days.
+    const dec10 = { from: "2026-12-01", to: "2026-12-11" };
+    const got = summaryAverageTarget(dec10, breeds, 45);
+    expect(got).toBe(averageTarget(breeds, "2026-12-01", "2026-12-11", 45));
+    expect(got).not.toBe(averageTarget(breeds, "2026-12-01", "2027-01-01", 45));
+    // Ten days of a flat constant would average to that constant; a seasonal one differs from the full month.
   });
 });

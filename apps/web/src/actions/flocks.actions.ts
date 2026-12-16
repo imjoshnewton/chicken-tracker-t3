@@ -34,13 +34,18 @@ export async function updateFlock(input: {
   description: string;
   type: string;
   imageUrl: string;
+  zip?: string;
 }) {
   const userId = await requireUserId();
+  if (input.zip !== undefined && !/^(\d{5})?$/.test(input.zip)) {
+    throw new Error("Enter a 5-digit ZIP code.");
+  }
   const result = await flocksService.updateFlock(input.id, userId, {
     name: input.name,
     description: input.description,
     type: input.type,
     imageUrl: input.imageUrl || "",
+    zip: input.zip,
   });
   if (!result) {
     throw new Error("Could not update flock.");

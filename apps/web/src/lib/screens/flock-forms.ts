@@ -1,4 +1,4 @@
-import { FLOCK_TEXT_MAX, flockSavePayload, IMAGE_EXTENSIONS, IMAGE_MAX_BYTES } from "@flocknerd/shared";
+import { FLOCK_TEXT_MAX, flockSavePayload, IMAGE_EXTENSIONS, IMAGE_MAX_BYTES, normalizeZip } from "@flocknerd/shared";
 
 export { IMAGE_MAX_BYTES };
 
@@ -20,24 +20,36 @@ export function imageUploadPath(userId: string, id: string, f: { type: string })
 
 // ── Edit flock ───────────────────────────────────────────────────────────────
 
-export type FlockFormState = { name: string; description: string; type: string };
+export type FlockFormState = { name: string; description: string; type: string; zip: string };
 
 /** The stored type is kept as is: none stays unset (""), and a type outside the chips (onboarding's) stays too. */
-export function flockFormFrom(f: { name: string; description: string | null; type: string | null }): FlockFormState {
-  return { name: f.name, description: f.description ?? "", type: f.type ?? "" };
+export function flockFormFrom(f: {
+  name: string;
+  description: string | null;
+  type: string | null;
+  zip?: string | null;
+}): FlockFormState {
+  return { name: f.name, description: f.description ?? "", type: f.type ?? "", zip: f.zip ?? "" };
 }
 
 export function flockSubmission(
   s: FlockFormState,
   flock: { id: string; imageUrl: string | null },
   uploaded: string | null,
+  /** The stored ZIP couldn't be read and the field is untouched: send no `zip`, so the server keeps it. */
+  omitZip = false,
 ):
-  | { ok: true; input: { id: string; name: string; description: string; type: string; imageUrl: string } }
-  | { ok: false; error: "name" | "long" } {
+  | { ok: true; input: { id: string; name: string; description: string; type: string; imageUrl: string; zip?: string } }
+  | { ok: false; error: "name" | "long" | "zip" } {
   const payload = flockSavePayload(s, flock);
   if (payload.name === "") return { ok: false, error: "name" };
   if (payload.name.length > FLOCK_TEXT_MAX || payload.description.length > FLOCK_TEXT_MAX) return { ok: false, error: "long" };
-  return { ok: true, input: { ...payload, imageUrl: uploaded ?? flock.imageUrl ?? "" } };
+  const { zip: _typed, ...rest } = payload;
+  const base = { ...rest, imageUrl: uploaded ?? flock.imageUrl ?? "" };
+  if (omitZip) return { ok: true, input: base };
+  const zip = normalizeZip(payload.zip);
+  if (!zip.ok) return { ok: false, error: "zip" };
+  return { ok: true, input: { ...base, zip: zip.zip } };
 }
 
 // ── Breed form ───────────────────────────────────────────────────────────────

@@ -7,6 +7,7 @@ import {
   type DateOnly,
   type MonthString,
 } from "../date-only";
+import { averageTarget } from "../season";
 import { percentOfTarget } from "../stats";
 import { categoryLabel, formatMoney, formatPerDay, formatPerDozen, formatTarget, NO_VALUE } from "./money";
 import { breedRateRows, type BreedInfo, type BreedRateRow } from "./trends";
@@ -85,6 +86,18 @@ export function summaryStripItems(s: MonthSummary): { label: string; value: stri
     { label: "Days logged", value: `${s.daysLogged} of ${s.days}` },
     { label: "Per dozen", value: formatPerDozen(s.perDozen), tone: "action" },
   ];
+}
+
+/**
+ * The month's mean seasonal target over the days the summary covers: its `[from, to)` range, the
+ * same days `avgPerDay` divides by (the whole month for a past month, 1st..today for the current one).
+ */
+export function summaryAverageTarget(
+  summary: Pick<MonthSummary, "from" | "to">,
+  breeds: { count: number; averageProduction: number }[],
+  latitude: number,
+): number {
+  return averageTarget(breeds, summary.from, summary.to, latitude);
 }
 
 export type SpendingRow = {

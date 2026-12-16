@@ -2,6 +2,8 @@
 
 import {
   flockStripItems,
+  seasonNote,
+  seasonalTarget,
   monthOfDateOnly,
   summaryLinkView,
   taskRowView,
@@ -22,6 +24,7 @@ import { Card } from "../ui/Card";
 import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { PageHeader } from "../ui/PageHeader";
 import { StateCard } from "../ui/StateCard";
+import { useFlockLatitude } from "../ui/useFlockLatitude";
 import { useToday } from "../ui/useToday";
 import { waitFor } from "../ui/waitFor";
 import { BreedDialog } from "./BreedDialog";
@@ -53,6 +56,7 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
   const flockQuery = trpc.flocks.getFlock.useQuery({ flockId }, { retry });
   const ratesQuery = trpc.stats.getBreedRates.useQuery({ flockId, from: w.from, to: w.to }, { retry });
   const flock = flockQuery.data;
+  const latitude = useFlockLatitude(flockId);
 
   const { openAdd, editChore } = useAddDialog();
   const { states: choreStates, controller: chores } = useChoreCompletions();
@@ -85,7 +89,13 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
     () => (breeds ? flockBreedTable(breeds, ratesQuery.data ?? null, w.days) : null),
     [breeds, ratesQuery.data, w.days],
   );
-  const stripItems = useMemo(() => (breeds ? flockStripItems(breeds) : null), [breeds]);
+  const stripItems = useMemo(
+    () => (breeds ? flockStripItems(breeds, today, latitude) : null),
+    [breeds, today, latitude],
+  );
+  const targetToday =
+    breeds && latitude !== null ? seasonalTarget(breeds.filter((b) => !b.deleted), today, latitude) : 0;
+  const note = latitude !== null && targetToday > 0 ? seasonNote(today, latitude) : null;
   // Not memoised: "today" / "tomorrow" follow the clock on every render (and `today` re-renders at midnight).
   const choreRows = tasks ? choreSchedule(tasks.map((t) => ({ ...t, completed: !!t.completed })), new Date()) : null;
 
@@ -119,7 +129,7 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
     );
   };
 
-  // One page-level loading or error card until the flock is there; every card below needs it.
+  // One page-level loading or error card until the flock is there; only the strip and note wait on latitude.
   const flockWait = flock ? null : waitFor([flockQuery], "this flock");
   const about = flock ? flockAbout({ description: flock.description, type: flock.type }) : null;
 
@@ -144,7 +154,7 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
           <div className="flex min-w-0 flex-wrap items-start gap-5">
             <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-5">
               <FlockPhoto url={flock.imageUrl} name={flock.name} onAdd={openEdit} />
-              <FlockStrip items={stripItems} />
+              <FlockStrip items={stripItems} note={note} />
               <Card title="About">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   {about.description ? (

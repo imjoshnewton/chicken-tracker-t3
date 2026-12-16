@@ -75,6 +75,13 @@ export const getFlockBreeds = async (params: {
   }));
 };
 
+/** The flock's ZIP ("" when unset); "Flock not found" unless the user owns the flock. */
+export const getFlockLocation = async (flockId: string, userId: string): Promise<{ zip: string }> => {
+  const row = await flocksRepo.getFlockZip(db, flockId, userId);
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Flock not found" });
+  return { zip: row.zip ?? "" };
+};
+
 export const getFlockById = async (flockId: string) => {
   return flocksRepo.getFlockById(db, flockId);
 };
@@ -111,6 +118,7 @@ export const updateFlock = async (id: string, userId: string, data: {
   description: string;
   type: string;
   imageUrl: string | null;
+  zip?: string;
 }) => {
   return withUserWriteLock(db, userId, async (tx) => {
     await assertFlockOwner(id, userId, tx);

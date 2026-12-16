@@ -8,6 +8,7 @@ import {
 import { useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useTodayOnFocus } from "../../hooks/useToday";
 import type { OnboardingState } from "../../lib/freshQuery";
 import { groupSheetError, groupsReducer, type OnboardingFlow } from "../../lib/onboardingFlow";
 import { trpc } from "../../lib/trpc";
@@ -36,6 +37,7 @@ export function BreedsStep({
   renderFrame: RenderStepFrame;
 }) {
   const { colors, type } = useTheme();
+  const today = useTodayOnFocus();
   const state = useSyncExternalStore(flow.subscribe, flow.state);
   const keys = useRef(0);
   const newKey = () => `group-${keys.current++}`;
@@ -48,7 +50,7 @@ export function BreedsStep({
   const save = trpc.onboarding.saveBreedGroups.useMutation();
   // Read-only while a save is in flight or has landed without moving on: a retry then only repeats the read.
   const disabled = state.holdContent;
-  const totals = groupFormsTotals(forms).items;
+  const totals = groupFormsTotals(forms, today).items;
 
   const unflag = (key: string) =>
     setFlagged((s) => {

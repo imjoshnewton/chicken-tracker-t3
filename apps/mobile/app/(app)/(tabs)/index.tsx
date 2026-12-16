@@ -1,5 +1,5 @@
 import { useUser } from "@clerk/clerk-expo";
-import { dailyTarget, flockBirds, formatDateOnly, type DateOnly } from "@flocknerd/shared";
+import { flockBirds, formatDateOnly, type DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -37,6 +37,7 @@ import {
   type SheetHandle,
 } from "../../../components/ui";
 import { useIsWide } from "../../../hooks/useIsWide";
+import { latitudeWaitable, useFlockLatitude, useRefetchFlockLocation } from "../../../hooks/useFlockLatitude";
 import { useTodayOnFocus } from "../../../hooks/useToday";
 import { choreToggleAction } from "../../../lib/choreRows";
 import { logStatus, type JustLogged } from "../../../lib/logStatus";
@@ -47,8 +48,11 @@ import {
   buildWeekChart,
   choresForToday,
   prefillCount,
+  seasonNote,
+  seasonalTarget,
   sevenDayAverage,
   weekPercent,
+  weekTargets,
   withTodayTotal,
   type ChoreTask,
 } from "../../../lib/today";
@@ -85,6 +89,8 @@ export default function TodayScreen() {
     { enabled: !!flockId },
   );
   const flockQuery = trpc.flocks.getFlock.useQuery({ flockId: flockId ?? "" }, { enabled: !!flockId });
+  const latitude = useFlockLatitude(flockId ?? "");
+  const refetchLocation = useRefetchFlockLocation(flockId ?? "");
   // Wide only: the 30-day window behind the stat tiles and breed rates (the same reads as Trends).
   const w = trendsWindow("30d", today);
   const wideInput = { flockId: flockId ?? "", from: w.from, to: w.to };
@@ -242,6 +248,7 @@ export default function TodayScreen() {
         totalsQuery.refetch(),
         flockQuery.refetch(),
         unreadQuery.refetch(),
+        refetchLocation(),
         ...(wide
           ? [wideTotalsQuery.refetch(), expensesQuery.refetch(), ratesQuery.refetch(), breedsQuery.refetch()]
           : []),
@@ -261,15 +268,25 @@ export default function TodayScreen() {
     .charAt(0)
     .toUpperCase();
 
-  const target = flockQuery.data ? dailyTarget(flockQuery.data.breeds.filter((b) => !b.deleted)) : null;
+  const liveBreeds = useMemo(
+    () => (flockQuery.data ? flockQuery.data.breeds.filter((b) => !b.deleted) : null),
+    [flockQuery.data],
+  );
+  const target = liveBreeds && latitude !== null ? seasonalTarget(liveBreeds, today, latitude) : null;
 
   // Same today values as the hero: the saved (or held) total once logged, the draft as a pending bar before.
   const weekSeries = useMemo(
     () => (series ? withTodayTotal(series, todayTotal, todayHasLogs) : null),
     [series, todayTotal, todayHasLogs],
   );
-  const weekBars = weekSeries ? buildWeekChart(weekSeries, count, target ?? 0) : null;
-  const weekPct = weekSeries ? weekPercent(weekSeries, target ?? 0) : null;
+  // One target per shown day, so the chart, the percent and the note follow the season.
+  const targets =
+    weekSeries && liveBreeds && latitude !== null
+      ? weekTargets(liveBreeds, weekSeries.slice(-7).map((d) => d.date), latitude)
+      : null;
+  const weekBars = weekSeries && targets ? buildWeekChart(weekSeries, count, Math.max(...targets)) : null;
+  const weekPct = weekSeries && targets ? weekPercent(weekSeries, targets) : null;
+  const weekNote = latitude !== null && target !== null && target > 0 ? seasonNote(today, latitude) : null;
 
   const detailBreeds = (flockQuery.data?.breeds ?? []).filter((b) => !b.deleted);
   const dayTotal = (date: DateOnly) =>
@@ -338,7 +355,7 @@ export default function TodayScreen() {
           ) : flockQuery.isError ? (
             errorCard("Couldn't load chores.", () => void flockQuery.refetch())
           ) : null}
-          {weekBars && flockQuery.data ? <WeekCard bars={weekBars} percent={weekPct} /> : null}
+          {weekBars && flockQuery.data ? <WeekCard bars={weekBars} percent={weekPct} note={weekNote} /> : null}
         </>
       );
     } else {
@@ -346,8 +363,8 @@ export default function TodayScreen() {
         <ChoresCard items={choreItems} states={choreStates} onToggle={onToggleChore} onOpen={onOpenChore} />
       );
       const week =
-        waitFor([totalsQuery, flockQuery], "this week") ??
-        (weekBars ? <WeekCard bars={weekBars} percent={weekPct} /> : null);
+        waitFor([totalsQuery, flockQuery, latitudeWaitable(latitude)], "this week") ??
+        (weekBars ? <WeekCard bars={weekBars} percent={weekPct} note={weekNote} /> : null);
 
       const statsWait = waitFor([wideTotalsQuery, expensesQuery, breedsQuery], "stats");
       const wideTotals = wideTotalsQuery.data as { date: DateOnly; total: number }[] | undefined;

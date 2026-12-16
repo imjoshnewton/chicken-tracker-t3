@@ -17,7 +17,14 @@ import { flockTypeOptions } from "@flocknerd/shared";
 
 import { FlockPhoto } from "../../../../components/flock/FlockPhoto";
 import { Chip, PrimaryButton, PushedHeader, ScreenColumn, StateCard } from "../../../../components/ui";
-import { displayableImage, flockSavePayload } from "../../../../lib/flock";
+import { displayableImage } from "../../../../lib/flock";
+import {
+  flockEditSubmission,
+  ZIP_ERROR,
+  ZIP_UNKNOWN_HINT,
+  zipLookupState,
+  zipUnplaced,
+} from "../../../../lib/flockEdit";
 import { refreshAfterFlockChange } from "../../../../lib/refresh";
 import { showErrorToast } from "../../../../lib/toast";
 import { trpc } from "../../../../lib/trpc";
@@ -57,6 +64,18 @@ export default function FlockEditScreen() {
     setFlockType(flock.type || "chickens");
   }
 
+  // The stored ZIP arrives with its own query; it fills the field once, unless the user has typed there first.
+  const locationQuery = trpc.flocks.getFlockLocation.useQuery({ flockId }, { enabled });
+  const storedZip = locationQuery.data?.zip;
+  const [zip, setZip] = React.useState("");
+  const [zipTouched, setZipTouched] = React.useState(false);
+  const [zipError, setZipError] = React.useState(false);
+  if (storedZip !== undefined && !zipTouched) {
+    setZipTouched(true);
+    setZip(storedZip);
+  }
+  const zipState = zipLookupState({ storedZip, isError: locationQuery.isError, touched: zipTouched });
+
   // One request at a time. Each save owns a token; only the save that still holds it clears it.
   const inFlight = React.useRef<object | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -76,13 +95,20 @@ export default function FlockEditScreen() {
   };
 
   const handleSave = async () => {
-    if (inFlight.current || !flock || !name.trim()) return;
+    // Saving while the stored ZIP is still loading would clear it; if its lookup failed, the save leaves it alone.
+    if (inFlight.current || !flock || !name.trim() || zipState === "loading") return;
     // Captured at tap: the flock and the values sent, its stored photo URL included (never cleared here).
     const targetFlockId = flockId;
-    const payload = flockSavePayload(
-      { name, description, type: flockType },
+    const submission = flockEditSubmission(
+      { name, description, type: flockType, zip },
       { id: targetFlockId, imageUrl: flock.imageUrl ?? null },
+      zipState === "failed",
     );
+    if (!submission.ok) {
+      setZipError(true);
+      return;
+    }
+    const payload = submission.input;
     const token = {};
     inFlight.current = token;
     setBusy(true);
@@ -113,7 +139,7 @@ export default function FlockEditScreen() {
     if (!enabled) return;
     setRefreshing(true);
     try {
-      await flockQuery.refetch();
+      await Promise.all([flockQuery.refetch(), locationQuery.refetch()]);
     } finally {
       setRefreshing(false);
     }
@@ -125,7 +151,7 @@ export default function FlockEditScreen() {
   } else if (!flock) {
     body =
       flockQuery.isError && !flockQuery.isFetching ? (
-        <StateCard message="Couldn't load this flock." actionLabel="Try again" onAction={() => void flockQuery.refetch()} />
+        <StateCard message="Couldn't load this flock." actionLabel="Try again" onAction={() => void Promise.all([flockQuery.refetch(), locationQuery.refetch()])} />
       ) : (
         <StateCard message="Loading flock" loading />
       );
@@ -187,8 +213,38 @@ export default function FlockEditScreen() {
             ))}
           </View>
         </View>
+        <View>
+          {fieldLabel("ZIP code")}
+          <TextInput
+            style={[inputStyle, zipError ? { borderColor: colors.warmText } : null]}
+            value={zip}
+            onChangeText={(t) => {
+              setZipTouched(true);
+              setZipError(false);
+              setZip(t);
+            }}
+            editable={!busy}
+            keyboardType="number-pad"
+            textContentType="postalCode"
+            autoComplete="postal-code"
+            maxLength={10}
+            accessibilityLabel="ZIP code"
+          />
+          {zipError ? (
+            <Text style={[type.body, styles.zipNote, { color: colors.warmText }]} accessibilityRole="alert">
+              {ZIP_ERROR}
+            </Text>
+          ) : zipUnplaced(zip) ? (
+            <Text style={[type.body, styles.zipNote, { color: colors.textMuted }]}>{ZIP_UNKNOWN_HINT}</Text>
+          ) : null}
+        </View>
         <View style={styles.save}>
-          <PrimaryButton label="Save" onPress={() => void handleSave()} disabled={!name.trim()} loading={busy} />
+          <PrimaryButton
+            label="Save"
+            onPress={() => void handleSave()}
+            disabled={!name.trim() || zipState === "loading"}
+            loading={busy}
+          />
         </View>
       </>
     );
@@ -221,5 +277,6 @@ const styles = StyleSheet.create({
   input: { minHeight: 48, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 13 },
   textArea: { height: 96, textAlignVertical: "top" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  zipNote: { fontSize: 13, marginTop: 6 },
   save: { marginTop: 12 },
 });

@@ -56,10 +56,12 @@ export function buildWeekChart(series8: DayTotal[], todayCount: number, target: 
   }));
 }
 
-export function weekPercent(series8: DayTotal[], target: number): number | null {
+/** `targets` aligns with the 7 shown days; a missing entry counts as 0. */
+export function weekPercent(series8: DayTotal[], targets: number[]): number | null {
   const shown = series8.slice(-7);
   const sum = shown.reduce((s, d) => s + (d.hasLogs ? d.total : 0), 0);
-  return percentOfTarget(sum / 7, target);
+  const targetSum = Array.from({ length: 7 }, (_, i) => targets[i] ?? 0).reduce((s, t) => s + t, 0);
+  return percentOfTarget(sum / 7, targetSum / 7);
 }
 
 /** The series with today's row replaced by the total the hero shows (saved or held), so card and hero agree. */
