@@ -180,10 +180,22 @@ function TrendsForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock }
     return { rows: spendingRows(spendSnap.data), total };
   }, [spendSnap]);
 
-  const chartWait = waitFor([...[totalsQuery, breedsQuery].map(selected), latitudeWaitable(latitude)], "eggs", !!chartSnap, <TrendChartSkeleton />);
-  const tilesWait = waitFor([totalsQuery, expensesQuery, breedsQuery].map(selected), "stats", !!tilesSnap, <StatTilesBone count={4} />);
-  const ratesWait = waitFor([ratesQuery, breedsQuery].map(selected), "eggs by breed", !!ratesSnap, <BarCardSkeleton />);
-  const spendWait = waitFor([expensesQuery].map(selected), "spending", !!spendSnap, <BarCardSkeleton meta="w-24" />);
+  // A card counts as shown only once it can render (its kept snapshot plus breeds and latitude), so its skeleton
+  // stays until then; switching ranges keeps showing the previous range's card.
+  const chartWait = waitFor(
+    [...[totalsQuery, breedsQuery].map(selected), latitudeWaitable(latitude)],
+    "eggs",
+    chart !== null,
+    <TrendChartSkeleton />,
+  );
+  const tilesWait = waitFor(
+    [totalsQuery, expensesQuery, breedsQuery].map(selected),
+    "stats",
+    tiles !== null,
+    <StatTilesBone count={4} />,
+  );
+  const ratesWait = waitFor([ratesQuery, breedsQuery].map(selected), "eggs by breed", rateRows !== null, <BarCardSkeleton />);
+  const spendWait = waitFor([expensesQuery].map(selected), "spending", spending !== null, <BarCardSkeleton meta="w-24" />);
 
   const subtitle = (
     <span className="flex min-w-0">
