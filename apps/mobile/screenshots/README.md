@@ -23,8 +23,8 @@ bun screenshots/render.ts         # both devices (or: render.ts iphone | render.
 - `render.ts` empties `screenshots/out/<device>/` and writes `NN-name.png` there, the files to upload. It checks each
   one's size.
 - Both folders are committed, so the current store images and plain app screens can be seen without running
-  anything (design work uses them). After a new capture and render, commit both again; `out/` is what App Store
-  Connect has.
+  anything (design work uses them). After a new capture and render, commit both again. `out/` should match what App
+  Store Connect has; upload it again whenever the frame or captions change.
 
 ## What capture.sh does
 
@@ -58,13 +58,44 @@ Metro, build and Maestro logs stay in the temp folder printed at the end.
 bunx playwright install chromium
 ```
 
+If Playwright's Chromium cannot be downloaded, point both scripts at an installed Chrome with
+`CHROME_PATH=/path/to/chrome`.
+
 The layout is in `template.html`:
 
-- The caption sits on the brand primary `#385968`. The headline is Bricolage Grotesque 800 and the sub-line is
-  Instrument Sans 500, loaded from the app's own `@expo-google-fonts` files.
-- The screenshot below it fills 86% of the width with rounded corners and bleeds off the bottom.
+- Two grounds alternate through the set (`ground` in `captions.ts`): teal `#385968` and cream `#FEF9F6`. The first
+  three shots, which are what search shows, read teal, cream, teal.
+- Each caption has a small label (`eyebrow`), the headline in Bricolage Grotesque 800 and the sub-line in Instrument
+  Sans 500, loaded from the app's own `@expo-google-fonts` files. The `accent` phrase of the headline takes the
+  accent color: action yellow on teal, warm on cream.
+- The capture sits in a dark device bezel and bleeds off the bottom, placed so the tab bar is never half cut. Behind
+  it is a large egg one tone off the ground, with a small accent egg at the device's shoulder.
 - The iPad capture loses its top 80 px: iPadOS shows the real date and the app name in the status bar, which
   `simctl status_bar` cannot override and which would contradict demo mode's May 15.
 
-Captions are limited to 2 lines of 32 characters (`bun test screenshots/captions.test.ts`). The render fails if a
-caption wraps past 2 lines.
+Captions are limited to 2 lines of 32 characters and eyebrows to 18 characters (`bun test screenshots`). The render
+fails if a caption wraps past 2 lines or an eyebrow wraps at all.
+
+## Creative assets
+
+```sh
+bun screenshots/creative.ts
+```
+
+Writes Apple's three optional creative assets to `screenshots/creative/`, which is committed like `out/`:
+
+| File | Size | Art safe area | Shows |
+|---|---|---|---|
+| `product-page-header.png` | 3840 × 1646 | 1646 × 661 at (1097, 493) | The hen and wordmark over chart bars |
+| `search-results.jpg` | 3840 × 2560 | 2168 × 1030 at (836, 765) | The Trends caption beside the raw iPhone Trends capture |
+| `universal.png` | 5244 × 2950 | 1402 × 962 at (1921, 660) | The hen above the wordmark over chart bars |
+
+- Sizes and safe areas are from Apple's creative assets specifications, read 2026-12-16. Check them again before
+  relying on them after a long gap.
+- The script fails if the hen, the wordmark or the search caption falls outside the safe area. The phone in the search
+  image runs past it on purpose.
+- The hen is drawn from the icon layers in `assets/icon/layers/`. The search caption is shot 2's headline and sub-line
+  from `captions.ts`; change `SEARCH_SHOT` in `creative.ts` to use another shot.
+- Run it again after a new capture, since the search image contains a raw screenshot.
+- Before uploading, use Preview in App Store Connect to confirm the artwork sits inside the safe area on each device.
+  That has not been done from here.
