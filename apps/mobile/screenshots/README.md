@@ -28,17 +28,19 @@ bun screenshots/render.ts         # both devices (or: render.ts iphone | render.
 
 1. Checks that Xcode finished its first-launch setup. If not, run `sudo xcodebuild -runFirstLaunch`. It also checks
    that `xcrun simctl` answers within 30 s, and that port 8081 is free, since the app must load the demo bundle.
-2. Creates fresh simulators, "FlockNerd Shots iPhone" and "FlockNerd Shots iPad", on the newest iOS runtime, and
-   deletes them on exit. Your own simulators are never touched. A fresh device has no saved sign-out or appearance,
+2. Creates fresh simulators, "FlockNerd Shots iPhone" and "FlockNerd Shots iPad", on the newest iOS runtime that
+   supports one of the types below (device-specific runtimes such as an "iPhone Duo" build are skipped), and deletes them on exit. Your own simulators are never touched. A fresh device has no saved sign-out or appearance,
    so the demo app starts signed in and in light mode. Device types, best first:
    - iPhone: iPhone 17 Pro Max, iPhone 16 Pro Max
    - iPad: iPad Pro 13-inch (M5), iPad Pro 13-inch (M4), iPad Air 13-inch (M3), iPad Air 13-inch (M2)
 
    If none is installed it lists the types that are and stops. Add one to `IPHONE_TYPES` or `IPAD_TYPES`, or
    install a newer runtime in Xcode > Settings > Components.
-3. Sets light appearance and the status bar to 9:41, full battery, full signal.
-4. Starts Metro with `EXPO_PUBLIC_DEMO=1`. Builds the Debug app once with `expo run:ios` on the iPhone, then installs
-   the same build on the iPad.
+3. Sets light appearance and the status bar to 9:41, full battery (not charging), full signal.
+4. Starts Metro with `EXPO_PUBLIC_DEMO=1`. Builds the Debug app once with `xcodebuild` (running
+   `expo prebuild` first if there is no `ios/` folder) and installs it with `simctl` on each device. `expo run:ios`
+   is not used because Xcode 27 replaced Simulator.app with DeviceHub, and Expo refuses to run without it.
+   Maestro gets a 3-minute driver start-up timeout, since its first run after an Xcode update compiles the driver.
 5. Runs `flows/iphone.yaml` and `flows/ipad.yaml` with Maestro (`brew install maestro`). The flows open each screen
    by `flocknerd://` link and wait for it to load. A screen showing "Couldn't load …" fails the run, which usually
    means a missing fixture in `lib/demo/fixtures.ts`. Shot 3 is the monthly summary for the most recent complete
@@ -59,6 +61,8 @@ The layout is in `template.html`:
 - The caption sits on the brand primary `#385968`. The headline is Bricolage Grotesque 800 and the sub-line is
   Instrument Sans 500, loaded from the app's own `@expo-google-fonts` files.
 - The screenshot below it fills 86% of the width with rounded corners and bleeds off the bottom.
+- The iPad capture loses its top 80 px: iPadOS shows the real date and the app name in the status bar, which
+  `simctl status_bar` cannot override and which would contradict demo mode's May 15.
 
 Captions are limited to 2 lines of 32 characters (`bun test screenshots/captions.test.ts`). The render fails if a
 caption wraps past 2 lines.
