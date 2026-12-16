@@ -22,7 +22,9 @@ bun screenshots/render.ts         # both devices (or: render.ts iphone | render.
 - `capture.sh` writes `screenshots/raw/{iphone,ipad}/NN-name.png`.
 - `render.ts` empties `screenshots/out/<device>/` and writes `NN-name.png` there, the files to upload. It checks each
   one's size.
-- Both folders are git-ignored.
+- Both folders are committed, so the current store images and plain app screens can be seen without running
+  anything (design work uses them). After a new capture and render, commit both again; `out/` is what App Store
+  Connect has.
 
 ## What capture.sh does
 
