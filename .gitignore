@@ -69,3 +69,7 @@ apps/mobile/android/
 /gcloud/.gcloudignore
 ui_review_artifacts/
 ui_review_artifacts/
+
+# App Store screenshots (apps/mobile/screenshots)
+apps/mobile/screenshots/raw/
+apps/mobile/screenshots/out/

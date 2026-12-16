@@ -1,0 +1,84 @@
+# iPhone App Store shots, run by capture.sh against a demo-mode build (EXPO_PUBLIC_DEMO=1).
+# capture.sh passes SUMMARY_MONTH (YYYY-06) and SUMMARY_TITLE ("June YYYY") with -e.
+# Each shot: open its route by deep link, wait for an element only that screen shows, wait out every
+# "Loading …" card, fail on any "Couldn't load …" card (a missing fixture), then take the screenshot.
+appId: com.flocknerd.app
+---
+- launchApp
+
+# 1. Today
+- openLink: flocknerd://
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Chores"
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible: "Loading.*"
+    timeout: 30000
+- assertNotVisible: "Couldn't load.*"
+- waitForAnimationToEnd
+- takeScreenshot: 01-today
+
+# 2. Today, scrolled to the week card
+- scrollUntilVisible:
+    element: "Last 7 days"
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: 02-week
+
+# 3. Trends (the range control is on no other screen)
+- openLink: flocknerd://trends
+- extendedWaitUntil:
+    visible: "30d|30 days"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Loading.*"
+    timeout: 30000
+- assertNotVisible: "Couldn't load.*"
+- waitForAnimationToEnd
+- takeScreenshot: 03-trends
+
+# 4. Monthly summary for the most recent complete June
+- openLink: flocknerd://flocks/demo-flock/summary?month=${SUMMARY_MONTH}
+- extendedWaitUntil:
+    visible: ${SUMMARY_TITLE}
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Loading.*"
+    timeout: 30000
+- assertNotVisible: "Couldn't load.*"
+- waitForAnimationToEnd
+- takeScreenshot: 04-summary
+
+# 5. Flock
+- openLink: flocknerd://flocks/demo-flock
+- extendedWaitUntil:
+    visible: "Breeds"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Loading.*"
+    timeout: 30000
+- assertNotVisible: "Couldn't load.*"
+- waitForAnimationToEnd
+- takeScreenshot: 05-flock
+
+# 6. History, expenses (history.tsx starts on "All" and reads no route param)
+- openLink: flocknerd://history
+- extendedWaitUntil:
+    visible: "Expenses"
+    timeout: 30000
+- tapOn: "Expenses"
+- extendedWaitUntil:
+    visible: ".*Layer feed, 50 lb.*"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Loading.*"
+    timeout: 30000
+- assertNotVisible: "Couldn't load.*"
+- waitForAnimationToEnd
+- takeScreenshot: 06-history

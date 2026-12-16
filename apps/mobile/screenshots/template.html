@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<!--
+  One App Store screenshot. render.ts fills the {{…}} slots and sets the viewport to the store size.
+  Colors are the Homestead tokens (packages/shared/src/theme.ts): primary background, onPrimary headline,
+  onPrimaryMuted sub-line, the action yellow for the rule.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: "Bricolage Grotesque";
+        font-weight: 800;
+        src: url("{{HEADLINE_FONT}}") format("truetype");
+      }
+      @font-face {
+        font-family: "Instrument Sans";
+        font-weight: 500;
+        src: url("{{SUB_FONT}}") format("truetype");
+      }
+
+      /* iPhone 6.9" (1320 x 2868) by default; .ipad is 13" (2064 x 2752). */
+      :root {
+        --primary: #385968;
+        --on-primary: #ffffff;
+        --on-primary-muted: #d5e3e0;
+        --action: #e9c46a;
+        --headline-size: 104px;
+        --sub-size: 52px;
+        --caption-width: 1140px;
+        --radius: 64px;
+      }
+      .ipad {
+        --headline-size: 120px;
+        --sub-size: 60px;
+        --caption-width: 1600px;
+        --radius: 40px;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+      }
+      body {
+        position: relative;
+        background:
+          radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.1), transparent 70%),
+          var(--primary);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* About 22% of the height, text centred in it. */
+      .caption {
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 22vh;
+        padding-top: 2vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      .rule {
+        width: calc(var(--headline-size) * 0.9);
+        height: calc(var(--headline-size) * 0.09);
+        border-radius: 999px;
+        background: var(--action);
+        margin-bottom: calc(var(--headline-size) * 0.34);
+      }
+      .headline {
+        max-width: var(--caption-width);
+        font-family: "Bricolage Grotesque", sans-serif;
+        font-weight: 800;
+        font-size: var(--headline-size);
+        line-height: 1.04;
+        letter-spacing: -0.02em;
+        color: var(--on-primary);
+        text-wrap: balance;
+      }
+      .sub {
+        max-width: var(--caption-width);
+        margin-top: calc(var(--sub-size) * 0.55);
+        font-family: "Instrument Sans", sans-serif;
+        font-weight: 500;
+        font-size: var(--sub-size);
+        line-height: 1.25;
+        color: var(--on-primary-muted);
+        text-wrap: balance;
+      }
+
+      /* About 86% of the width, bleeding off the bottom edge. */
+      .shot {
+        position: absolute;
+        top: 24vh;
+        left: 7vw;
+        width: 86vw;
+        border-radius: var(--radius);
+        box-shadow:
+          0 40px 120px rgba(10, 24, 31, 0.45),
+          0 8px 28px rgba(10, 24, 31, 0.3);
+        display: block;
+      }
+    </style>
+  </head>
+  <body class="{{DEVICE}}">
+    <div class="caption">
+      <div class="rule"></div>
+      <h1 class="headline">{{HEADLINE}}</h1>
+      <p class="sub">{{SUB}}</p>
+    </div>
+    <img class="shot" src="{{SHOT}}" alt="" />
+  </body>
+</html>
