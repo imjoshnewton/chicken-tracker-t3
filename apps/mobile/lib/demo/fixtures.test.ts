@@ -48,12 +48,11 @@ describe("demoResponse", () => {
     expect(demoResponse(path, input, today)).not.toBeUndefined();
   });
 
-  it("has a total for each of the 7 days ending today, today's above 0", () => {
+  it("has eggs on each of the 6 days before today and none logged today", () => {
     const totals = demoResponse("stats.getDailyTotals", week, today) as DailyTotals;
-    expect(totals).toHaveLength(7);
-    for (const t of totals) expect(t.total).toBeGreaterThanOrEqual(0);
-    const todays = totals.find((t) => t.date === today);
-    expect(todays?.total ?? 0).toBeGreaterThan(0);
+    const byDate = new Map(totals.map((t) => [t.date, t.total]));
+    for (let ago = 1; ago <= 6; ago++) expect(byDate.get(addDaysDateOnly(today, -ago)) ?? 0).toBeGreaterThan(0);
+    expect(byDate.get(today) ?? 0).toBe(0);
   });
 
   it("covers all of the most recent complete June, which lays more than the January before today", () => {
@@ -92,7 +91,7 @@ describe("demoResponse", () => {
     };
     expect(first.items).toHaveLength(25);
     expect(first.nextCursor).toBe(1);
-    expect(first.items[0]?.date).toBe(today);
+    expect(first.items[0]?.date).toBe(addDaysDateOnly(today, -1));
     const dates = first.items.map((i) => i.date);
     expect([...dates].sort().reverse()).toEqual(dates);
   });

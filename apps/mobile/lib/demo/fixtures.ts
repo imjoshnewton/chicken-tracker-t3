@@ -36,7 +36,10 @@ type MonthSummary = Out["stats"]["getMonthSummary"];
 export const DEMO_FLOCK_ID = "demo-flock";
 export const DEMO_USER_ID = "demo-user";
 export const DEMO_ZIP = "17201";
-/** Days of egg logs, ending today: enough that the most recent complete June is always covered. */
+/**
+ * Days of egg logs, ending yesterday: enough that the most recent complete June is always covered. Today has none, so
+ * the Today shot shows the morning state ("Not logged yet", the suggested count and an active Log button).
+ */
 export const DEMO_LOG_DAYS = 430;
 /** Days ago with a short laying dip, so Trends has something to show. */
 const DIP_DAYS_AGO = new Set([10, 11, 12]);
@@ -88,7 +91,7 @@ function buildLogs(today: DateOnly): LogItem[] {
   const target = BREEDS.reduce((sum, b) => sum + b.count * b.averageProduction, 0);
   // Carried fractions, so over time each breed lays its share of the flock's total.
   const carry = BREEDS.map(() => 0);
-  for (let ago = DEMO_LOG_DAYS - 1; ago >= 0; ago--) {
+  for (let ago = DEMO_LOG_DAYS; ago >= 1; ago--) {
     const date = addDaysDateOnly(today, -ago);
     const noise = 1 + (seeded(date) * 2 - 1) * NOISE;
     const dip = DIP_DAYS_AGO.has(ago) ? DIP_FACTOR : 1;
