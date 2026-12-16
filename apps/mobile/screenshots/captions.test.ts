@@ -8,15 +8,8 @@ import { summaryMonth } from "./month";
 const flow = (device: "iphone" | "ipad") => readFileSync(join(import.meta.dir, "flows", `${device}.yaml`), "utf8");
 
 describe("SHOTS", () => {
-  test("lists the six shots in store order", () => {
-    expect(SHOTS.map((s) => s.id)).toEqual([
-      "01-today",
-      "02-week",
-      "03-trends",
-      "04-summary",
-      "05-flock",
-      "06-history",
-    ]);
+  test("lists the five shots in store order", () => {
+    expect(SHOTS.map((s) => s.id)).toEqual(["01-today", "02-trends", "03-summary", "04-flock", "05-history"]);
   });
 
   test("ids are unique NN-name file names", () => {
@@ -41,10 +34,8 @@ describe("SHOTS", () => {
     for (const s of SHOTS) expect(`${s.headline} ${s.sub}`).not.toMatch(/free|\$|price/i);
   });
 
-  test("every shot is on both devices except the week card, which is iPhone only", () => {
-    for (const s of SHOTS) {
-      expect(s.device).toEqual(s.id === "02-week" ? ["iphone"] : ["iphone", "ipad"]);
-    }
+  test("every shot is on both devices", () => {
+    for (const s of SHOTS) expect(s.device).toEqual(["iphone", "ipad"]);
   });
 
   test("each device's flow takes exactly that device's shots, in order", () => {

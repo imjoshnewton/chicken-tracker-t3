@@ -5,8 +5,8 @@ capture under its caption at Apple's store sizes.
 
 | Set | Size (portrait) | App Store Connect display type | Shots |
 |---|---|---|---|
-| iPhone 6.9" | 1320 × 2868 | `APP_IPHONE_67` | 01–06 |
-| iPad 13" | 2064 × 2752 | `APP_IPAD_PRO_3GEN_129` | 01, 03–06 (no week card) |
+| iPhone 6.9" | 1320 × 2868 | `APP_IPHONE_67` | 01–05 |
+| iPad 13" | 2064 × 2752 | `APP_IPAD_PRO_3GEN_129` | 01–05 |
 
 Captions, shot ids and devices are in `captions.ts`.
 
@@ -20,7 +20,8 @@ bun screenshots/render.ts         # both devices (or: render.ts iphone | render.
 ```
 
 - `capture.sh` writes `screenshots/raw/{iphone,ipad}/NN-name.png`.
-- `render.ts` writes `screenshots/out/{iphone,ipad}/NN-name.png`, the files to upload. It checks each one's size.
+- `render.ts` empties `screenshots/out/<device>/` and writes `NN-name.png` there, the files to upload. It checks each
+  one's size.
 - Both folders are git-ignored.
 
 ## What capture.sh does
@@ -40,7 +41,7 @@ bun screenshots/render.ts         # both devices (or: render.ts iphone | render.
    the same build on the iPad.
 5. Runs `flows/iphone.yaml` and `flows/ipad.yaml` with Maestro (`brew install maestro`). The flows open each screen
    by `flocknerd://` link and wait for it to load. A screen showing "Couldn't load …" fails the run, which usually
-   means a missing fixture in `lib/demo/fixtures.ts`. Shot 4 is the monthly summary for the most recent complete
+   means a missing fixture in `lib/demo/fixtures.ts`. Shot 3 is the monthly summary for the most recent complete
    June before demo mode's May 15 (`month.ts`), passed in as `SUMMARY_MONTH`.
 
 Metro, build and Maestro logs stay in the temp folder printed at the end.

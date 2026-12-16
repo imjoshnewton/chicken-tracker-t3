@@ -23,15 +23,7 @@ appId: com.flocknerd.app
 - waitForAnimationToEnd
 - takeScreenshot: 01-today
 
-# 2. Today, scrolled to the week card
-- scrollUntilVisible:
-    element: "Last 7 days"
-    direction: DOWN
-    centerElement: true
-- waitForAnimationToEnd
-- takeScreenshot: 02-week
-
-# 3. Trends (the range control is on no other screen)
+# 2. Trends (the range control is on no other screen)
 - openLink: flocknerd://trends
 - extendedWaitUntil:
     visible: "30d|30 days"
@@ -41,9 +33,9 @@ appId: com.flocknerd.app
     timeout: 30000
 - assertNotVisible: "Couldn't load.*"
 - waitForAnimationToEnd
-- takeScreenshot: 03-trends
+- takeScreenshot: 02-trends
 
-# 4. Monthly summary for the most recent complete June
+# 3. Monthly summary for the most recent complete June
 - openLink: flocknerd://flocks/demo-flock/summary?month=${SUMMARY_MONTH}
 - extendedWaitUntil:
     visible: ${SUMMARY_TITLE}
@@ -53,9 +45,9 @@ appId: com.flocknerd.app
     timeout: 30000
 - assertNotVisible: "Couldn't load.*"
 - waitForAnimationToEnd
-- takeScreenshot: 04-summary
+- takeScreenshot: 03-summary
 
-# 5. Flock
+# 4. Flock
 - openLink: flocknerd://flocks/demo-flock
 - extendedWaitUntil:
     visible: "Breeds"
@@ -65,9 +57,9 @@ appId: com.flocknerd.app
     timeout: 30000
 - assertNotVisible: "Couldn't load.*"
 - waitForAnimationToEnd
-- takeScreenshot: 05-flock
+- takeScreenshot: 04-flock
 
-# 6. History, expenses (history.tsx starts on "All" and reads no route param)
+# 5. History, expenses (history.tsx starts on "All" and reads no route param)
 - openLink: flocknerd://history
 - extendedWaitUntil:
     visible: "Expenses"
@@ -90,4 +82,4 @@ appId: com.flocknerd.app
     timeout: 30000
 - assertNotVisible: "Couldn't load.*"
 - waitForAnimationToEnd
-- takeScreenshot: 06-history
+- takeScreenshot: 05-history

@@ -5,12 +5,10 @@ export type Shot = { id: string; device: Device[]; headline: string; sub: string
 
 export const SHOTS: Shot[] = [
   { id: "01-today", device: ["iphone", "ipad"], headline: "Count today's eggs in a tap", sub: "By breed or the whole flock" },
-  // iPhone only: in demo mode's May the week card has no season note, so the iPad set skips it.
-  { id: "02-week", device: ["iphone"], headline: "A target that follows the seasons", sub: "Set by daylight where you live" },
-  { id: "03-trends", device: ["iphone", "ipad"], headline: "Spot a drop in laying early", sub: "Every breed against its target" },
-  { id: "04-summary", device: ["iphone", "ipad"], headline: "Every month, summed up", sub: "Share it with one tap" },
-  { id: "05-flock", device: ["iphone", "ipad"], headline: "Every breed in one place", sub: "Hens, lay rates and chores" },
-  { id: "06-history", device: ["iphone", "ipad"], headline: "Know what your eggs cost", sub: "Feed and supplies by month" },
+  { id: "02-trends", device: ["iphone", "ipad"], headline: "Spot a drop in laying early", sub: "Every breed against its target" },
+  { id: "03-summary", device: ["iphone", "ipad"], headline: "Every month, summed up", sub: "Share it with one tap" },
+  { id: "04-flock", device: ["iphone", "ipad"], headline: "Every breed in one place", sub: "Hens, lay rates and chores" },
+  { id: "05-history", device: ["iphone", "ipad"], headline: "Know what your eggs cost", sub: "Feed and supplies by month" },
 ];
 
 export const MAX_LINES = 2;

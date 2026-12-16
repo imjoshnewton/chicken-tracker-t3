@@ -15,8 +15,15 @@ export function releaseEnvProblems(env: Record<string, string | undefined>): str
   if (!api) problems.push(`EXPO_PUBLIC_API_URL is not set: the app would call localhost. Set it to ${PRODUCTION_API_URL}.`);
   else if (api !== PRODUCTION_API_URL)
     problems.push(`EXPO_PUBLIC_API_URL points somewhere other than ${PRODUCTION_API_URL}.`);
-  // Any value, not just "1": demo mode (lib/demo) swaps Clerk and the API for built-in sample data.
+  return [...problems, ...demoEnvProblems(env)];
+}
+
+/**
+ * What every Release build (Diawi or store) needs: demo mode off. Any value, not just "1", is refused: demo mode
+ * (lib/demo) swaps Clerk and the API for built-in sample data.
+ */
+export function demoEnvProblems(env: Record<string, string | undefined>): string[] {
   if ((env.EXPO_PUBLIC_DEMO ?? "") !== "")
-    problems.push("EXPO_PUBLIC_DEMO is set: the build would run demo mode on sample data. Unset it.");
-  return problems;
+    return ["EXPO_PUBLIC_DEMO is set: the build would run demo mode on sample data. Unset it."];
+  return [];
 }

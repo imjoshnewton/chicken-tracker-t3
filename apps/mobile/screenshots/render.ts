@@ -56,6 +56,9 @@ async function main() {
     .replace("{{HEADLINE_FONT}}", fontUrl("@expo-google-fonts/bricolage-grotesque", "800ExtraBold/BricolageGrotesque_800ExtraBold.ttf"))
     .replace("{{SUB_FONT}}", fontUrl("@expo-google-fonts/instrument-sans", "500Medium/InstrumentSans_500Medium.ttf"));
 
+  // Only this run's shots end up in out/<device>, so a dropped or renumbered shot is never uploaded by mistake.
+  for (const device of devices) rmSync(join(OUT, device), { recursive: true, force: true });
+
   const work = mkdtempSync(join(tmpdir(), "flocknerd-shots-"));
   const browser = await chromium.launch();
   try {

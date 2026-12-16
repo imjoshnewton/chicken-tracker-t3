@@ -4,7 +4,6 @@ import superjson from "superjson";
 
 // Import AppRouter type from the shared api package
 import type { AppRouter } from "@flocknerd/api";
-import { demoLink } from "./demo/link";
 
 export const trpc = createTRPCReact<AppRouter>();
 
@@ -18,7 +17,11 @@ const getBaseUrl = () => {
 
 export function getTRPCClient(getToken: () => Promise<string | null>) {
   // Demo mode (screenshots): built-in sample data, no network. A store build refuses it (scripts/lib/releaseEnv.ts).
-  if (process.env.EXPO_PUBLIC_DEMO === "1") return trpc.createClient({ links: [demoLink()] });
+  // Required lazily inside the gate, so a Release bundle (gate folded to false) carries no demo code or fixtures.
+  if (process.env.EXPO_PUBLIC_DEMO === "1") {
+    const { demoLink } = require("./demo/link") as typeof import("./demo/link");
+    return trpc.createClient({ links: [demoLink()] });
+  }
   return trpc.createClient({
     links: [
       loggerLink({
