@@ -68,9 +68,10 @@ export default async function AiImagePage({ params }: Props) {
         <Image
           src={`/static/images/ai-chicken-art/${filename}`}
           alt="AI-generated chicken artwork"
+          // Every file is 51:91; the CSS width matches loading.tsx so the skeleton and image are the same box.
           width={600}
-          height={900}
-          className="h-auto max-h-[80vh] w-auto rounded-lg shadow-lg"
+          height={1071}
+          className="h-auto w-[min(600px,100%,calc(80vh*51/91))] rounded-lg shadow-lg"
           priority
         />
       </div>
