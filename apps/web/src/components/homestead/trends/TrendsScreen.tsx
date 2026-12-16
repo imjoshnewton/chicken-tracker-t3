@@ -32,6 +32,8 @@ import { useToday } from "../ui/useToday";
 import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { waitFor, type Waitable } from "../ui/waitFor";
 import { SpendingCard } from "./SpendingCard";
+import { BarCardSkeleton, StatTilesBone } from "../ui/Skeleton";
+import { TrendChartSkeleton, TrendsSkeleton } from "./TrendsSkeleton";
 import { TrendChart } from "./TrendChart";
 
 const TITLE_ID = "trends-title";
@@ -48,10 +50,7 @@ export function TrendsScreen() {
 
   if (today === null) {
     return (
-      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
-        <PageHeader id={TITLE_ID} title="Trends" />
-        <StateCard busy message="Loading trends…" />
-      </main>
+      <TrendsSkeleton heading={{ id: TITLE_ID, text: "Trends" }} />
     );
   }
   if (!current) {
@@ -181,10 +180,10 @@ function TrendsForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock }
     return { rows: spendingRows(spendSnap.data), total };
   }, [spendSnap]);
 
-  const chartWait = waitFor([...[totalsQuery, breedsQuery].map(selected), latitudeWaitable(latitude)], "eggs", !!chartSnap);
-  const tilesWait = waitFor([totalsQuery, expensesQuery, breedsQuery].map(selected), "stats", !!tilesSnap);
-  const ratesWait = waitFor([ratesQuery, breedsQuery].map(selected), "eggs by breed", !!ratesSnap);
-  const spendWait = waitFor([expensesQuery].map(selected), "spending", !!spendSnap);
+  const chartWait = waitFor([...[totalsQuery, breedsQuery].map(selected), latitudeWaitable(latitude)], "eggs", !!chartSnap, <TrendChartSkeleton />);
+  const tilesWait = waitFor([totalsQuery, expensesQuery, breedsQuery].map(selected), "stats", !!tilesSnap, <StatTilesBone count={4} />);
+  const ratesWait = waitFor([ratesQuery, breedsQuery].map(selected), "eggs by breed", !!ratesSnap, <BarCardSkeleton />);
+  const spendWait = waitFor([expensesQuery].map(selected), "spending", !!spendSnap, <BarCardSkeleton meta="w-24" />);
 
   const subtitle = (
     <span className="flex min-w-0">

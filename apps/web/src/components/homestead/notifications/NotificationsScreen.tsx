@@ -21,6 +21,8 @@ import { StateCard } from "../ui/StateCard";
 import { useToday } from "../ui/useToday";
 import { waitFor } from "../ui/waitFor";
 import { NotificationRow } from "./NotificationRow";
+import { SkeletonSection } from "../ui/Skeleton";
+import { NotificationGroupsSkeleton } from "./NotificationsSkeleton";
 
 const TITLE_ID = "notifications-title";
 
@@ -177,9 +179,14 @@ export function NotificationsScreen() {
   );
 
   let body: ReactNode;
-  const waiting = waitFor([query], "notifications");
+  const waiting = waitFor([query], "notifications", false, <NotificationGroupsSkeleton />);
   if (waiting) body = waiting;
-  else if (today === null || groups === null) body = <StateCard busy message="Loading notifications…" />;
+  else if (today === null || groups === null)
+    body = (
+      <SkeletonSection label="Loading notifications…">
+        <NotificationGroupsSkeleton />
+      </SkeletonSection>
+    );
   else if (groups.length === 0) body = <StateCard message="No notifications yet." />;
   else
     body = groups.map((group) => (

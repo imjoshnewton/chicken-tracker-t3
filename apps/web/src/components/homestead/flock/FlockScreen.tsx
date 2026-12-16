@@ -33,6 +33,7 @@ import { EditFlockDialog } from "./EditFlockDialog";
 import { FlockPhoto } from "./FlockPhoto";
 import { FlockStrip } from "./FlockStrip";
 import { RecurringChoresCard } from "./RecurringChoresCard";
+import { FlockBodySkeleton, FlockSkeleton } from "./FlockSkeleton";
 
 const TITLE_ID = "flock-title";
 
@@ -41,10 +42,7 @@ export function FlockScreen({ flockId, userId }: { flockId: string; userId: stri
   const today = useToday();
   if (today === null) {
     return (
-      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
-        <PageHeader id={TITLE_ID} title="Flock" />
-        <StateCard busy message="Loading flock…" />
-      </main>
+      <FlockSkeleton heading={{ id: TITLE_ID, text: "Flock" }} />
     );
   }
   return <FlockForDay flockId={flockId} userId={userId} today={today} />;
@@ -130,7 +128,7 @@ function FlockForDay({ flockId, userId, today }: { flockId: string; userId: stri
   };
 
   // One page-level loading or error card until the flock is there; only the strip and note wait on latitude.
-  const flockWait = flock ? null : waitFor([flockQuery], "this flock");
+  const flockWait = flock ? null : waitFor([flockQuery], "this flock", false, <FlockBodySkeleton />);
   const about = flock ? flockAbout({ description: flock.description, type: flock.type }) : null;
 
   return (

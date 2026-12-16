@@ -41,23 +41,46 @@ export function TextBone({
   );
 }
 
-/** The busy screen: wrapped like the real one (`HOMESTEAD_MAIN` by default), with one visually hidden status. */
+/** A screen's real h1, kept (visually hidden) while the screen shows its skeleton, so focus and the label still work. */
+export type SkeletonHeading = { id: string; text: string };
+
+/**
+ * The busy screen: wrapped like the real one (`HOMESTEAD_MAIN` by default), with one visually hidden status.
+ * Inside a screen, `heading` keeps its h1 (the route's loading.tsx has none).
+ */
 export function SkeletonPage({
   label,
+  heading,
   className = HOMESTEAD_MAIN,
   children,
 }: {
   label: string;
+  heading?: SkeletonHeading;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <main aria-busy="true" className={className}>
+    <main aria-busy="true" aria-labelledby={heading?.id} className={className}>
+      {heading ? (
+        <h1 id={heading.id} data-page-title tabIndex={-1} className="sr-only">
+          {heading.text}
+        </h1>
+      ) : null}
       <p role="status" className="sr-only">
         {label}
       </p>
       {children}
     </main>
+  );
+}
+
+/** One section of a loaded screen still waiting: its skeleton, busy, with a visually hidden "Loading …" line. */
+export function SkeletonSection({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div aria-busy="true" className="flex min-w-0 flex-col gap-5 *:flex-1">
+      <p className="sr-only">{label}</p>
+      {children}
+    </div>
   );
 }
 
@@ -197,5 +220,14 @@ export function HeroStripBone({
         </div>
       ))}
     </div>
+  );
+}
+
+/** A card of BarRows (eggs by breed, spending). */
+export function BarCardSkeleton({ title = "w-24", meta = "w-20" }: { title?: string; meta?: string }) {
+  return (
+    <SkeletonCard title={title} meta={meta}>
+      <BarRowsBone rows={3} />
+    </SkeletonCard>
   );
 }
