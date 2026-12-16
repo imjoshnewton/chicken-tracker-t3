@@ -67,7 +67,7 @@ export default function AboutPage() {
       <div className="mt-10 text-center">
         <Button variant="secondary" asChild>
           <Link href="/auth/sign-up">
-            Try FlockNerd &mdash; it&apos;s free
+            Start tracking your flock
           </Link>
         </Button>
       </div>

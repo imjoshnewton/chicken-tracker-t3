@@ -1,7 +1,7 @@
 import type { Appearance } from "../appearance";
 
-/** The privacy policy page; the Settings row is hidden while this is null (no page exists yet). */
-export const PRIVACY_POLICY_URL: string | null = null;
+/** The privacy policy page; the Settings row and sign-in notice are hidden while this is null. */
+export const PRIVACY_POLICY_URL: string | null = "https://flocknerd.com/privacy";
 
 export function signInMethodLabel(providers: string[], email: string | null): string {
   const has = (word: string) => providers.some((p) => p.toLowerCase().includes(word));
