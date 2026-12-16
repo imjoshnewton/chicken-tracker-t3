@@ -1,7 +1,7 @@
 /**
  * Built-in sample data for demo mode (EXPO_PUBLIC_DEMO=1, App Store screenshots): what each query the app makes
- * would return for one flock, "Hillside Flock" in ZIP 17201, built relative to the device's local `today` so a
- * capture on any date shows recent data. Values mean what the API's do: `YYYY-MM-DD` dates, half-open `[from, to)`
+ * would return for one flock, "Hillside Flock" in ZIP 17201, built relative to the demo day (`demoToday`, a spring
+ * day pinned from the device's local date) so a capture on any date shows a healthy, recent flock. Values mean what the API's do: `YYYY-MM-DD` dates, half-open `[from, to)`
  * ranges, UTC timestamp strings, eggs per hen per day, pages of 25 newest first. Typed with the router's outputs,
  * so `tsc` fails when an API shape changes. Deterministic: the same inputs always give the same answer.
  */
@@ -17,6 +17,7 @@ import {
   monthOfDateOnly,
   monthStartDateOnly,
   perDozen,
+  toDateOnly,
   seasonalTarget,
   utcTimestamp,
   type DateOnly,
@@ -209,12 +210,19 @@ function page<T extends { date: string; id: string }>(items: T[], cursor: number
 
 // ---------- flock, user, notifications ----------
 
-function tasks(today: DateOnly): Task[] {
-  const task = (id: string, title: string, description: string, due: DateOnly, hour: number, recurrence: string): Task => ({
+/**
+ * Today (the pinned demo day) lists open chores due on or before it; the flock screen's Recurring chores card
+ * (`choreSchedule`) labels each recurring chore against the real clock, and the pinned day is always on or before
+ * the real one. So the chore Today shows due is a one-off due on the pinned day (recurring chores only appear on
+ * the flock screen), and the recurring chores are next due after the real `now`, which is always after the pinned
+ * day too: Today never shows them, and the flock screen never shows them overdue.
+ */
+function tasks(today: DateOnly, now: Date): Task[] {
+  const task = (id: string, title: string, description: string, dueDate: string, recurrence: string): Task => ({
     id,
     title,
     description,
-    dueDate: stamp(due, hour),
+    dueDate,
     recurrence,
     status: "Incomplete",
     userId: DEMO_USER_ID,
@@ -222,16 +230,18 @@ function tasks(today: DateOnly): Task[] {
     completed: false,
     completedAt: null,
   });
+  const realDay = toDateOnly(now);
   // The API's order: open chores by due date. Chores repeat daily, weekly, monthly or yearly only, so "every
   // 3 days" is a one-off chore due in 3 days.
   return [
-    task("demo-task-1", "Change the water", "", today, 8, "daily"),
-    task("demo-task-2", "Refill feed", "Every 3 days", addDaysDateOnly(today, 3), 8, ""),
-    task("demo-task-3", "Clean the coop", "", addDaysDateOnly(today, 4), 10, "weekly"),
+    task("demo-task-1", "Change the water", "", stamp(today, 8), ""),
+    task("demo-task-2", "Change the water", "", stamp(addDaysDateOnly(realDay, 1), 8), "daily"),
+    task("demo-task-3", "Refill feed", "Every 3 days", stamp(addDaysDateOnly(realDay, 3), 8), ""),
+    task("demo-task-4", "Clean the coop", "", stamp(addDaysDateOnly(realDay, 4), 10), "weekly"),
   ];
 }
 
-function flock(today: DateOnly): Flock {
+function flock(today: DateOnly, now: Date): Flock {
   return {
     id: DEMO_FLOCK_ID,
     userId: DEMO_USER_ID,
@@ -252,7 +262,7 @@ function flock(today: DateOnly): Flock {
       flockId: DEMO_FLOCK_ID,
       deleted: false,
     })),
-    tasks: tasks(today),
+    tasks: tasks(today, now),
   };
 }
 
@@ -331,7 +341,7 @@ const range = (input: unknown): Range => ({ from: String(field(input, "from")), 
 const cursorOf = (input: unknown) => Number(field(input, "cursor") ?? 0) || 0;
 
 /** Each query path's answer for `input`, as of the device's local `today`. */
-const queries: { [path: string]: (input: unknown, today: DateOnly) => unknown } = {
+const queries: { [path: string]: (input: unknown, today: DateOnly, now: Date) => unknown } = {
   "flocks.getFlocks": (): Out["flocks"]["getFlocks"] => [
     {
       id: DEMO_FLOCK_ID,
@@ -342,7 +352,7 @@ const queries: { [path: string]: (input: unknown, today: DateOnly) => unknown } 
       userId: DEMO_USER_ID,
     },
   ],
-  "flocks.getFlock": (_, today): Flock => flock(today),
+  "flocks.getFlock": (_, today, now): Flock => flock(today, now),
   "flocks.getFlockBreeds": (): Out["flocks"]["getFlockBreeds"] =>
     BREEDS.map((b) => ({
       id: b.id,
@@ -360,8 +370,8 @@ const queries: { [path: string]: (input: unknown, today: DateOnly) => unknown } 
   "auth.getUserNotifications": (_, today): Out["auth"]["getUserNotifications"] => notifications(today),
   "auth.getUserUnreadNotifications": (_, today): Out["auth"]["getUserUnreadNotifications"] =>
     notifications(today).filter((n) => !n.read),
-  "onboarding.getState": (_, today): Out["onboarding"]["getState"] => {
-    const f = flock(today);
+  "onboarding.getState": (_, today, now): Out["onboarding"]["getState"] => {
+    const f = flock(today, now);
     return {
       needsOnboarding: false,
       unlockedStep: 5,
@@ -388,9 +398,12 @@ const queries: { [path: string]: (input: unknown, today: DateOnly) => unknown } 
     page(data(today).expenses, cursorOf(input)),
 };
 
-/** The fixture for query `path` with `input`, or undefined when demo mode has none. */
-export function demoResponse(path: string, input: unknown, today: DateOnly): unknown {
-  return queries[path]?.(input, today);
+/**
+ * The fixture for query `path` with `input`, or undefined when demo mode has none. `today` is the demo day
+ * (`demoToday`); `now` is the real clock, which only the flock screen's chore schedule reads.
+ */
+export function demoResponse(path: string, input: unknown, today: DateOnly, now: Date = new Date()): unknown {
+  return queries[path]?.(input, today, now);
 }
 
 // ---------- mutations ----------
@@ -402,7 +415,7 @@ const written = { command: "INSERT", rowCount: 1, oid: 0, fields: [], rows: [] }
  * Each mutation's no-op answer, shaped like the API's where a screen might read it, so a tap during a capture
  * shows no error. Nothing is stored: the next read returns the same fixtures.
  */
-const mutations: { [path: string]: (input: unknown, today: DateOnly) => unknown } = {
+const mutations: { [path: string]: (input: unknown, today: DateOnly, now: Date) => unknown } = {
   "logs.createLog": (): Out["logs"]["createLog"] => written,
   "logs.updateLog": (input): Out["logs"]["updateLog"] => {
     const i = input as { id: string; date: string; count: number; breedId: string | null; notes: string };
@@ -429,30 +442,31 @@ const mutations: { [path: string]: (input: unknown, today: DateOnly) => unknown 
     memo: null,
     flockId: DEMO_FLOCK_ID,
   }),
-  "tasks.createTask": (input, today): Out["tasks"]["createTask"] => ({
-    ...tasks(today)[0]!,
+  "tasks.createTask": (input, today, now): Out["tasks"]["createTask"] => ({
+    ...tasks(today, now)[0]!,
     id: "demo-task-new",
     title: String(field(input, "title") ?? ""),
     description: String(field(input, "description") ?? ""),
     recurrence: String(field(input, "recurrence") ?? ""),
   }),
-  "tasks.markComplete": (input, today): Out["tasks"]["markComplete"] => {
-    const found = tasks(today).find((t) => t.id === field(input, "id")) ?? tasks(today)[0]!;
-    return { ...found, completed: true, status: "Complete", completedAt: utcTimestamp(new Date()) };
+  "tasks.markComplete": (input, today, now): Out["tasks"]["markComplete"] => {
+    const found = tasks(today, now).find((t) => t.id === field(input, "id")) ?? tasks(today, now)[0]!;
+    // Completed on the demo day, so Today lists it as done.
+    return { ...found, completed: true, status: "Complete", completedAt: stamp(today, 9) };
   },
-  "tasks.updateTask": (input, today): Out["tasks"]["updateTask"] =>
-    tasks(today).find((t) => t.id === field(input, "id")) ?? tasks(today)[0]!,
-  "tasks.deleteTask": (input, today): Out["tasks"]["deleteTask"] =>
-    tasks(today).find((t) => t.id === field(input, "id")) ?? tasks(today)[0]!,
+  "tasks.updateTask": (input, today, now): Out["tasks"]["updateTask"] =>
+    tasks(today, now).find((t) => t.id === field(input, "id")) ?? tasks(today, now)[0]!,
+  "tasks.deleteTask": (input, today, now): Out["tasks"]["deleteTask"] =>
+    tasks(today, now).find((t) => t.id === field(input, "id")) ?? tasks(today, now)[0]!,
   "breeds.createBreed": (): Out["breeds"]["createBreed"] => written,
   "breeds.updateBreed": (): Out["breeds"]["updateBreed"] => written,
   "breeds.deleteBreed": (): Out["breeds"]["deleteBreed"] => written,
-  "flocks.createFlock": (_, today): Out["flocks"]["createFlock"] => {
-    const { breeds: _b, tasks: _t, ...row } = flock(today);
+  "flocks.createFlock": (_, today, now): Out["flocks"]["createFlock"] => {
+    const { breeds: _b, tasks: _t, ...row } = flock(today, now);
     return row;
   },
-  "flocks.updateFlock": (_, today): Out["flocks"]["updateFlock"] => {
-    const { breeds: _b, tasks: _t, ...row } = flock(today);
+  "flocks.updateFlock": (_, today, now): Out["flocks"]["updateFlock"] => {
+    const { breeds: _b, tasks: _t, ...row } = flock(today, now);
     return row;
   },
   "auth.setDefaultFlock": (): Out["auth"]["setDefaultFlock"] => written,
@@ -467,6 +481,6 @@ const mutations: { [path: string]: (input: unknown, today: DateOnly) => unknown 
  * The no-op answer to mutation `path`: its API-shaped value when listed, else `{}` (a write a screen only awaits).
  * Mutations always succeed in demo mode.
  */
-export function demoMutationResponse(path: string, input: unknown, today: DateOnly): unknown {
-  return mutations[path]?.(input, today) ?? {};
+export function demoMutationResponse(path: string, input: unknown, today: DateOnly, now: Date = new Date()): unknown {
+  return mutations[path]?.(input, today, now) ?? {};
 }

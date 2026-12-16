@@ -32,7 +32,9 @@ EXPO_PUBLIC_DEMO=1 bun run ios   # in apps/mobile
 
 With `EXPO_PUBLIC_DEMO=1`, Metro swaps `@clerk/clerk-expo` for
 `lib/demo/clerk.tsx` and `lib/trpc.ts` answers every query from
-`lib/demo/fixtures.ts` (dated from the device's today). Writes succeed and
+`lib/demo/fixtures.ts`. "Today" is pinned to the most recent May 15
+(`lib/demo/today.ts`) so the flock reads healthy whatever the date; screens
+and fixtures both use it. Writes succeed and
 change nothing. A query with no fixture fails with
 `Demo mode has no fixture for <path>`: add one to `fixtures.ts`.
 `--app-store` builds refuse to start while `EXPO_PUBLIC_DEMO` is set.

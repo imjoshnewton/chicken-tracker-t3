@@ -1,9 +1,19 @@
 import { describe, expect, it } from "bun:test";
-import { addDaysDateOnly, addMonthsToMonth, monthOfDateOnly, type DateOnly } from "@flocknerd/shared";
+import type { RouterOutputs } from "@flocknerd/api";
+import {
+  addDaysDateOnly,
+  choresForToday,
+  monthOfDateOnly,
+  type DateOnly,
+} from "@flocknerd/shared";
 
+import { choreSchedule } from "../wide";
 import { DEMO_FLOCK_ID, demoResponse } from "./fixtures";
+import { demoToday } from "./today";
 
-const today: DateOnly = "2026-12-15";
+/** The real clock of a capture in December, and the spring day demo mode pins "today" to. */
+const now = new Date(2026, 11, 15, 10);
+const today: DateOnly = demoToday(now);
 const flockId = DEMO_FLOCK_ID;
 const week = { flockId, from: addDaysDateOnly(today, -6), to: addDaysDateOnly(today, 1) };
 
@@ -31,7 +41,7 @@ const realisticInputs: [string, unknown][] = [
 ];
 
 type DailyTotals = { date: string; total: number }[];
-type MonthSummary = { totalEggs: number; month: string };
+type MonthSummary = { totalEggs: number; month: string; daysLogged: number };
 
 describe("demoResponse", () => {
   it.each(realisticInputs)("answers %s", (path, input) => {
@@ -46,19 +56,32 @@ describe("demoResponse", () => {
     expect(todays?.total ?? 0).toBeGreaterThan(0);
   });
 
-  it("lays more in the most recent complete June than in the January before it", () => {
+  it("covers all of the most recent complete June, which lays more than the January before today", () => {
+    expect(today).toBe("2026-05-15");
     const june = lastCompleteJune(today);
-    const january = addMonthsToMonth(june, -5);
+    expect(june).toBe("2025-06");
+    // The January before June 2025 is outside the 430-day window, so the comparison is with the one in it.
+    const january = `${today.slice(0, 4)}-01`;
     const summer = demoResponse("stats.getMonthSummary", { flockId, month: june, today }, today) as MonthSummary;
     const winter = demoResponse("stats.getMonthSummary", { flockId, month: january, today }, today) as MonthSummary;
-    expect(summer.month).toBe(june);
-    expect(winter.totalEggs).toBeGreaterThan(0);
+    expect(summer.daysLogged).toBe(30);
+    expect(winter.daysLogged).toBe(31);
     expect(summer.totalEggs).toBeGreaterThan(winter.totalEggs);
+  });
+
+  it("shows one chore due on Today's pinned day and nothing overdue on the flock's real-clock schedule", () => {
+    const flock = demoResponse("flocks.getFlock", { flockId }, today, now) as RouterOutputs["flocks"]["getFlock"];
+    const todays = choresForToday(flock.tasks, today);
+    expect(todays.map((c) => [c.task.title, c.state])).toEqual([["Change the water", "due"]]);
+    const schedule = choreSchedule(flock.tasks, now);
+    expect(schedule.map((r) => r.title)).toEqual(["Change the water", "Clean the coop"]);
+    expect(schedule.some((r) => r.overdue)).toBe(false);
+    expect(schedule[0]?.next).toStartWith("Next: tomorrow");
   });
 
   it("gives identical answers for the same inputs", () => {
     for (const [path, input] of realisticInputs) {
-      expect(demoResponse(path, input, today)).toEqual(demoResponse(path, input, today));
+      expect(demoResponse(path, input, today, now)).toEqual(demoResponse(path, input, today, now));
     }
   });
 
