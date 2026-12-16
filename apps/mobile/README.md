@@ -20,6 +20,23 @@ bun run ios          # in apps/mobile
 The publishable key and the API must belong to the same Clerk instance: the API
 verifies the session token with its own `CLERK_SECRET_KEY`.
 
+## Demo mode
+
+For App Store screenshots on the Simulator: the app runs signed in as a sample
+user ("Sam Rivera") with one sample flock ("Hillside Flock", ZIP 17201) and
+430 days of egg logs, expenses and chores, with no Clerk and no network.
+
+```bash
+EXPO_PUBLIC_DEMO=1 bun run ios   # in apps/mobile
+```
+
+With `EXPO_PUBLIC_DEMO=1`, Metro swaps `@clerk/clerk-expo` for
+`lib/demo/clerk.tsx` and `lib/trpc.ts` answers every query from
+`lib/demo/fixtures.ts` (dated from the device's today). Writes succeed and
+change nothing. A query with no fixture fails with
+`Demo mode has no fixture for <path>`: add one to `fixtures.ts`.
+`--app-store` builds refuse to start while `EXPO_PUBLIC_DEMO` is set.
+
 ## iOS builds
 
 Built on this Mac with Xcode, the same way as Homeschool Flow and Framelatch

@@ -28,6 +28,15 @@ describe("releaseEnvProblems", () => {
     expect(p).not.toContain("secretish");
   });
 
+  it("rejects demo mode, so sample data never ships", () => {
+    const valid = { EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_abc", EXPO_PUBLIC_API_URL: PRODUCTION_API_URL };
+    const problems = releaseEnvProblems({ ...valid, EXPO_PUBLIC_DEMO: "1" });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("EXPO_PUBLIC_DEMO");
+    expect(releaseEnvProblems({ ...valid, EXPO_PUBLIC_DEMO: "0" })).toHaveLength(1);
+    expect(releaseEnvProblems({ ...valid, EXPO_PUBLIC_DEMO: "" })).toEqual([]);
+  });
+
   it("rejects a non-production API", () => {
     expect(
       releaseEnvProblems({

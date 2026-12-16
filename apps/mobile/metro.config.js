@@ -41,6 +41,14 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
       platform
     );
   }
+  // Demo mode (screenshots): a signed-in stand-in for Clerk, with no network. See lib/demo.
+  if (moduleName === "@clerk/clerk-expo" && process.env.EXPO_PUBLIC_DEMO === "1") {
+    return context.resolveRequest(
+      { ...context, resolveRequest: undefined },
+      path.resolve(projectRoot, "lib/demo/clerk.tsx"),
+      platform
+    );
+  }
   // Default resolution
   if (originalResolveRequest) {
     return originalResolveRequest(context, moduleName, platform);
