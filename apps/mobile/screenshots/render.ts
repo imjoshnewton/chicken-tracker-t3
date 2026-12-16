@@ -1,6 +1,6 @@
 /**
- * Renders the App Store screenshots: each raw Simulator capture in `raw/{iphone,ipad}/NN-name.png` goes under its
- * caption at the exact store size, into `out/{iphone,ipad}/NN-name.png`.
+ * Renders the App Store screenshots: each raw Simulator capture in `raw/{iphone,ipad}/NN-name.png` goes in a device
+ * bezel under its caption at the exact store size, into `out/{iphone,ipad}/NN-name.png`.
  *
  *   bun screenshots/render.ts            # both devices
  *   bun screenshots/render.ts ipad       # one device
@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 
-import { type Device, SHOTS, STORE_SIZES } from "./captions";
+import { type Device, escapeHtml, headlineHtml, SHOTS, STORE_SIZES } from "./captions";
 
 const HERE = import.meta.dir;
 const RAW = join(HERE, "raw");
@@ -26,8 +26,16 @@ function fontUrl(pkg: string, file: string): string {
   return pathToFileURL(path).href;
 }
 
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Playwright's own Chromium, or the browser at `CHROME_PATH` if that is set. */
+export const launchBrowser = () =>
+  chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+
+/** The app's caption fonts as file URLs, for the `{{…_FONT}}` slots. */
+export const captionFonts = () => ({
+  headline: fontUrl("@expo-google-fonts/bricolage-grotesque", "800ExtraBold/BricolageGrotesque_800ExtraBold.ttf"),
+  sub: fontUrl("@expo-google-fonts/instrument-sans", "500Medium/InstrumentSans_500Medium.ttf"),
+  eyebrow: fontUrl("@expo-google-fonts/instrument-sans", "600SemiBold/InstrumentSans_600SemiBold.ttf"),
+});
 
 /** A PNG's pixel size, from its IHDR chunk. */
 export function pngSize(path: string): { width: number; height: number } {
@@ -52,21 +60,25 @@ async function main() {
   const missing = jobs.filter((j) => !existsSync(j.raw)).map((j) => j.raw);
   if (missing.length > 0) throw new Error(`Missing raw screenshots (run capture.sh first):\n  ${missing.join("\n  ")}`);
 
+  const fonts = captionFonts();
   const template = readFileSync(join(HERE, "template.html"), "utf8")
-    .replace("{{HEADLINE_FONT}}", fontUrl("@expo-google-fonts/bricolage-grotesque", "800ExtraBold/BricolageGrotesque_800ExtraBold.ttf"))
-    .replace("{{SUB_FONT}}", fontUrl("@expo-google-fonts/instrument-sans", "500Medium/InstrumentSans_500Medium.ttf"));
+    .replace("{{HEADLINE_FONT}}", fonts.headline)
+    .replace("{{SUB_FONT}}", fonts.sub)
+    .replace("{{EYEBROW_FONT}}", fonts.eyebrow);
 
   // Only this run's shots end up in out/<device>, so a dropped or renumbered shot is never uploaded by mistake.
   for (const device of devices) rmSync(join(OUT, device), { recursive: true, force: true });
 
   const work = mkdtempSync(join(tmpdir(), "flocknerd-shots-"));
-  const browser = await chromium.launch();
+  const browser = await launchBrowser();
   try {
     for (const { device, shot, raw, out } of jobs) {
       const size = STORE_SIZES[device];
       const html = template
         .replace("{{DEVICE}}", device)
-        .replace("{{HEADLINE}}", escapeHtml(shot.headline))
+        .replace("{{GROUND}}", shot.ground)
+        .replace("{{EYEBROW}}", escapeHtml(shot.eyebrow))
+        .replace("{{HEADLINE}}", headlineHtml(shot))
         .replace("{{SUB}}", escapeHtml(shot.sub))
         .replace("{{SHOT}}", pathToFileURL(raw).href);
       const htmlPath = join(work, `${device}-${shot.id}.html`);
@@ -76,15 +88,20 @@ async function main() {
       await page.goto(pathToFileURL(htmlPath).href, { waitUntil: "load" });
       const check = await page.evaluate(async () => {
         await document.fonts.ready;
-        const img = document.querySelector("img")!;
+        const img = document.querySelector<HTMLImageElement>("img.shot")!;
         if (!img.complete) await new Promise((r) => img.addEventListener("load", r, { once: true }));
         const lines = (sel: string) => {
           const el = document.querySelector(sel)!;
-          return Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+          const style = getComputedStyle(el);
+          const text = el.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+          return Math.round(text / parseFloat(style.lineHeight));
         };
         return {
           fonts:
-            document.fonts.check('800 10px "Bricolage Grotesque"') && document.fonts.check('500 10px "Instrument Sans"'),
+            document.fonts.check('800 10px "Bricolage Grotesque"') &&
+            document.fonts.check('500 10px "Instrument Sans"') &&
+            document.fonts.check('600 10px "Instrument Sans"'),
+          eyebrowLines: lines(".eyebrow"),
           image: img.naturalWidth > 0,
           headlineLines: lines(".headline"),
           subLines: lines(".sub"),
@@ -93,6 +110,7 @@ async function main() {
       const where = `${device}/${shot.id}`;
       if (!check.fonts) throw new Error(`${where}: the caption fonts did not load`);
       if (!check.image) throw new Error(`${where}: the raw screenshot did not load`);
+      if (check.eyebrowLines > 1) throw new Error(`${where}: the eyebrow wraps`);
       if (check.headlineLines > 2 || check.subLines > 2)
         throw new Error(`${where}: caption runs past 2 lines (headline ${check.headlineLines}, sub ${check.subLines})`);
 

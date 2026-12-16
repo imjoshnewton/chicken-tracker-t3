@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { MAX_LINE_CHARS, MAX_LINES, SHOTS, wrapCaption } from "./captions";
+import { headlineHtml, MAX_EYEBROW_CHARS, MAX_LINE_CHARS, MAX_LINES, SHOTS, wrapCaption } from "./captions";
 import { summaryMonth } from "./month";
 
 const flow = (device: "iphone" | "ipad") => readFileSync(join(import.meta.dir, "flows", `${device}.yaml`), "utf8");
@@ -30,6 +30,25 @@ describe("SHOTS", () => {
     }
   });
 
+  test("every accent appears in its headline exactly once", () => {
+    for (const s of SHOTS) {
+      expect(s.accent.length).toBeGreaterThan(0);
+      expect(s.headline.split(s.accent).length).toBe(2);
+    }
+  });
+
+  test("every eyebrow is short enough for one line", () => {
+    for (const s of SHOTS) {
+      expect(s.eyebrow.trim()).toBe(s.eyebrow);
+      expect(s.eyebrow.length).toBeGreaterThan(0);
+      expect(s.eyebrow.length).toBeLessThanOrEqual(MAX_EYEBROW_CHARS);
+    }
+  });
+
+  test("grounds alternate, starting on teal", () => {
+    expect(SHOTS.map((s) => s.ground)).toEqual(["teal", "cream", "teal", "cream", "teal"]);
+  });
+
   test("no caption promises a price", () => {
     for (const s of SHOTS) expect(`${s.headline} ${s.sub}`).not.toMatch(/free|\$|price/i);
   });
@@ -43,6 +62,21 @@ describe("SHOTS", () => {
       const taken = [...flow(device).matchAll(/takeScreenshot:\s*(\S+)/g)].map((m) => m[1]);
       expect(taken).toEqual(SHOTS.filter((s) => s.device.includes(device)).map((s) => s.id));
     }
+  });
+});
+
+describe("headlineHtml", () => {
+  test("wraps the accent in <em> and escapes the rest", () => {
+    expect(headlineHtml({ headline: "Count today's eggs in a tap", accent: "in a tap" })).toBe(
+      "Count today's eggs <em>in a tap</em>",
+    );
+    expect(headlineHtml({ headline: "Feed & grit, summed up", accent: "summed up" })).toBe(
+      "Feed &amp; grit, <em>summed up</em>",
+    );
+  });
+
+  test("leaves a headline alone when the accent is not in it", () => {
+    expect(headlineHtml({ headline: "Every month", accent: "nope" })).toBe("Every month");
   });
 });
 

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
   One App Store screenshot. render.ts fills the {{…}} slots and sets the viewport to the store size.
-  Colors are the Homestead tokens (packages/shared/src/theme.ts): primary background, onPrimary headline,
-  onPrimaryMuted sub-line, the action yellow for the rule.
+  Colors are the Homestead tokens (packages/shared/src/theme.ts). Two grounds alternate through the set:
+  "teal" (primary, white headline, action-yellow accent) and "cream" (bg, primary headline, warm accent).
 -->
 <html lang="en">
   <head>
@@ -18,23 +18,60 @@
         font-weight: 500;
         src: url("{{SUB_FONT}}") format("truetype");
       }
+      @font-face {
+        font-family: "Instrument Sans";
+        font-weight: 600;
+        src: url("{{EYEBROW_FONT}}") format("truetype");
+      }
 
       /* iPhone 6.9" (1320 x 2868) by default; .ipad is 13" (2064 x 2752). */
       :root {
-        --primary: #385968;
-        --on-primary: #ffffff;
-        --on-primary-muted: #d5e3e0;
-        --action: #e9c46a;
-        --headline-size: 104px;
+        --headline-size: 112px;
         --sub-size: 52px;
-        --caption-width: 1140px;
-        --radius: 64px;
+        --eyebrow-size: 34px;
+        --caption-width: 1160px;
+        --caption-height: 830px;
+        --screen-width: 1056px;
+        --screen-radius: 132px;
+        --bezel: 24px;
+        --halo-width: 1560px;
+        --halo-top: 500px;
+        --dot-size: 190px;
       }
       .ipad {
-        --headline-size: 120px;
+        --headline-size: 124px;
         --sub-size: 60px;
-        --caption-width: 1600px;
-        --radius: 40px;
+        --eyebrow-size: 38px;
+        --caption-width: 1700px;
+        --caption-height: 680px;
+        --screen-width: 1760px;
+        --screen-radius: 56px;
+        --bezel: 30px;
+        --halo-width: 2300px;
+        --halo-top: 420px;
+        --dot-size: 240px;
+      }
+      .teal {
+        --ground: #385968;
+        --halo: #436a7b;
+        --headline: #ffffff;
+        --accent: #e9c46a;
+        --sub: #d5e3e0;
+        --eyebrow-bg: rgba(255, 255, 255, 0.12);
+        --eyebrow-fg: #ffffff;
+        --dot: #e9c46a;
+        --shadow: rgba(10, 24, 31, 0.5);
+      }
+      .cream {
+        --ground: #fef9f6;
+        --halo: #f3e7dd;
+        --headline: #385968;
+        --accent: #a8533f;
+        --sub: #44706a;
+        --eyebrow-bg: #eaf1ef;
+        --eyebrow-fg: #385968;
+        --dot: #cd7660;
+        --shadow: rgba(56, 89, 104, 0.32);
       }
 
       * {
@@ -49,30 +86,52 @@
       }
       body {
         position: relative;
-        background:
-          radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.1), transparent 70%),
-          var(--primary);
+        background: var(--ground);
         -webkit-font-smoothing: antialiased;
       }
 
-      /* About 22% of the height, text centred in it. */
+      /* A large egg behind the device, one tone off the ground, and a small accent egg at its shoulder. */
+      .halo,
+      .dot {
+        position: absolute;
+        display: block;
+      }
+      .halo {
+        top: var(--halo-top);
+        left: calc(50vw - var(--halo-width) / 2);
+        width: var(--halo-width);
+        fill: var(--halo);
+      }
+      .dot {
+        top: calc(var(--caption-height) - var(--dot-size) * 0.62);
+        left: calc(50vw + var(--screen-width) / 2 - var(--dot-size) * 0.42);
+        width: var(--dot-size);
+        fill: var(--dot);
+        transform: rotate(16deg);
+      }
+
       .caption {
         position: absolute;
         inset: 0 0 auto 0;
-        height: 22vh;
-        padding-top: 2vh;
+        height: var(--caption-height);
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
         text-align: center;
       }
-      .rule {
-        width: calc(var(--headline-size) * 0.9);
-        height: calc(var(--headline-size) * 0.09);
+      .eyebrow {
+        font-family: "Instrument Sans", sans-serif;
+        font-weight: 600;
+        font-size: var(--eyebrow-size);
+        line-height: 1.2;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--eyebrow-fg);
+        background: var(--eyebrow-bg);
+        padding: calc(var(--eyebrow-size) * 0.5) calc(var(--eyebrow-size) * 1.1);
         border-radius: 999px;
-        background: var(--action);
-        margin-bottom: calc(var(--headline-size) * 0.34);
+        margin-bottom: calc(var(--headline-size) * 0.36);
       }
       .headline {
         max-width: var(--caption-width);
@@ -81,31 +140,40 @@
         font-size: var(--headline-size);
         line-height: 1.04;
         letter-spacing: -0.02em;
-        color: var(--on-primary);
+        color: var(--headline);
         text-wrap: balance;
+      }
+      .headline em {
+        font-style: normal;
+        color: var(--accent);
       }
       .sub {
         max-width: var(--caption-width);
-        margin-top: calc(var(--sub-size) * 0.55);
+        margin-top: calc(var(--sub-size) * 0.6);
         font-family: "Instrument Sans", sans-serif;
         font-weight: 500;
         font-size: var(--sub-size);
         line-height: 1.25;
-        color: var(--on-primary-muted);
+        color: var(--sub);
         text-wrap: balance;
       }
 
-      /* About 86% of the width, bleeding off the bottom edge. */
-      .shot {
+      /* The capture sits in a dark bezel and bleeds off the bottom edge, so the tab bar is never half cut. */
+      .device {
         position: absolute;
-        top: 24vh;
-        left: 7vw;
-        width: 86vw;
-        border-radius: var(--radius);
+        top: var(--caption-height);
+        left: calc(50vw - var(--screen-width) / 2 - var(--bezel));
+        padding: var(--bezel);
+        border-radius: calc(var(--screen-radius) + var(--bezel));
+        background: #16242b;
         box-shadow:
-          0 40px 120px rgba(10, 24, 31, 0.45),
-          0 8px 28px rgba(10, 24, 31, 0.3);
+          0 50px 140px var(--shadow),
+          0 10px 30px var(--shadow);
+      }
+      .shot {
         display: block;
+        width: var(--screen-width);
+        border-radius: var(--screen-radius);
       }
       /* iPadOS shows the real date and the app name in its status bar, which can't be overridden and would contradict
          demo mode's May 15. Trim the top 80 px (the bar) off the 2064 x 2752 capture. */
@@ -116,12 +184,14 @@
       }
     </style>
   </head>
-  <body class="{{DEVICE}}">
+  <body class="{{DEVICE}} {{GROUND}}">
+    <svg class="halo" viewBox="0 0 100 130" aria-hidden="true"><path d="M50 2C76 2 96 44 96 78c0 30-20 50-46 50S4 108 4 78C4 44 24 2 50 2Z" /></svg>
+    <svg class="dot" viewBox="0 0 100 130" aria-hidden="true"><path d="M50 2C76 2 96 44 96 78c0 30-20 50-46 50S4 108 4 78C4 44 24 2 50 2Z" /></svg>
     <div class="caption">
-      <div class="rule"></div>
+      <div class="eyebrow">{{EYEBROW}}</div>
       <h1 class="headline">{{HEADLINE}}</h1>
       <p class="sub">{{SUB}}</p>
     </div>
-    <img class="shot" src="{{SHOT}}" alt="" />
+    <div class="device"><img class="shot" src="{{SHOT}}" alt="" /></div>
   </body>
 </html>
