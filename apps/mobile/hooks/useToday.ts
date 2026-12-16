@@ -5,14 +5,21 @@ import { AppState } from "react-native";
 
 import { msUntilNextLocalMidnight } from "../lib/localDay";
 
+/** The local day, or in demo mode (screenshots) the pinned spring day the demo fixtures are built from. */
+const currentDay = (): DateOnly =>
+  process.env.EXPO_PUBLIC_DEMO === "1"
+    ? // Required lazily inside the gate, so a Release bundle carries no demo code.
+      (require("../lib/demo/today") as typeof import("../lib/demo/today")).demoToday()
+    : todayDateOnly();
+
 function useTodayClock(): { today: DateOnly; recheck(): void } {
-  const [today, setToday] = useState<DateOnly>(() => todayDateOnly());
+  const [today, setToday] = useState<DateOnly>(() => currentDay());
   const recheckRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => setToday((prev) => {
-      const next = todayDateOnly();
+      const next = currentDay();
       return next === prev ? prev : next;
     });
     const arm = () => {

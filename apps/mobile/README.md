@@ -20,6 +20,27 @@ bun run ios          # in apps/mobile
 The publishable key and the API must belong to the same Clerk instance: the API
 verifies the session token with its own `CLERK_SECRET_KEY`.
 
+## Demo mode
+
+For App Store screenshots on the Simulator: the app runs signed in as a sample
+user ("Sam Rivera") with one sample flock ("Hillside Flock", ZIP 17201) and
+430 days of egg logs, expenses and chores, with no Clerk and no network.
+
+```bash
+EXPO_PUBLIC_DEMO=1 bun run ios   # in apps/mobile
+```
+
+With `EXPO_PUBLIC_DEMO=1`, Metro swaps `@clerk/clerk-expo` for
+`lib/demo/clerk.tsx` and `lib/trpc.ts` answers every query from
+`lib/demo/fixtures.ts`. "Today" is pinned to the most recent May 15
+(`lib/demo/today.ts`) so the flock reads healthy whatever the date; screens
+and fixtures both use it. Writes succeed and
+change nothing. A query with no fixture fails with
+`Demo mode has no fixture for <path>`: add one to `fixtures.ts`.
+Every `scripts/build-ios.sh` build (Diawi or `--app-store`) refuses to start while `EXPO_PUBLIC_DEMO` is
+set, whether in the shell or a `.env*` file. Release bundles carry no demo code: `lib/trpc.ts` and
+`hooks/useToday.ts` require it only inside the demo gate.
+
 ## iOS builds
 
 Built on this Mac with Xcode, the same way as Homeschool Flow and Framelatch
@@ -34,9 +55,10 @@ bun run mobile:build:ios -- --app-store --upload  # TestFlight build sent to App
 ```
 
 The script runs `expo prebuild --clean`, `pod install` and `xcodebuild archive`
-(automatic signing, team `Z499G7FHGQ` from `app.json`). `--app-store` first
-checks the env (`scripts/check-release-env.ts`: a `pk_live_` Clerk key and the
-production API, values never printed), checks the archived bundle carries the
+(automatic signing, team `Z499G7FHGQ` from `app.json`). Every build first checks
+that demo mode is off (`scripts/check-release-env.ts --demo-only`). `--app-store`
+instead checks the whole env (`scripts/check-release-env.ts`: a `pk_live_` Clerk key and the
+production API, demo mode off, values never printed), checks the archived bundle carries the
 live key, and exports with `ExportOptions-AppStore.plist`. `--upload` exports
 with `destination: upload`, so Xcode sends the build to App Store Connect
 itself. Without `--upload`, upload the `.ipa` with Xcode Organizer or

@@ -7,7 +7,8 @@
 #   bun run build:ios -- --app-store --upload  (TestFlight IPA, sent to App Store Connect)
 #
 # Every build gets the production Clerk key and API (set below, overridable from
-# the shell). --app-store checks that env first (scripts/check-release-env.ts),
+# the shell). Every build refuses demo mode (EXPO_PUBLIC_DEMO) first, and
+# --app-store checks the whole env (scripts/check-release-env.ts),
 # exports with ExportOptions-AppStore.plist and
 # checks the bundled JavaScript really carries the production Clerk key.
 # Signing and --upload use the App Store Connect API key when it's on this Mac
@@ -72,6 +73,10 @@ if [ "$APP_STORE" = true ]; then
     bun --no-env-file scripts/check-release-env.ts
     BUILD_NUMBER=$(bun --no-env-file scripts/build-number.ts)
     echo -e "${BLUE}Build number: ${BUILD_NUMBER}${NC}"
+else
+    # Every Release build refuses demo mode (sample data, no sign-in), from the shell or any .env file Expo reads.
+    echo -e "${BLUE}Checking demo mode is off...${NC}"
+    bun --no-env-file scripts/check-release-env.ts --demo-only
 fi
 
 # Load DIAWI_TOKEN only (other keys in these files are picked up by Expo itself
