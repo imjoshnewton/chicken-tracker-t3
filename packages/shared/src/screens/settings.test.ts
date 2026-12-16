@@ -76,8 +76,8 @@ describe("appVersion", () => {
 });
 
 describe("PRIVACY_POLICY_URL", () => {
-  it("is unset until a policy page exists", () => {
-    expect(PRIVACY_POLICY_URL).toBeNull();
+  it("is the public policy page", () => {
+    expect(PRIVACY_POLICY_URL).toBe("https://flocknerd.com/privacy");
   });
 });
 

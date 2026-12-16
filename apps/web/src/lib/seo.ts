@@ -32,6 +32,23 @@ export const aboutSeo: PageSeo = {
   path: "/about",
 };
 
+export const privacySeo: PageSeo = {
+  title: "Privacy Policy | FlockNerd",
+  description:
+    "What FlockNerd collects, why, who helps run it, and how to delete your account and data.",
+  path: "/privacy",
+};
+
+export const supportSeo: PageSeo = {
+  title: "Help and Support | FlockNerd",
+  description:
+    "Get help with FlockNerd: contact the maker, delete your account, and answers to common questions about egg targets and sign-in.",
+  path: "/support",
+};
+
+/** Where help and privacy requests go. */
+export const SUPPORT_EMAIL = "support@flocknerd.com";
+
 export const blogSeo: PageSeo = {
   title: "Backyard Chicken Keeping Blog | FlockNerd",
   description:
