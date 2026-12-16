@@ -1,10 +1,5 @@
-import { HOMESTEAD_MAIN } from "../../../../../components/homestead/ui/Layout";
-import { StateCard } from "../../../../../components/homestead/ui/StateCard";
+import { SummarySkeleton } from "../../../../../components/homestead/summary/SummarySkeleton";
 
 export default function Loading() {
-  return (
-    <div className={HOMESTEAD_MAIN}>
-      <StateCard busy message="Loading summary…" />
-    </div>
-  );
+  return <SummarySkeleton />;
 }

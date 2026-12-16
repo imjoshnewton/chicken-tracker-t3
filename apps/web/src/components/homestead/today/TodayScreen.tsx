@@ -48,6 +48,8 @@ import { EggHeroCard } from "./EggHeroCard";
 import { LogDetailsDialog, type LoggedDetails } from "./LogDetailsDialog";
 import { RangeTiles } from "./RangeTiles";
 import { WeekCard } from "./WeekCard";
+import { BarCardSkeleton, StatTilesBone } from "../ui/Skeleton";
+import { ChoresSkeleton, EggHeroSkeleton, TodaySkeleton, WeekSkeleton } from "./TodaySkeleton";
 
 const TITLE_ID = "today-title";
 
@@ -60,10 +62,7 @@ export function TodayScreen() {
 
   if (today === null) {
     return (
-      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
-        <PlainTitle />
-        <StateCard busy message="Loading today…" />
-      </main>
+      <TodaySkeleton heading={{ id: TITLE_ID, text: "Today" }} />
     );
   }
   if (!current) {
@@ -280,11 +279,16 @@ function TodayForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock })
   );
 
   const latWaitable = latitudeWaitable(latitude);
-  const heroWait = waitFor([totalsQuery, breedsQuery, latWaitable], "today's eggs");
-  const choresWait = waitFor([flockQuery], "chores");
-  const weekWait = waitFor([totalsQuery, breedsQuery, latWaitable], "the last 7 days");
-  const tilesWait = waitFor([rangeTotalsQuery, expensesQuery, breedsQuery], "the last 30 days");
-  const ratesWait = waitFor([ratesQuery, breedsQuery], "eggs by breed");
+  const heroWait = waitFor([totalsQuery, breedsQuery, latWaitable], "today's eggs", false, <EggHeroSkeleton />);
+  const choresWait = waitFor([flockQuery], "chores", false, <ChoresSkeleton />);
+  const weekWait = waitFor([totalsQuery, breedsQuery, latWaitable], "the last 7 days", false, <WeekSkeleton />);
+  const tilesWait = waitFor(
+    [rangeTotalsQuery, expensesQuery, breedsQuery],
+    "the last 30 days",
+    false,
+    <StatTilesBone count={3} />,
+  );
+  const ratesWait = waitFor([ratesQuery, breedsQuery], "eggs by breed", false, <BarCardSkeleton />);
 
   return (
     <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>

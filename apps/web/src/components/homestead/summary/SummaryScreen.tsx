@@ -36,6 +36,7 @@ import { latitudeWaitable, useFlockLatitude } from "../ui/useFlockLatitude";
 import { useToday } from "../ui/useToday";
 import { waitFor, type Waitable } from "../ui/waitFor";
 import { ShareButton } from "./ShareButton";
+import { SummaryBodySkeleton, SummarySkeleton } from "./SummarySkeleton";
 import { SummaryHeadline } from "./SummaryHeadline";
 
 const TITLE_ID = "summary-title";
@@ -62,10 +63,7 @@ export function SummaryScreen({
   const today = useToday();
   if (today === null) {
     return (
-      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
-        <PageHeader id={TITLE_ID} title="Monthly summary" />
-        <StateCard busy message="Loading summary…" />
-      </main>
+      <SummarySkeleton heading={{ id: TITLE_ID, text: "Monthly summary" }} />
     );
   }
   return <SummaryForDay flockId={flockId} month={month} year={year} today={today} />;
@@ -154,7 +152,7 @@ function SummaryForDay({
     data: summary ?? undefined,
     refetch: summaryQuery.refetch,
   };
-  const wait = waitFor([summaryWait, breedsQuery, latitudeWaitable(latitude)], "this month");
+  const wait = waitFor([summaryWait, breedsQuery, latitudeWaitable(latitude)], "this month", false, <SummaryBodySkeleton />);
 
   return (
     <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>

@@ -41,6 +41,8 @@ import { useToday } from "../ui/useToday";
 import { HOMESTEAD_MAIN } from "../ui/Layout";
 import { HistoryTable } from "./HistoryTable";
 import { MonthStrip } from "./MonthStrip";
+import { SkeletonSection } from "../ui/Skeleton";
+import { HistorySkeleton, HistoryTableSkeleton } from "./HistorySkeleton";
 
 const TITLE_ID = "history-title";
 
@@ -59,10 +61,7 @@ export function HistoryScreen() {
 
   if (today === null) {
     return (
-      <main aria-labelledby={TITLE_ID} className={HOMESTEAD_MAIN}>
-        <PageHeader id={TITLE_ID} title="History" />
-        <StateCard busy message="Loading history…" />
-      </main>
+      <HistorySkeleton heading={{ id: TITLE_ID, text: "History" }} />
     );
   }
   if (!current) {
@@ -292,7 +291,11 @@ function HistoryForFlock({
       />
     );
   } else if (loadingRows || breeds === undefined) {
-    table = <StateCard busy message="Loading history…" />;
+    table = (
+      <SkeletonSection label="Loading history…">
+        <HistoryTableSkeleton />
+      </SkeletonSection>
+    );
   } else if (rows.length === 0 && !more) {
     table = (
       <Card>
