@@ -71,7 +71,7 @@ export default async function AiImagePage({ params }: Props) {
           // Every file is 51:91; the CSS width matches loading.tsx so the skeleton and image are the same box.
           width={600}
           height={1071}
-          className="h-auto w-[min(600px,100%,calc(80vh*51/91))] rounded-lg shadow-lg"
+          className="aspect-[51/91] h-auto w-[min(600px,100%,calc(80vh*51/91))] rounded-lg shadow-lg"
           priority
         />
       </div>
