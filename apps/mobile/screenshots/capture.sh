@@ -6,7 +6,7 @@
 #
 # Creates its own simulators ("FlockNerd Shots iPhone" / "FlockNerd Shots iPad") and deletes them on exit; it never
 # touches your own simulators. Starts Metro with EXPO_PUBLIC_DEMO=1 on port 8081, builds a Debug app once with
-# `expo run:ios` and installs that same build on the iPad, runs flows/<device>.yaml with Maestro, and writes
+# xcodebuild and installs that same build on the iPad, runs flows/<device>.yaml with Maestro, and writes
 # raw/<device>/NN-name.png. Then run `bun screenshots/render.ts`.
 set -euo pipefail
 
@@ -39,7 +39,7 @@ CREATED=()
 METRO_PID=""
 
 cleanup() {
-  local udid
+  local status=$? udid
   if [[ -n "$METRO_PID" ]]; then
     pkill -P "$METRO_PID" 2>/dev/null || true
     kill "$METRO_PID" 2>/dev/null || true
@@ -49,6 +49,7 @@ cleanup() {
     xcrun simctl delete "$udid" >/dev/null 2>&1 || true
   done
   echo "Logs kept in $WORK"
+  exit "$status"
 }
 trap cleanup EXIT
 
@@ -83,8 +84,8 @@ if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
   die "port $PORT is in use. Stop your own Metro first: the app must load the demo bundle this script starts."
 fi
 
-# Prints "<device type id> <runtime id>" for the first preferred type the newest iOS runtime supports, or lists the
-# types it does support and fails.
+# Prints "<device type id> <runtime id>" for the first preferred type on the newest iOS runtime that supports one, or
+# lists the types the installed runtimes do support and fails.
 pick_device() {
   local kind=$1
   shift
@@ -94,16 +95,20 @@ pick_device() {
     const runtimes = JSON.parse(await Bun.file(runtimesFile).text()).runtimes
       .filter((r) => r.isAvailable && r.platform === "iOS")
       .sort((a, b) => Bun.semver.order(b.version, a.version));
-    const runtime = runtimes[0];
-    if (!runtime) { console.error("No iOS Simulator runtime is installed (Xcode > Settings > Components)."); process.exit(1); }
-    const supported = new Set((runtime.supportedDeviceTypes ?? types).map((t) => t.identifier));
-    for (const name of wanted) {
-      const t = types.find((t) => t.name === name && supported.has(t.identifier));
-      if (t) { console.log(`${t.identifier} ${runtime.identifier}`); process.exit(0); }
+    if (!runtimes.length) { console.error("No iOS Simulator runtime is installed (Xcode > Settings > Components)."); process.exit(1); }
+    // Newest runtime first, but skip device-specific runtimes that support none of the wanted types.
+    const supportedBy = (r) => new Set((r.supportedDeviceTypes ?? types).map((t) => t.identifier));
+    for (const runtime of runtimes) {
+      const supported = supportedBy(runtime);
+      for (const name of wanted) {
+        const t = types.find((t) => t.name === name && supported.has(t.identifier));
+        if (t) { console.log(`${t.identifier} ${runtime.identifier}`); process.exit(0); }
+      }
     }
     const family = kind === "iphone" ? /^iPhone/ : /^iPad/;
-    const present = types.filter((t) => family.test(t.name) && supported.has(t.identifier)).map((t) => `    ${t.name}`);
-    console.error(`None of these ${kind} types is available on ${runtime.name}:\n    ${wanted.join("\n    ")}\n` +
+    const all = new Set(runtimes.flatMap((r) => [...supportedBy(r)]));
+    const present = types.filter((t) => family.test(t.name) && all.has(t.identifier)).map((t) => `    ${t.name}`);
+    console.error(`None of these ${kind} types is available on any installed iOS runtime:\n    ${wanted.join("\n    ")}\n` +
       `  Available ${kind} types:\n${present.join("\n") || "    (none)"}\n` +
       "  Add one to IPHONE_TYPES / IPAD_TYPES in capture.sh (6.9\" iPhone, 13\" iPad) or install a newer runtime.");
     process.exit(1);
@@ -131,7 +136,7 @@ boot_device() {
     --time "9:41" \
     --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --operatorName "" \
-    --batteryState charged --batteryLevel 100
+    --batteryState discharging --batteryLevel 100
 }
 
 # --- Metro with demo mode ----------------------------------------------------------------------------------------
@@ -140,7 +145,7 @@ MONTH="$(cd "$MOBILE" && bun screenshots/month.ts)"
 MONTH_TITLE="June ${MONTH%-06}"
 echo "Summary shot month: $MONTH"
 
-echo "Starting Metro (EXPO_PUBLIC_DEMO=1) on port $PORT…"
+echo "Starting Metro (EXPO_PUBLIC_DEMO=1) on port ${PORT}…"
 (cd "$MOBILE" && CI=1 EXPO_PUBLIC_DEMO=1 exec bunx expo start --port "$PORT" --clear) >"$WORK/metro.log" 2>&1 &
 METRO_PID=$!
 for _ in $(seq 1 120); do
@@ -167,24 +172,29 @@ capture() {
   echo "[$device] $name"
   boot_device "$udid"
 
-  # Build once; later devices install the same simulator build.
+  # Build once with xcodebuild (expo run:ios needs Simulator.app, which Xcode 27 replaced with DeviceHub); every
+  # device installs the same simulator build. The Debug app loads its JS from the demo Metro started above.
   if [[ -z "$APP_PATH" ]]; then
-    echo "[$device] Building the Debug app (expo run:ios)…"
-    if ! (cd "$MOBILE" && CI=1 EXPO_PUBLIC_DEMO=1 bunx expo run:ios --device "$udid" --configuration Debug --no-bundler) \
-      2>&1 | tee "$WORK/build-$device.log"; then
-      die "expo run:ios failed; see $WORK/build-$device.log"
+    if [[ ! -d "$MOBILE/ios/FlockNerd.xcworkspace" ]]; then
+      echo "[$device] Generating the iOS project (expo prebuild)…"
+      (cd "$MOBILE" && CI=1 bunx expo prebuild --platform ios) >"$WORK/prebuild.log" 2>&1 \
+        || die "expo prebuild failed; see $WORK/prebuild.log"
     fi
-    APP_PATH="$(grep -oE '/[^ ]+/Build/Products/Debug-iphonesimulator/[^ /]+\.app' "$WORK/build-$device.log" | tail -1 || true)"
-  else
-    echo "[$device] Installing $APP_PATH…"
-    (cd "$MOBILE" && CI=1 EXPO_PUBLIC_DEMO=1 bunx expo run:ios --device "$udid" --no-bundler --binary "$APP_PATH") \
-      >"$WORK/build-$device.log" 2>&1 || die "installing the app failed; see $WORK/build-$device.log"
+    echo "[$device] Building the Debug app (xcodebuild)…"
+    xcodebuild -workspace "$MOBILE/ios/FlockNerd.xcworkspace" -scheme FlockNerd -configuration Debug \
+      -sdk iphonesimulator -destination "id=$udid" -derivedDataPath "$WORK/derived" build \
+      >"$WORK/build.log" 2>&1 || die "xcodebuild failed; see $WORK/build.log"
+    APP_PATH="$WORK/derived/Build/Products/Debug-iphonesimulator/FlockNerd.app"
+    [[ -d "$APP_PATH" ]] || die "the build did not produce $APP_PATH; see $WORK/build.log"
   fi
+  echo "[$device] Installing ${APP_PATH}…"
+  xcrun simctl install "$udid" "$APP_PATH" || die "installing the app on $device failed"
 
   echo "[$device] Running flows/$device.yaml…"
   out="$WORK/maestro-$device"
   mkdir -p "$out"
-  (cd "$out" && maestro --device "$udid" test \
+  # The first run after an Xcode update compiles Maestro's XCTest driver, which outlasts its 15 s default.
+  (cd "$out" && MAESTRO_DRIVER_STARTUP_TIMEOUT="${MAESTRO_DRIVER_STARTUP_TIMEOUT:-180000}" MAESTRO_DISABLE_UPDATE_CHECK=true maestro --device "$udid" test \
     -e SUMMARY_MONTH="$MONTH" -e SUMMARY_TITLE="$MONTH_TITLE" \
     --test-output-dir "$out" "$HERE/flows/$device.yaml") || die "the $device flow failed; Maestro output is in $out"
 
@@ -201,7 +211,6 @@ capture() {
   xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
 }
 
-# If the build log had no .app path, APP_PATH stays empty and the iPad builds for itself.
 for device in "${DEVICES[@]}"; do
   capture "$device"
 done

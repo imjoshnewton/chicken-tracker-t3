@@ -107,6 +107,13 @@
           0 8px 28px rgba(10, 24, 31, 0.3);
         display: block;
       }
+      /* iPadOS shows the real date and the app name in its status bar, which can't be overridden and would contradict
+         demo mode's May 15. Trim the top 80 px (the bar) off the 2064 x 2752 capture. */
+      .ipad .shot {
+        aspect-ratio: 2064 / 2672;
+        object-fit: cover;
+        object-position: bottom;
+      }
     </style>
   </head>
   <body class="{{DEVICE}}">
