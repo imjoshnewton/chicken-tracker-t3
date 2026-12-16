@@ -73,6 +73,15 @@ appId: com.flocknerd.app
     visible: "Expenses"
     timeout: 30000
 - tapOn: "Expenses"
+# The filter tab is selected (accessibilityState selected), and no egg row is left from the "All" filter.
+- extendedWaitUntil:
+    visible:
+      text: "Expenses"
+      selected: true
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: ".*Eggs collected.*"
+    timeout: 30000
 - extendedWaitUntil:
     visible: ".*Layer feed, 50 lb.*"
     timeout: 30000
