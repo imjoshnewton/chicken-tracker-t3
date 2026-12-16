@@ -145,6 +145,10 @@ export function jpegSize(path: string): { width: number; height: number } {
   let i = 2;
   while (i + 9 < b.length) {
     if (b[i] !== 0xff) throw new Error(`Bad JPEG segment in ${path}`);
+    if (b[i + 1] === 0xff) {
+      i++; // fill byte before a marker
+      continue;
+    }
     const marker = b[i + 1]!;
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
       return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };

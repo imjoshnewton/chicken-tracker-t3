@@ -62,9 +62,9 @@ async function main() {
 
   const fonts = captionFonts();
   const template = readFileSync(join(HERE, "template.html"), "utf8")
-    .replace("{{HEADLINE_FONT}}", fonts.headline)
-    .replace("{{SUB_FONT}}", fonts.sub)
-    .replace("{{EYEBROW_FONT}}", fonts.eyebrow);
+    .replace("{{HEADLINE_FONT}}", () => fonts.headline)
+    .replace("{{SUB_FONT}}", () => fonts.sub)
+    .replace("{{EYEBROW_FONT}}", () => fonts.eyebrow);
 
   // Only this run's shots end up in out/<device>, so a dropped or renumbered shot is never uploaded by mistake.
   for (const device of devices) rmSync(join(OUT, device), { recursive: true, force: true });
@@ -75,12 +75,12 @@ async function main() {
     for (const { device, shot, raw, out } of jobs) {
       const size = STORE_SIZES[device];
       const html = template
-        .replace("{{DEVICE}}", device)
-        .replace("{{GROUND}}", shot.ground)
-        .replace("{{EYEBROW}}", escapeHtml(shot.eyebrow))
-        .replace("{{HEADLINE}}", headlineHtml(shot))
-        .replace("{{SUB}}", escapeHtml(shot.sub))
-        .replace("{{SHOT}}", pathToFileURL(raw).href);
+        .replace("{{DEVICE}}", () => device)
+        .replace("{{GROUND}}", () => shot.ground)
+        .replace("{{EYEBROW}}", () => escapeHtml(shot.eyebrow))
+        .replace("{{HEADLINE}}", () => headlineHtml(shot))
+        .replace("{{SUB}}", () => escapeHtml(shot.sub))
+        .replace("{{SHOT}}", () => pathToFileURL(raw).href);
       const htmlPath = join(work, `${device}-${shot.id}.html`);
       writeFileSync(htmlPath, html);
 

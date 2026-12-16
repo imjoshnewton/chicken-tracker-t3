@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { SHOTS } from "./captions";
-import { ASSETS, bars, SEARCH_SHOT } from "./creative";
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { ASSETS, bars, jpegSize, SEARCH_SHOT } from "./creative";
 
 describe("ASSETS", () => {
   test("are Apple's sizes and aspect ratios", () => {
@@ -45,5 +49,21 @@ describe("bars", () => {
   test("keeps the middle bars below the header's safe area", () => {
     const safeBottom = ASSETS.header.safe.y + ASSETS.header.safe.height;
     for (const top of tops.slice(10, 24)) expect(top).toBeGreaterThan(safeBottom);
+  });
+});
+
+describe("jpegSize", () => {
+  const committed = join(import.meta.dir, "creative", ASSETS.search.file);
+
+  test("reads the committed search image", () => {
+    expect(jpegSize(committed)).toEqual({ width: 3840, height: 2560 });
+  });
+
+  test("skips fill bytes before a marker", () => {
+    const b = readFileSync(committed);
+    const padded = Buffer.concat([b.subarray(0, 2), Buffer.from([0xff, 0xff]), b.subarray(2)]);
+    const path = join(tmpdir(), `flocknerd-padded-${process.pid}.jpg`);
+    writeFileSync(path, padded);
+    expect(jpegSize(path)).toEqual({ width: 3840, height: 2560 });
   });
 });
