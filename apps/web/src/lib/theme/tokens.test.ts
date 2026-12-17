@@ -6,6 +6,7 @@ import {
   hexToChannels,
   heroVars,
   homesteadBase,
+  pageRoot,
   homesteadColors,
   homesteadRadius,
   schemeVars,
@@ -65,16 +66,23 @@ describe("schemeVars", () => {
 
 describe("homesteadBase", () => {
   const base = homesteadBase();
-  test("exactly the five selectors", () => {
+  const LIGHT_ROOT = ":root:has([data-appearance=light], [data-appearance=system]), :root:has([data-appearance=light], [data-appearance=system]) body";
+  const DARK_ROOT = ":root:has([data-appearance=dark]), :root:has([data-appearance=dark]) body";
+  const SYSTEM_ROOT = ":root:has([data-appearance=system]), :root:has([data-appearance=system]) body";
+  test("exactly the six selectors", () => {
     expect(Object.keys(base).sort()).toEqual(
       [
         ":root, [data-appearance=light], .hs-light",
         "[data-appearance=dark]",
-        ":root:has([data-appearance=dark])",
+        LIGHT_ROOT,
+        DARK_ROOT,
         "@media (prefers-color-scheme: dark)",
         ".hs-light",
       ].sort(),
     );
+  });
+  test("pageRoot covers html and body", () => {
+    expect(pageRoot("[data-appearance=dark]")).toBe(DARK_ROOT);
   });
   test("system dark media block uses dark vars", () => {
     expect(base["@media (prefers-color-scheme: dark)"]["[data-appearance=system]"]).toEqual({
@@ -82,12 +90,16 @@ describe("homesteadBase", () => {
       "color-scheme": "dark",
     });
   });
+  test("the page's root takes the light background from a light or system scope", () => {
+    expect(base[LIGHT_ROOT]).toEqual({ "color-scheme": "light", "background-color": "rgb(254 249 246)" });
+  });
   test("the page's root follows an explicit dark scope", () => {
-    expect(base[":root:has([data-appearance=dark])"]).toEqual({ "color-scheme": "dark" });
+    expect(base[DARK_ROOT]).toEqual({ "color-scheme": "dark", "background-color": "rgb(19 31 37)" });
   });
   test("the page's root follows a system scope when the OS is dark", () => {
-    expect(base["@media (prefers-color-scheme: dark)"][":root:has([data-appearance=system])"]).toEqual({
+    expect(base["@media (prefers-color-scheme: dark)"][SYSTEM_ROOT]).toEqual({
       "color-scheme": "dark",
+      "background-color": "rgb(19 31 37)",
     });
   });
   test("root carries light and hero vars", () => {
