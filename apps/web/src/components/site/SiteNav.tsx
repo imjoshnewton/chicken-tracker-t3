@@ -17,7 +17,8 @@ function linkClass(active: boolean): string {
     : `${LINK_BASE} font-medium text-hs-text-accent hover:bg-hs-surface-muted`;
 }
 
-const PILL = `inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-[22px] text-[0.9375rem] font-semibold ${FOCUS_RING} ${COLOR_TRANSITION}`;
+/** 48 px pills in the wide bar; 44 px and tighter in the phone bar, so the logo, the action and Menu fit on one line. */
+const PILL = `inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-[18px] text-sm font-semibold sm:h-12 sm:px-[22px] sm:text-[0.9375rem] ${FOCUS_RING} ${COLOR_TRANSITION}`;
 /** White pill: Sign in. */
 const PILL_SURFACE = `${PILL} border border-hs-border bg-hs-surface text-hs-primary hover:bg-hs-bg`;
 /** The page's one yellow action: Start tracking. */
