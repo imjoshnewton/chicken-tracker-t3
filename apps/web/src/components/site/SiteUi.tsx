@@ -151,7 +151,8 @@ export const HERO_CARD = "rounded-3xl bg-hs-hero text-hs-hero-text";
  * Links are underlined so they read as links without colour alone.
  */
 export const SITE_PROSE = [
-  "prose prose-lg max-w-none text-hs-text",
+  // dark:prose-invert covers the elements not restyled below (em, code, tables) in Dark.
+  "prose prose-lg max-w-none text-hs-text dark:prose-invert",
   "prose-p:text-hs-text prose-li:text-hs-text prose-strong:text-hs-text prose-li:marker:text-hs-sage",
   "prose-headings:font-display prose-headings:text-hs-primary prose-headings:scroll-mt-6",
   "prose-h2:mb-3 prose-h2:mt-10 prose-h2:text-[1.875rem] prose-h2:font-extrabold prose-h2:leading-9",

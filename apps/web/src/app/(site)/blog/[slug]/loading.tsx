@@ -1,23 +1,23 @@
-import { GrayBone, ProseBone, SkeletonRegion } from "../../../../components/shared/Skeleton";
+import { Bone } from "../../../../components/homestead/ui/Skeleton";
+import { LinesBone, SiteSkeleton } from "../../../../components/site/SiteSkeleton";
 
-/** Mirrors a blog post: back link, title, date and tags, then the article body. */
+/** Mirrors a blog post: back link, tags, title, date line, hero image, then the body. */
 export default function Loading() {
   return (
-    <SkeletonRegion label="Loading post…" as="div" className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <GrayBone className="mb-6 h-4 w-24" />
-      <div className="mb-8">
-        <div className="mb-4 flex flex-col gap-2">
-          <GrayBone className="h-8 w-full sm:h-9" />
-          <GrayBone className="h-8 w-2/3 sm:h-9" />
-        </div>
-        <GrayBone className="h-4 w-48" />
-        <div className="mt-3 flex flex-wrap gap-2">
+    <SiteSkeleton label="Loading post…" className="pt-10">
+      <div className="mx-auto flex max-w-[720px] flex-col gap-5">
+        <Bone className="h-6 w-24" />
+        <div className="flex gap-2">
           {[0, 1, 2].map((i) => (
-            <GrayBone key={i} className="h-6 w-16 rounded-full" />
+            <Bone key={i} className="h-7 w-28 rounded-[14px]" />
           ))}
         </div>
+        <Bone className="h-12 w-full" />
+        <Bone className="h-12 w-2/3" />
+        <Bone className="h-4 w-56" />
+        <Bone className="aspect-[16/9] w-full rounded-[28px]" />
+        <LinesBone lines={12} />
       </div>
-      <ProseBone lines={14} />
-    </SkeletonRegion>
+    </SiteSkeleton>
   );
 }
