@@ -3,6 +3,8 @@ import path from "path";
 import matter from "gray-matter";
 import readingTime from "reading-time";
 
+import { stripLeadingTitle } from "./site/posts";
+
 const BLOG_DIR = path.join(process.cwd(), "src/content/blog");
 
 export interface BlogPost {
@@ -48,7 +50,7 @@ export function getAllPosts(): BlogPost[] {
       if (data.draft) return null;
 
       const images = data.images as string[] | undefined;
-      const sanitizedContent = stripDuplicateHeroImage(content, images);
+      const sanitizedContent = stripLeadingTitle(stripDuplicateHeroImage(content, images), data.title as string);
 
       return {
         slug,
@@ -77,7 +79,7 @@ export function getPostBySlug(slug: string): BlogPost | null {
   const fileContent = fs.readFileSync(filePath, "utf-8");
   const { data, content } = matter(fileContent);
   const images = data.images as string[] | undefined;
-  const sanitizedContent = stripDuplicateHeroImage(content, images);
+  const sanitizedContent = stripLeadingTitle(stripDuplicateHeroImage(content, images), data.title as string);
 
   return {
     slug,
