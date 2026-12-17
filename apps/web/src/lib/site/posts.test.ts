@@ -8,3 +8,27 @@ describe("formatPostDate", () => {
     expect(formatPostDate("2023-01-01")).toBe("January 1, 2023");
   });
 });
+
+import { stripLeadingTitle, summaryOpensBody } from "./posts";
+
+describe("stripLeadingTitle", () => {
+  test("drops a leading H1 that repeats the title", () => {
+    expect(stripLeadingTitle("# 5 Tips for Beginners\n\nBody.", "5 Tips for Beginners")).toBe("Body.");
+    expect(stripLeadingTitle("\n#  5 Tips for Beginners \nBody.", "5 Tips for Beginners")).toBe("Body.");
+  });
+  test("keeps a different heading and H2s", () => {
+    expect(stripLeadingTitle("# Something else\n\nBody.", "5 Tips")).toBe("# Something else\n\nBody.");
+    expect(stripLeadingTitle("## 5 Tips\n\nBody.", "5 Tips")).toBe("## 5 Tips\n\nBody.");
+  });
+});
+
+describe("summaryOpensBody", () => {
+  test("spots a summary that is the first paragraph, whatever the wrapping", () => {
+    expect(summaryOpensBody("As the leaves fell,\nthe hens stopped.\n\nMore.", "As the leaves fell, the hens stopped.")).toBe(true);
+  });
+  test("is false for a different opening or a heading", () => {
+    expect(summaryOpensBody("Raising chickens is fun.\n\nMore.", "As fun and rewarding as it is.")).toBe(false);
+    expect(summaryOpensBody("## Keeping it simple\n\nText.", "With so many breeds.")).toBe(false);
+    expect(summaryOpensBody("", "Anything")).toBe(false);
+  });
+});

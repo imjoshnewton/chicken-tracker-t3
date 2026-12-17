@@ -93,14 +93,25 @@ export const PILL_SURFACE = `${PILL} border border-hs-border bg-hs-surface text-
 export const SITE_CARD = "rounded-3xl border border-hs-border bg-hs-surface";
 
 /** A blog post card: date and reading time, title (the link), summary and tags. */
-export function PostCard({ post, headingLevel = "h3" }: { post: BlogPost; headingLevel?: "h2" | "h3" }) {
+export function PostCard({
+  post,
+  headingLevel = "h3",
+  featured = false,
+}: {
+  post: BlogPost;
+  headingLevel?: "h2" | "h3";
+  /** The newest post on the blog index: full width, bigger title. */
+  featured?: boolean;
+}) {
   const Heading = headingLevel;
+  const size = featured ? "basis-full p-8" : "flex-[1_1_320px] p-6";
+  const titleSize = featured ? "text-[1.875rem] leading-9" : "text-[1.375rem] leading-7";
   return (
-    <article className={`${SITE_CARD} flex min-w-0 flex-[1_1_320px] flex-col gap-2.5 p-6`}>
+    <article className={`${SITE_CARD} flex min-w-0 grow flex-col gap-2.5 ${size}`}>
       <p className="text-sm text-hs-text-muted">
         <time dateTime={post.date}>{formatPostDate(post.date)}</time> · {post.readingTime}
       </p>
-      <Heading className="font-display text-[1.375rem] font-extrabold leading-7 text-hs-primary">
+      <Heading className={`font-display font-extrabold text-hs-primary ${titleSize}`}>
         <Link href={`/blog/${post.slug}`} className={`rounded hover:underline ${FOCUS_RING}`}>
           {post.title}
         </Link>
@@ -148,9 +159,27 @@ export const SITE_PROSE = [
   "prose-a:rounded prose-a:font-semibold prose-a:text-hs-primary prose-a:underline-offset-2 hover:prose-a:text-hs-text",
   // State variant first, so :focus-visible lands on the link, not the wrapper.
   "focus-visible:prose-a:outline focus-visible:prose-a:outline-2 focus-visible:prose-a:outline-offset-2 focus-visible:prose-a:outline-hs-primary",
-  "prose-blockquote:border-l-hs-sage prose-blockquote:font-medium prose-blockquote:not-italic prose-blockquote:text-hs-primary",
+  // Quotes and tips sit in a tinted card, without the plugin's quote marks.
+  "prose-blockquote:rounded-[20px] prose-blockquote:border-0 prose-blockquote:bg-hs-surface-muted prose-blockquote:px-6 prose-blockquote:py-5",
+  "prose-blockquote:font-display prose-blockquote:text-[1.375rem] prose-blockquote:font-semibold prose-blockquote:not-italic prose-blockquote:leading-8 prose-blockquote:text-hs-primary",
+  "[&_blockquote_p]:my-0 [&_blockquote_p]:text-hs-primary [&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none",
   "prose-hr:border-hs-divider prose-img:rounded-3xl",
 ].join(" ");
 
 /** A teal pill inside a teal card would vanish; this is the yellow one at 48 px. */
 export const PILL_ACTION = `${PILL} bg-hs-action text-hs-on-action hover:bg-hs-action/90 ${FOCUS_RING_ON_HERO} ${COLOR_TRANSITION}`;
+
+/** The teal sign-up band at the end of About, the blog and posts. */
+export function SignUpBand({ title, line, href }: { title: string; line?: string; href: string }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-[28px] bg-hs-hero p-[clamp(24px,4vw,36px)] text-hs-hero-text">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-display text-[1.625rem] font-extrabold leading-8">{title}</h2>
+        {line ? <p className="text-base text-hs-hero-muted">{line}</p> : null}
+      </div>
+      <Link href={href} className={PILL_ACTION}>
+        Start tracking
+      </Link>
+    </div>
+  );
+}
