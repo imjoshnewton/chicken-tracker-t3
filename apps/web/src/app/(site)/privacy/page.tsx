@@ -30,7 +30,7 @@ export default function PrivacyPage() {
       <div className="flex flex-wrap items-start gap-12">
         <nav
           aria-label="On this page"
-          className={`${SITE_CARD} flex min-w-[200px] flex-[0_1_240px] flex-col px-[22px] py-[18px] wide:sticky wide:top-6`}
+          className={`${SITE_CARD} flex min-w-[200px] flex-[1_1_100%] wide:flex-[0_1_240px] flex-col px-[22px] py-[18px] wide:sticky wide:top-6`}
         >
           <p className="pb-1.5 text-[0.8125rem] font-semibold text-hs-text-muted">On this page</p>
           <ul>
