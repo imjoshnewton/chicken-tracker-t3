@@ -5,7 +5,7 @@ import { FlockScreen } from "../../../../components/homestead/flock/FlockScreen"
 import { ownsFlock } from "../../../../services/ownership.service";
 
 export const metadata = {
-  title: "FlockNerd - Flock",
+  title: "Flock",
   description: "Flock Stats for Nerds",
 };
 

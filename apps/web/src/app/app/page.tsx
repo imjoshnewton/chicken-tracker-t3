@@ -1,7 +1,7 @@
 import { TodayScreen } from "../../components/homestead/today/TodayScreen";
 
 export const metadata = {
-  title: "FlockNerd - Today",
+  title: "Today",
   description: "Flock Stats for Nerds",
 };
 

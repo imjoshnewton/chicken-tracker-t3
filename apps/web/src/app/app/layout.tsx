@@ -17,8 +17,9 @@ import AppLayout from "./AppLayout";
 import { TrpcProvider } from "./Provider";
 
 export const metadata: Metadata = {
-  // App page titles already name FlockNerd, so they skip the site-wide " | FlockNerd" suffix.
-  title: { default: "FlockNerd", template: "%s" },
+  // App pages name only the screen ("Today"); the suffix makes "Today | FlockNerd", like the public pages. Pages in
+  // this folder that the root template reaches instead get the same suffix from it.
+  title: { default: "FlockNerd", template: "%s | FlockNerd" },
   robots: noIndex,
 };
 

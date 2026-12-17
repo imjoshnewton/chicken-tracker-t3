@@ -6,7 +6,7 @@ import { SettingsScreen } from "../../../components/homestead/settings/SettingsS
 import { shellProfile } from "../../../lib/shell/profile";
 
 export const metadata = {
-  title: "FlockNerd - Settings",
+  title: "Settings",
   description: "Flock Stats for Nerds",
 };
 

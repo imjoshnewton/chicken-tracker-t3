@@ -5,7 +5,7 @@ import { SummaryScreen } from "../../../../../components/homestead/summary/Summa
 import { ownsFlock } from "../../../../../services/ownership.service";
 
 export const metadata = {
-  title: "FlockNerd - Flock Summary",
+  title: "Flock Summary",
   description: "Flock Stats for Nerds",
 };
 

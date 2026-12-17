@@ -9,7 +9,7 @@ import Card from "../../../../../components/shared/Card";
 import FlockForm from "../../FlockEditForm";
 
 export const metadata = {
-  title: "FlockNerd - Edit Flock",
+  title: "Edit Flock",
   description: "Flock Stats for Nerds",
 };
 

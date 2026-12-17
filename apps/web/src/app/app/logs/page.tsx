@@ -9,7 +9,7 @@ import DeleteButton from "./DeleteButton";
 import FlockSelect from "./FlockSelect";
 
 export const metadata = {
-  title: "FlockNerd - All Logs",
+  title: "All Logs",
   description: "Flock Stats for Nerds",
 };
 

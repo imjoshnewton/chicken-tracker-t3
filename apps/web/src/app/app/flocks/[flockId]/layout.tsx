@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "FlockNerd - Egg-ceptional Insights",
+  title: "Flock",
   description: "Flock Stats for Nerds",
 };
 
