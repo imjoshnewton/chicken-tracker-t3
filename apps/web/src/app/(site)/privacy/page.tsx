@@ -3,28 +3,64 @@ import type { Metadata } from "next";
 
 import { pageMetadata, privacySeo, SUPPORT_EMAIL } from "@lib/seo";
 
+import { FOCUS_RING } from "../../../components/shell/NavPill";
+import { PageIntro, SITE_CARD, SITE_PROSE, SiteSection } from "../../../components/site/SiteUi";
+
 export const metadata: Metadata = pageMetadata(privacySeo);
 
 const EFFECTIVE = "December 15, 2026";
 
+/** The "On this page" list: one entry per H2 below, same words and order. */
+const SECTIONS = [
+  { id: "what-flocknerd-collects", title: "What FlockNerd collects" },
+  { id: "how-its-used", title: "How it's used" },
+  { id: "who-helps-run-flocknerd", title: "Who helps run FlockNerd" },
+  { id: "things-you-share", title: "Things you share" },
+  { id: "keeping-and-deleting-your-data", title: "Keeping and deleting your data" },
+  { id: "security", title: "Security" },
+  { id: "children", title: "Children" },
+  { id: "changes", title: "Changes" },
+  { id: "contact", title: "Contact" },
+];
+
 export default function PrivacyPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <h1 className="mb-2 text-3xl font-bold text-primary sm:text-4xl">Privacy policy</h1>
-      <p className="mb-10 text-lg font-medium text-tertiary">Effective {EFFECTIVE}</p>
-
-      <div className="prose prose-lg max-w-none text-gray-700">
+    <SiteSection className="flex flex-col gap-9 pt-10">
+      <PageIntro label="Privacy" title="Privacy policy" lead={`Effective ${EFFECTIVE}`} />
+      <div className="flex flex-wrap items-start gap-12">
+        <nav
+          aria-label="On this page"
+          className={`${SITE_CARD} flex min-w-[200px] flex-[0_1_240px] flex-col px-[22px] py-[18px] wide:sticky wide:top-6`}
+        >
+          <p className="pb-1.5 text-[0.8125rem] font-semibold text-hs-text-muted">On this page</p>
+          <ul>
+            {SECTIONS.map((section) => (
+              <li key={section.id}>
+                <a
+                  href={`#${section.id}`}
+                  className={`flex min-h-9 items-center rounded text-[0.9375rem] font-medium text-hs-text-accent hover:text-hs-primary ${FOCUS_RING}`}
+                >
+                  {section.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className={`${SITE_PROSE} min-w-0 max-w-[720px] flex-[1_1_460px]`}>
         <p>
           FlockNerd is an egg and flock tracker made by one person, Josh Newton, in Pennsylvania. This
           policy covers the FlockNerd iPhone and iPad app and the website at flocknerd.com. It says what
           FlockNerd collects, why, who helps run it, and how to delete it.
         </p>
-        <p>
-          The short version: FlockNerd keeps what you enter so it can show it back to you. It doesn&apos;t
-          sell your data, show ads, or track you across other apps and websites.
-        </p>
+        <aside className="not-prose flex flex-col gap-1.5 rounded-[20px] bg-hs-surface-muted px-6 py-[22px]" aria-label="The short version">
+          <p className="text-[0.8125rem] font-semibold uppercase tracking-[0.12em] text-hs-primary">The short version</p>
+          <p className="text-[1.1875rem] font-medium leading-[30px] text-hs-text">
+            FlockNerd keeps what you enter so it can show it back to you. It doesn&apos;t sell your data, show ads, or
+            track you across other apps and websites.
+          </p>
+        </aside>
 
-        <h2>What FlockNerd collects</h2>
+        <h2 id="what-flocknerd-collects">What FlockNerd collects</h2>
         <h3>Your account</h3>
         <p>
           When you sign up, FlockNerd gets your name, email address and profile picture from the way you
@@ -63,14 +99,14 @@ export default function PrivacyPage() {
           photo when you pick one to add.
         </p>
 
-        <h2>How it&apos;s used</h2>
+        <h2 id="how-its-used">How it&apos;s used</h2>
         <p>
           Only to run FlockNerd: to show your flocks, logs, trends and monthly summaries, to keep your
           data in sync between devices and the website, to send in-app notices such as your monthly
           summary, and to answer you when you ask for help.
         </p>
 
-        <h2>Who helps run FlockNerd</h2>
+        <h2 id="who-helps-run-flocknerd">Who helps run FlockNerd</h2>
         <p>
           These companies store or handle data for FlockNerd. They may only use it to provide their
           service.
@@ -100,7 +136,7 @@ export default function PrivacyPage() {
           unless the law requires it.
         </p>
 
-        <h2>Things you share</h2>
+        <h2 id="things-you-share">Things you share</h2>
         <p>
           The Share button on a monthly summary passes a short text summary to your device&apos;s share
           sheet. You choose where it goes.
@@ -111,7 +147,7 @@ export default function PrivacyPage() {
           those links private.
         </p>
 
-        <h2>Keeping and deleting your data</h2>
+        <h2 id="keeping-and-deleting-your-data">Keeping and deleting your data</h2>
         <p>
           Your data stays as long as you have an account. You can edit or delete any flock, breed, log,
           expense or chore at any time.
@@ -131,30 +167,31 @@ export default function PrivacyPage() {
           <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
         </p>
 
-        <h2>Security</h2>
+        <h2 id="security">Security</h2>
         <p>
           Data travels over encrypted connections, and your account is protected by Clerk&apos;s
           sign-in.
         </p>
 
-        <h2>Children</h2>
+        <h2 id="children">Children</h2>
         <p>
           FlockNerd isn&apos;t aimed at children under 13 and doesn&apos;t knowingly collect their
           data. If you think a child has made an account, email{" "}
           <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and it will be deleted.
         </p>
 
-        <h2>Changes</h2>
+        <h2 id="changes">Changes</h2>
         <p>
           If this policy changes, the new version will be posted here with a new effective date.
         </p>
 
-        <h2>Contact</h2>
+        <h2 id="contact">Contact</h2>
         <p>
           Questions about privacy: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. For other
           help, see the <Link href="/support">support page</Link>.
         </p>
+        </div>
       </div>
-    </div>
+    </SiteSection>
   );
 }

@@ -118,3 +118,38 @@ export function PostCard({ post, headingLevel = "h3" }: { post: BlogPost; headin
     </article>
   );
 }
+
+/** The top of an inner page: label, H1 and the lead line. */
+export function PageIntro({ label, title, lead }: { label: string; title: string; lead: React.ReactNode }) {
+  return (
+    <div className="flex max-w-[760px] flex-col gap-3.5">
+      <Eyebrow>{label}</Eyebrow>
+      <h1 className="font-display text-[clamp(34px,6vw,48px)] font-extrabold leading-[1.12] tracking-[-0.015em] text-hs-primary">
+        {title}
+      </h1>
+      <p className="text-xl font-medium leading-[31px] text-hs-text-accent">{lead}</p>
+    </div>
+  );
+}
+
+/** A teal card: hero fill in both themes. */
+export const HERO_CARD = "rounded-3xl bg-hs-hero text-hs-hero-text";
+
+/**
+ * Long-form text (the privacy policy, blog posts): the Typography plugin restyled to the Homestead faces and tokens.
+ * Links are underlined so they read as links without colour alone.
+ */
+export const SITE_PROSE = [
+  "prose prose-lg max-w-none text-hs-text",
+  "prose-p:text-hs-text prose-li:text-hs-text prose-strong:text-hs-text prose-li:marker:text-hs-sage",
+  "prose-headings:font-display prose-headings:text-hs-primary prose-headings:scroll-mt-6",
+  "prose-h2:mb-3 prose-h2:mt-10 prose-h2:text-[1.875rem] prose-h2:font-extrabold prose-h2:leading-9",
+  "prose-h3:mb-2 prose-h3:mt-6 prose-h3:text-[1.375rem] prose-h3:font-semibold prose-h3:leading-7",
+  "prose-a:rounded prose-a:font-semibold prose-a:text-hs-primary prose-a:underline-offset-2 hover:prose-a:text-hs-text",
+  "prose-a:focus-visible:outline prose-a:focus-visible:outline-2 prose-a:focus-visible:outline-offset-2 prose-a:focus-visible:outline-hs-primary",
+  "prose-blockquote:border-l-hs-sage prose-blockquote:font-medium prose-blockquote:not-italic prose-blockquote:text-hs-primary",
+  "prose-hr:border-hs-divider prose-img:rounded-3xl",
+].join(" ");
+
+/** A teal pill inside a teal card would vanish; this is the yellow one at 48 px. */
+export const PILL_ACTION = `${PILL} bg-hs-action text-hs-on-action hover:bg-hs-action/90 ${FOCUS_RING_ON_HERO} ${COLOR_TRANSITION}`;
