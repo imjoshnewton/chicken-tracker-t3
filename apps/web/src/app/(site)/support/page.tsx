@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { pageMetadata, SUPPORT_EMAIL, supportSeo } from "@lib/seo";
 
-import { ArrowLink, HERO_CARD, PILL_ACTION, PageIntro, SITE_CARD, SiteSection } from "../../../components/site/SiteUi";
+import { HERO_CARD, PILL_ACTION, PageIntro, SITE_CARD, SiteSection } from "../../../components/site/SiteUi";
 
 export const metadata: Metadata = pageMetadata(supportSeo);
 
@@ -100,8 +100,13 @@ export default function SupportPage() {
             <h2 id="privacy" className="font-display text-[1.375rem] font-extrabold text-hs-primary">
               Privacy
             </h2>
-            <p className="text-base leading-[25px]">Read what FlockNerd collects and how to delete it.</p>
-            <ArrowLink href="/privacy">Privacy policy</ArrowLink>
+            <p className="text-base leading-[25px]">
+              Read what FlockNerd collects and how to delete it in the{" "}
+              <Link href="/privacy" className={LINK}>
+                privacy policy
+              </Link>
+              .
+            </p>
           </section>
         </aside>
       </div>

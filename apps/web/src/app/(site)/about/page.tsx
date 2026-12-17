@@ -71,10 +71,7 @@ export default function AboutPage() {
       </div>
 
       <div className={`mt-14 flex flex-wrap items-center justify-between gap-4 rounded-[28px] bg-hs-hero p-[clamp(24px,4vw,36px)] text-hs-hero-text`}>
-        <div className="flex flex-col gap-1">
-          <h2 className="font-display text-[1.625rem] font-extrabold leading-8">Start tracking your flock</h2>
-          <p className="text-base text-hs-hero-muted">It takes a couple of minutes to add your birds.</p>
-        </div>
+        <h2 className="font-display text-[1.625rem] font-extrabold leading-8">Start tracking your flock</h2>
         <Link href={SIGN_UP_HREF} className={PILL_ACTION}>
           Start tracking
         </Link>

@@ -146,7 +146,8 @@ export const SITE_PROSE = [
   "prose-h2:mb-3 prose-h2:mt-10 prose-h2:text-[1.875rem] prose-h2:font-extrabold prose-h2:leading-9",
   "prose-h3:mb-2 prose-h3:mt-6 prose-h3:text-[1.375rem] prose-h3:font-semibold prose-h3:leading-7",
   "prose-a:rounded prose-a:font-semibold prose-a:text-hs-primary prose-a:underline-offset-2 hover:prose-a:text-hs-text",
-  "prose-a:focus-visible:outline prose-a:focus-visible:outline-2 prose-a:focus-visible:outline-offset-2 prose-a:focus-visible:outline-hs-primary",
+  // State variant first, so :focus-visible lands on the link, not the wrapper.
+  "focus-visible:prose-a:outline focus-visible:prose-a:outline-2 focus-visible:prose-a:outline-offset-2 focus-visible:prose-a:outline-hs-primary",
   "prose-blockquote:border-l-hs-sage prose-blockquote:font-medium prose-blockquote:not-italic prose-blockquote:text-hs-primary",
   "prose-hr:border-hs-divider prose-img:rounded-3xl",
 ].join(" ");
