@@ -50,5 +50,8 @@ export const config = {
   matcher: [
     '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
     '/(api|trpc)(.*)',
+    // Gallery pages end in the image's file name (.png), which the first pattern skips; the site layout's auth()
+    // needs the middleware to have run.
+    '/ai-images/:path*',
   ],
 };
