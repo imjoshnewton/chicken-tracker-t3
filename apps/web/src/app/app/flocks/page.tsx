@@ -9,7 +9,7 @@ import Loader from "@components/shared/Loader";
 import * as flocksService from "../../../services/flocks.service";
 
 export const metadata = {
-  title: "FlockNerd - All Flocks",
+  title: "All Flocks",
   description: "Flock Stats for Nerds",
 };
 

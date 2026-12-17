@@ -9,7 +9,7 @@ import { parseISO } from "date-fns";
 import FlockSelect from "../logs/FlockSelect";
 
 export const metadata = {
-  title: "FlockNerd - All Expenses",
+  title: "All Expenses",
   description: "Flock Stats for Nerds",
 };
 

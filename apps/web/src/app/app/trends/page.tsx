@@ -1,7 +1,7 @@
 import { TrendsScreen } from "../../../components/homestead/trends/TrendsScreen";
 
 export const metadata = {
-  title: "FlockNerd - Trends",
+  title: "Trends",
   description: "Flock Stats for Nerds",
 };
 

@@ -1,5 +1,6 @@
 export const metadata = {
-  title: "FlockNerd - Egg-ceptional Insights",
+  // A plain string title would end the " | FlockNerd" template for Edit, Summary and Breeding below.
+  title: { default: "Flock", template: "%s | FlockNerd" },
   description: "Flock Stats for Nerds",
 };
 

@@ -1,7 +1,7 @@
 import { NotificationsScreen } from "../../../components/homestead/notifications/NotificationsScreen";
 
 export const metadata = {
-  title: "FlockNerd - Notifications",
+  title: "Notifications",
   description: "Flock Stats for Nerds",
 };
 

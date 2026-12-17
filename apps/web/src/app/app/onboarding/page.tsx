@@ -7,7 +7,7 @@ import * as onboardingService from "../../../services/onboarding.service";
 import { OnboardingScreen } from "../../../components/homestead/onboarding/OnboardingScreen";
 
 export const metadata = {
-  title: "FlockNerd - Onboarding",
+  title: "Onboarding",
   description: "Set up your flock tracking workspace",
 };
 
