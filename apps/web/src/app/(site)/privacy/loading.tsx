@@ -1,11 +1,20 @@
-import { ProseBone, SiteHeadingBone, SkeletonRegion } from "../../../components/shared/Skeleton";
+import { Bone } from "../../../components/homestead/ui/Skeleton";
+import { IntroBone, LinesBone, SiteSkeleton } from "../../../components/site/SiteSkeleton";
 
-/** Mirrors the privacy policy: heading, effective date, then the policy text. */
+/** Mirrors the privacy policy: intro, the On this page list, then the policy column. */
 export default function Loading() {
   return (
-    <SkeletonRegion label="Loading privacy policy…" as="div" className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <SiteHeadingBone sub="w-1/3" />
-      <ProseBone lines={18} />
-    </SkeletonRegion>
+    <SiteSkeleton label="Loading privacy policy…" className="flex flex-col gap-9 pt-10">
+      <IntroBone title="w-1/2" />
+      <div className="flex flex-wrap items-start gap-12">
+        <Bone className="h-[400px] min-w-[200px] flex-[1_1_100%] rounded-3xl wide:flex-[0_1_240px]" />
+        <div className="flex min-w-0 max-w-[720px] flex-[1_1_460px] flex-col gap-6">
+          <LinesBone lines={3} />
+          <Bone className="h-[120px] rounded-[20px]" />
+          <Bone className="h-9 w-2/3" />
+          <LinesBone lines={10} />
+        </div>
+      </div>
+    </SiteSkeleton>
   );
 }

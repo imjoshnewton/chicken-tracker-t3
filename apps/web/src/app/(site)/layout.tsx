@@ -1,22 +1,28 @@
 import { auth } from "@clerk/nextjs/server";
+import { cookies } from "next/headers";
 
+import { parseAppearance } from "@flocknerd/shared";
+
+import { AppearanceProvider } from "../../components/shell/AppearanceProvider";
 import { SiteFooter } from "../../components/site/SiteFooter";
 import { SiteHeader } from "../../components/site/SiteHeader";
+import { APPEARANCE_COOKIE } from "../../lib/shell/cookies";
 
 /**
- * The public site's frame. It stays light (the `.hs-light` island) until every page under it is rebuilt in the
- * Homestead layout: the remaining 2023 pages have light colours built in, so following Dark now would put them under
- * a dark header. The last step of the site redesign switches this to the app's appearance setting.
+ * The public site's frame. It follows the appearance the app saved (Light, Dark or System), like sign-in does; the
+ * teal hero, footer and sign-up bands keep their fill in both.
+ *
+ * shrink-0: from lg up the root body is a fixed-height flex column, and without it the page ground stops at the fold.
  */
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const { userId } = await auth();
+  const [{ userId }, jar] = await Promise.all([auth(), cookies()]);
 
   return (
-    <div className="hs-light flex min-h-dvh shrink-0 flex-col bg-hs-bg font-body text-hs-text">
+    <AppearanceProvider initial={parseAppearance(jar.get(APPEARANCE_COOKIE)?.value)} className="flex shrink-0 flex-col">
       <SiteHeader signedIn={!!userId} />
       {/* p-0: globals.scss pads every <main>; the pages set their own gutters. */}
       <main className="flex-1 p-0">{children}</main>
       <SiteFooter />
-    </div>
+    </AppearanceProvider>
   );
 }

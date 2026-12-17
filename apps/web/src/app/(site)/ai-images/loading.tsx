@@ -1,15 +1,16 @@
-import { GrayBone, SiteHeadingBone, SkeletonRegion } from "../../../components/shared/Skeleton";
+import { Bone } from "../../../components/homestead/ui/Skeleton";
+import { IntroBone, SiteSkeleton } from "../../../components/site/SiteSkeleton";
 
-/** Mirrors the AI images gallery: heading and intro, then a grid of portrait thumbnails. */
+/** Mirrors the gallery: intro, then the grid of 51:91 tiles. */
 export default function Loading() {
   return (
-    <SkeletonRegion label="Loading images…" as="div" className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <SiteHeadingBone title="w-1/3" subClass="mb-8" />
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+    <SiteSkeleton label="Loading images…" className="flex flex-col gap-8 pt-10">
+      <IntroBone title="w-1/2" />
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
         {Array.from({ length: 8 }, (_, i) => (
-          <GrayBone key={i} className="aspect-[2/3] w-full rounded-lg" />
+          <Bone key={i} className="aspect-[51/91] w-full rounded-[20px]" />
         ))}
       </div>
-    </SkeletonRegion>
+    </SiteSkeleton>
   );
 }

@@ -1,15 +1,22 @@
-import { GrayBone, ProseBone, SiteHeadingBone, SkeletonRegion } from "../../../components/shared/Skeleton";
+import { Bone } from "../../../components/homestead/ui/Skeleton";
+import { IntroBone, LinesBone, SiteSkeleton } from "../../../components/site/SiteSkeleton";
 
-/** Mirrors the About page: heading, story text, the image block and the sign-up button. */
+/** Mirrors the About page: intro and story on the left, the photo slot and facts strip on the right. */
 export default function Loading() {
   return (
-    <SkeletonRegion label="Loading about…" as="div" className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <SiteHeadingBone />
-      <ProseBone lines={12} />
-      <GrayBone className="mt-10 h-64 w-full rounded-lg" />
-      <div className="mt-10 flex justify-center">
-        <GrayBone className="h-10 w-40" />
+    <SiteSkeleton label="Loading about…" className="pt-10">
+      <div className="flex flex-wrap items-start gap-14">
+        <div className="flex min-w-0 flex-[1.5_1_460px] flex-col gap-[22px]">
+          <IntroBone title="w-full" />
+          <div className="max-w-[680px] pt-2">
+            <LinesBone lines={14} />
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+          <Bone className="h-[420px] rounded-[28px]" />
+          <Bone className="h-[100px] rounded-3xl" />
+        </div>
       </div>
-    </SkeletonRegion>
+    </SiteSkeleton>
   );
 }

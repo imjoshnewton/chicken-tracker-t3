@@ -1,34 +1,25 @@
-import { GrayBone, ProseBone, SkeletonRegion } from "../../components/shared/Skeleton";
+import { Bone } from "../../components/homestead/ui/Skeleton";
+import { SiteSkeleton } from "../../components/site/SiteSkeleton";
 
-/** Mirrors the home page: the full-width hero (logo, headline, intro, button), then the first feature band. */
+/** Mirrors the home page: the teal hero, then the first feature row. */
 export default function Loading() {
   return (
-    <SkeletonRegion label="Loading home page…" className="flex min-h-screen flex-col items-center p-0">
-      <div className="relative flex h-auto w-full flex-col items-center justify-center bg-gray-300 py-36 motion-safe:animate-pulse lg:h-[75vh]">
-        <div aria-hidden="true" className="flex w-full max-w-5xl flex-col items-center px-3">
-          <div className="h-[75px] w-[75px] rounded-full bg-gray-400/60" />
-          <div className="mb-6 mt-2 h-9 w-4/5 rounded bg-gray-400/60 lg:h-[3.75rem]" />
-          <div className="mb-4 flex w-full max-w-3xl flex-col items-center gap-2">
-            <div className="h-4 w-full rounded bg-gray-400/60" />
-            <div className="h-4 w-11/12 rounded bg-gray-400/60" />
-            <div className="h-4 w-2/3 rounded bg-gray-400/60" />
-          </div>
-          <div className="h-10 w-36 rounded bg-gray-400/60" />
-        </div>
+    <SiteSkeleton label="Loading home page…" className="pt-2">
+      <div aria-hidden="true" className="flex min-h-[520px] flex-col justify-center gap-[22px] rounded-[36px] bg-hs-hero p-[clamp(24px,4.4vw,56px)]">
+        <Bone tone="hero" className="h-7 w-56 rounded-2xl" />
+        <Bone tone="hero" className="h-14 w-full max-w-[520px]" />
+        <Bone tone="hero" className="h-14 w-2/3 max-w-[420px]" />
+        <Bone tone="hero" className="h-24 w-full max-w-[560px]" />
+        <Bone tone="hero" className="h-14 w-44 rounded-full" />
       </div>
-      <div className="flex w-full flex-col items-center justify-center bg-[#fcf2ec] py-14">
-        <div className="flex w-full max-w-5xl flex-wrap items-center justify-center gap-8 px-8 lg:flex-nowrap lg:gap-14">
-          <div className="flex flex-auto gap-1 md:basis-2/5">
-            <GrayBone className="aspect-[9/16] flex-1" />
-            <GrayBone className="aspect-[9/16] flex-1" />
-          </div>
-          <div className="flex flex-1 flex-col md:basis-3/5">
-            <GrayBone className="mb-4 h-9 w-2/3" />
-            <ProseBone lines={5} />
-            <GrayBone className="mt-6 h-10 w-36" />
-          </div>
+      <div className="mt-[132px] flex flex-wrap items-center gap-14">
+        <div className="flex min-w-0 flex-[1.1_1_380px] flex-col gap-4">
+          <Bone className="h-7 w-24 rounded-2xl" />
+          <Bone className="h-10 w-3/4" />
+          <Bone className="h-16 w-full" />
         </div>
+        <Bone className="h-[520px] min-w-0 max-w-[440px] flex-[1_1_320px] rounded-[36px]" />
       </div>
-    </SkeletonRegion>
+    </SiteSkeleton>
   );
 }

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 /**
- * Loading skeletons for the legacy app pages and the public site: neutral gray pulsing blocks in their own styling.
- * Both always render light (the legacy pages sit in the light island; the site has no dark appearance).
+ * Loading skeletons for the legacy app pages: neutral gray pulsing blocks in their own styling.
+ * They always render light (the legacy pages sit in the light island). The public site uses components/site/SiteSkeleton.
  * Bones are hidden from assistive tech; the region says "Loading …" once, in a status.
  */
 

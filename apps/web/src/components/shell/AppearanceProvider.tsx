@@ -19,9 +19,12 @@ const AppearanceContext = createContext<AppearanceContextValue | null>(null);
  */
 export function AppearanceProvider({
   initial,
+  className = "",
   children,
 }: {
   initial: Appearance;
+  /** Extra classes for the root, e.g. the public site's `shrink-0` so it isn't squeezed by the root body's flex. */
+  className?: string;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -41,7 +44,7 @@ export function AppearanceProvider({
 
   return (
     <AppearanceContext.Provider value={{ appearance, setAppearance }}>
-      <div data-appearance={appearance} className="min-h-dvh bg-hs-bg font-body text-hs-text">
+      <div data-appearance={appearance} className={`min-h-dvh bg-hs-bg font-body text-hs-text ${className}`}>
         {children}
       </div>
     </AppearanceContext.Provider>
