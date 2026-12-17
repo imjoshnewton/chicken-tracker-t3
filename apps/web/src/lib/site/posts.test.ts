@@ -30,5 +30,7 @@ describe("summaryOpensBody", () => {
     expect(summaryOpensBody("Raising chickens is fun.\n\nMore.", "As fun and rewarding as it is.")).toBe(false);
     expect(summaryOpensBody("## Keeping it simple\n\nText.", "With so many breeds.")).toBe(false);
     expect(summaryOpensBody("", "Anything")).toBe(false);
+    // The opening holds only part of the summary: keep the lead so its second sentence isn't lost.
+    expect(summaryOpensBody("Keep water fresh.\n\nMore.", "Keep water fresh. Replace frozen water in winter.")).toBe(false);
   });
 });

@@ -27,5 +27,5 @@ export function summaryOpensBody(content: string, summary: string): boolean {
   const first = content.trim().split(/\n\s*\n/)[0] ?? "";
   const a = squash(first);
   const b = squash(summary);
-  return b.length > 0 && (a.startsWith(b) || b.startsWith(a)) && a.length > 0;
+  return b.length > 0 && a.startsWith(b);
 }
