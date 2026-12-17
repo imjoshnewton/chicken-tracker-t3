@@ -17,7 +17,7 @@ export const metadata: Metadata = pageMetadata(homeSeo);
 const Home = () => {
   return (
     <>
-      <main className="justify-cente flex min-h-screen flex-col items-center p-0">
+      <div className="justify-cente flex min-h-screen flex-col items-center p-0">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareApplicationJsonLd) }}
@@ -255,7 +255,7 @@ const Home = () => {
         <section className="flex w-full flex-col items-center justify-center gap-12 bg-primary py-6 text-[#FEF9F6]">
           <span>&copy;&nbsp;FlockNerd 2023</span>
         </section>
-      </main>
+      </div>
     </>
   );
 };
