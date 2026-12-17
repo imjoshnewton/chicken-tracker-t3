@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { APP_STORE_URL, SIGN_IN_HREF, SIGN_UP_HREF } from "../../lib/site/nav";
-import { FOCUS_RING_ON_HERO } from "../homestead/ui/Buttons";
+import { FOCUS_RING_ON_HERO } from "../shell/NavPill";
 import { ChickenMark } from "../shell/ChickenMark";
 
 type FooterLink = { href: string; label: string; external?: boolean };

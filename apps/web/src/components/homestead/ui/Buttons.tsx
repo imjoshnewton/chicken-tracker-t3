@@ -1,11 +1,11 @@
 "use client";
 
 import { forwardRef, type ButtonHTMLAttributes } from "react";
-import { COLOR_TRANSITION, FOCUS_RING } from "../../shell/NavPill";
+import { COLOR_TRANSITION, FOCUS_RING, FOCUS_RING_ON_HERO } from "../../shell/NavPill";
 
-/** Focus ring for controls on the teal hero card and the month strip (yellow on teal, ≥ 3:1). */
-export const FOCUS_RING_ON_HERO =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hs-action";
+// Re-exported for the client components that already import it from here.
+export { FOCUS_RING_ON_HERO };
+
 
 export function focusRing(onHero?: boolean): string {
   return onHero ? FOCUS_RING_ON_HERO : FOCUS_RING;

@@ -14,7 +14,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   return (
     <div className="hs-light flex min-h-dvh flex-col bg-hs-bg font-body text-hs-text">
       <SiteHeader signedIn={!!userId} />
-      <main className="flex-1">{children}</main>
+      {/* p-0: globals.scss pads every <main>; the pages set their own gutters. */}
+      <main className="flex-1 p-0">{children}</main>
       <SiteFooter />
     </div>
   );
