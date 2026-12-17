@@ -12,6 +12,7 @@ The signed-in web app and the mobile app are already in the Homestead design. Th
 | `docs/redesign/site/mockups/*.html` | One file per page. They open in a browser as they are, and reflow down to phone width |
 | `apps/web/public/site/app-*.webp` | Seven framed app screens, cut from the current simulator captures |
 | `apps/web/public/site/og-image.png` | A new 1200 × 630 social sharing image |
+| `apps/web/public/site/flocknerd-hen.svg`, `flocknerd-icon.svg` | The new logo: the hen on its own, and the hen on the teal app-icon tile |
 
 The mockups are static HTML with inline styles. Read the styles for sizes, colours, radii and gaps. Their fonts load from Google Fonts, so they need a network connection to look right.
 
@@ -28,9 +29,10 @@ The mockups are static HTML with inline styles. Read the styles for sizes, colou
 
 See the top and bottom of any mockup.
 
-- **Header:** the logo tile and wordmark on the left (reuse `LogoMark`), then About, Blog and Support, then Sign in (white pill) and Start tracking (yellow pill). The current page's link gets the tinted pill. It sits on the page ground, not on a coloured bar, and the content column is 1200 px.
+- **Header:** the new logo and the wordmark on the left, then About, Blog and Support, then Sign in (white pill) and Start tracking (yellow pill). The current page's link gets the tinted pill. It sits on the page ground, not on a coloured bar, and the content column is 1200 px.
 - **Signed in:** replace Sign in and Start tracking with one teal "Open FlockNerd" button to `/app`, and keep `AccountMenu`. This state was not drawn.
 - **Phone width:** in the mockup the nav simply wraps onto more lines. Build it properly: below about 640 px keep the logo and Start tracking in the bar and put the links behind a menu button.
+- **Logo.** Use the new hen from the app icon (cream head, terracotta comb, dark glasses), not the old white outline chicken. On the light header it is the icon tile (`flocknerd-icon.svg`) at 44 px beside "FlockNerd" in the primary colour. On teal grounds (footer, social image) it is the hen alone (`flocknerd-hen.svg`) beside "Flock" in white and "Nerd" in the action colour. `LogoMark` and `ChickenMark` in `apps/web/src/components/shell/` still draw the old outline; update them so the signed-in sidebar and the public header show the same mark. `FlockNerd-logo-v2.png` and `FlockNerd-logo-square.png` are the old logo and go away with the old header and hero. The favicons and `manifest.json` icons are also the old mark; replace them from `flocknerd-icon.svg`.
 - **Footer:** a teal band with the logo, a one-line description, three link groups (FlockNerd, Read, Help) and a bottom line with the year and "Made by one chicken keeper in Pennsylvania". Take the year from the clock; the current footer says 2023. Support and Privacy are not linked from anywhere in the current shell, so this is where they get their links.
 
 ## Pages
