@@ -1,12 +1,13 @@
 import { ChickenMark } from "./ChickenMark";
 
 const TILE = {
+  44: { tile: "size-[44px] rounded-[10px]", width: 24, height: 31 },
   40: { tile: "size-[40px] rounded-xl", width: 22, height: 29 },
   32: { tile: "size-[32px] rounded-[10px]", width: 18, height: 23 },
 } as const;
 
-/** The chicken mark on the hero tile. Decorative: the wrapping link carries the name. */
-export function LogoMark({ size }: { size: 32 | 40 }) {
+/** The hen on the teal tile, as on the app icon. Decorative: the wrapping link carries the name. */
+export function LogoMark({ size }: { size: 32 | 40 | 44 }) {
   const t = TILE[size];
   return (
     <span

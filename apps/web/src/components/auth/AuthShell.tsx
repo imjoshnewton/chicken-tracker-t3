@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import Link from "next/link";
 
-import { FOCUS_RING_ON_HERO } from "../homestead/ui/Buttons";
+import { FOCUS_RING_ON_HERO } from "../shell/NavPill";
 import { ChickenMark } from "../shell/ChickenMark";
 
 /**

@@ -4,6 +4,13 @@ import Link from "next/link";
 export const FOCUS_RING =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hs-primary";
 
+/**
+ * Focus ring for controls on the teal hero card, the month strip and the site footer (yellow on teal, ≥ 3:1). Lives
+ * here, in a module without "use client", so server components can use the string too.
+ */
+export const FOCUS_RING_ON_HERO =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hs-action";
+
 /** Colour-only transitions, 150 ms, and only when motion is welcome. */
 export const COLOR_TRANSITION = "motion-safe:transition-colors motion-safe:duration-150";
 

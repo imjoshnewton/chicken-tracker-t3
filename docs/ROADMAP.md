@@ -64,6 +64,10 @@ Older docs, outside this window, that will send you the wrong way:
    - Acceptance: `expo.android.adaptiveIcon.foregroundImage` is `./assets/icon/icon-flat.png`, and the adaptive background stays `#385968`.
    - [Handoff, app icon](redesign/HANDOFF.md).
 
+6. **Public site redesign.** Josh asked for the public pages to match the Homestead design and for the old screenshots to be replaced. The mockups, new images and page-by-page rules are on `redesign/site-pages`.
+   - Acceptance: the shell, Home, About, Blog, a blog post, Support, Privacy and the AI gallery match `docs/redesign/site/mockups/`; every H1 and all of `apps/web/src/lib/seo.ts` are unchanged; the old screenshots, the PWA install section and its videos are gone; new copy on Home is approved by Josh before it ships.
+   - [Site handoff](redesign/site/HANDOFF.md).
+
 ## Open questions for Josh
 
 Decisions only. Agents should not guess these.
@@ -72,7 +76,7 @@ Decisions only. Agents should not guess these.
 2. **Privacy policy.** What is the URL for `PRIVACY_POLICY_URL`? Should Terms and Privacy pages live in this repo? Web 4 left them out on purpose.
 3. **Production checklist from mobile step 6.** Which of these are already done: migration `0003_user_deletion_requested` on production, the QStash schedule posting to `https://flocknerd.com/api/account-deletions`, Clerk's native Apple provider, the Apple revocation key env vars, the Firebase Storage lifecycle rule, and the read-only orphan audit? This repo cannot see production. The SQL is in the plan; do not run a delete from it.
 4. **Old ledgers.** The Todoist project under Freelance and the Obsidian vault README (below) still describe earlier ideas, including timelines and a Todoist integration. Which of those, if any, are still in scope?
-5. **Explicitly out of scope so far:** Android as a shipping target, a Home Screen widget, Siri shortcuts, the Add-sheet Note segment (no notes model), the breeding planner, and the marketing site (aside from [PR #30](https://github.com/imjoshnewton/chicken-tracker-t3/pull/30)). Should any of those move into scope?
+5. **Explicitly out of scope so far:** Android as a shipping target, a Home Screen widget, Siri shortcuts, the Add-sheet Note segment (no notes model), and the breeding planner. Should any of those move into scope? The marketing site moved into scope on 2026-12-16 (Next up, item 6).
 6. **[PR #30](https://github.com/imjoshnewton/chicken-tracker-t3/pull/30)** is the public-page listing change, open for review. Agents must not push to `aso/keyword-first-page-titles`.
 
 ## Where else things live
