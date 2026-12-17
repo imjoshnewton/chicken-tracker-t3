@@ -58,22 +58,32 @@ export function heroVars(): Record<string, string> {
   };
 }
 
+/** `<html>` and `<body>` when the page holds a scope matching `scope`. */
+export function pageRoot(scope: string): string {
+  return `:root:has(${scope}), :root:has(${scope}) body`;
+}
+
 /**
  * Base styles: light on :root (and explicit light), dark on an explicit dark scope or a
- * system scope when the OS is dark. The page's root takes the dark colour scheme from a dark scope
- * inside it, so overscroll and scrollbars match. The trailing `.hs-light` entry keeps the legacy
- * light island light when it sits inside a dark scope, whatever the rule order.
+ * system scope when the OS is dark. The page's root takes the colour scheme and background from
+ * the scope inside it, so overscroll, scrollbars and Safari's bars (which tint from the page
+ * background, not theme-color) match it instead of the legacy cream. Pages with no scope keep the
+ * legacy background. The trailing `.hs-light` entry keeps the legacy light island light when it
+ * sits inside a dark scope, whatever the rule order.
  */
 export function homesteadBase(): Record<string, any> {
   const light = schemeVars(palette.light, "light");
   const dark = schemeVars(palette.dark, "dark");
+  const lightRoot = { "color-scheme": "light", "background-color": `rgb(${light["--hs-bg"]})` };
+  const darkRoot = { "color-scheme": "dark", "background-color": `rgb(${dark["--hs-bg"]})` };
   return {
     ":root, [data-appearance=light], .hs-light": { ...light, ...heroVars(), "color-scheme": "light" },
     "[data-appearance=dark]": { ...dark, "color-scheme": "dark" },
-    ":root:has([data-appearance=dark])": { "color-scheme": "dark" },
+    [pageRoot("[data-appearance=light], [data-appearance=system]")]: lightRoot,
+    [pageRoot("[data-appearance=dark]")]: darkRoot,
     "@media (prefers-color-scheme: dark)": {
       "[data-appearance=system]": { ...dark, "color-scheme": "dark" },
-      ":root:has([data-appearance=system])": { "color-scheme": "dark" },
+      [pageRoot("[data-appearance=system]")]: darkRoot,
     },
     ".hs-light": { ...light, "color-scheme": "light" },
   };
