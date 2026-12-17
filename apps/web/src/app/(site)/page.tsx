@@ -148,7 +148,7 @@ function FeatureRow({ feature }: { feature: Feature }) {
   return (
     <SiteSection className="mt-[72px]">
       <div className="flex flex-wrap items-center gap-14">
-        <div className={`flex min-w-0 flex-[1.1_1_380px] flex-col gap-4 ${feature.flip ? "order-1" : ""}`}>
+        <div className={`flex min-w-0 flex-[1.1_1_380px] flex-col gap-4 ${feature.flip ? "wide:order-1" : ""}`}>
           <Eyebrow>{feature.label}</Eyebrow>
           <SectionHeading>{feature.heading}</SectionHeading>
           <p className="text-lg leading-[29px]">{feature.sentence}</p>
