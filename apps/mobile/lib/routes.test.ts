@@ -14,13 +14,17 @@ function routeFiles(dir: string): string[] {
 
 /**
  * The URL Expo Router gives a route file (path relative to app/): groups like `(app)` drop out and `index` is its
- * folder. Layouts and special `+` files (+html, +not-found) are not routes; other underscore names are.
+ * folder. `+not-found` is a catch-all (`*not-found`) and still a route. Layouts, the special root files (+html,
+ * +native-intent, +middleware) and API routes (`name+api`) are not screens; other underscore names are routes.
  */
 function urlOf(relPath: string): string | null {
   const parts = relPath.replace(/\.(tsx?|jsx?)$/, "").split(/[\\/]/);
   const name = parts[parts.length - 1]!;
-  if (name === "_layout" || name.startsWith("+")) return null;
-  const segments = parts.filter((p) => !/^\(.*\)$/.test(p) && p !== "index");
+  if (name === "_layout" || name.endsWith("+api")) return null;
+  if (["+html", "+native-intent", "+middleware"].includes(name)) return null;
+  const segments = parts
+    .filter((p) => !/^\(.*\)$/.test(p) && p !== "index")
+    .map((p) => (p === "+not-found" ? "*not-found" : p));
   return `/${segments.join("/")}`;
 }
 
@@ -34,7 +38,10 @@ describe("app routes", () => {
     expect(urlOf("(b)/_hidden.tsx")).toBe("/_hidden");
     expect(urlOf("_deprecated_tabs/two.tsx")).toBe("/_deprecated_tabs/two");
     expect(urlOf("(app)/_layout.tsx")).toBeNull();
-    expect(urlOf("+not-found.tsx")).toBeNull();
+    expect(urlOf("+not-found.tsx")).toBe("/*not-found");
+    expect(urlOf("(a)/+not-found.tsx")).toBe("/*not-found");
+    expect(urlOf("+html.tsx")).toBeNull();
+    expect(urlOf("(app)/hello+api.ts")).toBeNull();
   });
 
   it("never give two files the same URL", () => {
