@@ -578,7 +578,6 @@ function TodayKit({ section }: { section(title: string): React.ReactNode }) {
       />
       <EggHero
         count={count}
-        eggs={count}
         justLogged={false}
         onChange={setCount}
         onOpenPad={() => pad.current?.present()}
@@ -610,7 +609,6 @@ function TodayKit({ section }: { section(title: string): React.ReactNode }) {
       {section("EggHero, logged just now")}
       <EggHero
         count={0}
-        eggs={7}
         justLogged
         onChange={noop}
         onOpenPad={noop}
@@ -629,7 +627,6 @@ function TodayKit({ section }: { section(title: string): React.ReactNode }) {
       {section("EggHero, saving")}
       <EggHero
         count={count}
-        eggs={count}
         justLogged={false}
         onChange={noop}
         onOpenPad={noop}

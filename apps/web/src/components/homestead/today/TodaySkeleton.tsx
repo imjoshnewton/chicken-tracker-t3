@@ -43,19 +43,19 @@ export function TodaySkeleton({ heading }: { heading?: SkeletonHeading }) {
 /** The teal EggHeroCard: title and pill, the stepper, the three readouts, Log and Add details. */
 export function EggHeroSkeleton() {
   return (
-    <div className="flex min-w-0 flex-col gap-4 rounded-[28px] bg-hs-hero p-6">
+    <div className="flex min-w-0 flex-col gap-2.5 rounded-[28px] bg-hs-hero p-5 sm:gap-4 sm:p-6">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <TextBone line="h-[22px]" tone="hero" className="w-24" />
         <Bone tone="hero" className="h-6 w-24 rounded-xl" />
       </div>
       {/* EggScene: the 3D carton, then the Carton / Basket switch. */}
-      <div className="flex flex-col items-center gap-2">
-        <div className="h-[220px]" />
-        <Bone tone="hero" className="h-11 w-40 rounded-full" />
+      <div className="flex flex-col items-center sm:gap-2">
+        <div className="h-[132px] sm:h-[220px]" />
+        <Bone tone="hero" className="h-[34px] w-36 rounded-full" />
       </div>
       <div className="flex min-w-0 items-center justify-between gap-2">
         <Bone tone="hero" className="size-14 shrink-0 rounded-full" />
-        <TextBone line="h-[clamp(4rem,22vw,6.5rem)]" tone="hero" className="w-24" center />
+        <TextBone line="h-[clamp(4rem,20vw,5rem)] sm:h-[6.5rem]" tone="hero" className="w-24" center />
         <Bone tone="hero" className="size-14 shrink-0 rounded-full" />
       </div>
       <div className="grid min-w-0 grid-cols-3 rounded-2xl bg-hs-hero-strip py-2.5">

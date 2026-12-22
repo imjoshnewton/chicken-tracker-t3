@@ -1,6 +1,5 @@
 import { formatTarget } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
-import { useState } from "react";
 import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from "react-native";
 
 import { fontFamily } from "../../constants/theme";
@@ -12,8 +11,6 @@ import { EggScene } from "./EggScene";
 
 type EggHeroProps = {
   count: number;
-  /** Eggs in the 3D carton or basket: logged today plus the draft. */
-  eggs: number;
   /** A log was just confirmed; the eggs hop once. */
   justLogged: boolean;
   onChange(n: number): void;
@@ -31,7 +28,6 @@ type EggHeroProps = {
 
 export function EggHero({
   count,
-  eggs,
   justLogged,
   onChange,
   onOpenPad,
@@ -44,9 +40,6 @@ export function EggHero({
 }: EggHeroProps) {
   const { hero, radius, type } = useTheme();
   const frozen = logging || locked;
-  // During a save the new total can arrive before the draft clears. Hold the scene so those eggs aren't drawn twice.
-  const [sceneEggs, setSceneEggs] = useState(eggs);
-  if (!frozen && sceneEggs !== eggs) setSceneEggs(eggs);
 
   // While a log is saving the count is frozen, so the hero can't show one number and save another.
   const step = (delta: 1 | -1) => {
@@ -75,7 +68,8 @@ export function EggHero({
         </View>
       </View>
 
-      <EggScene eggs={sceneEggs} logged={justLogged} />
+      {/* The same number as the big count below, so the two always agree. */}
+      <EggScene eggs={status.heroCount} logged={justLogged} />
 
       <View style={styles.countRow}>
         <IconButton
@@ -154,7 +148,7 @@ export function EggHero({
 }
 
 const styles = StyleSheet.create({
-  card: { padding: 20, gap: 12 },
+  card: { padding: 20, gap: 10 },
   // Wraps at large text sizes so the status pill drops below the title instead of collapsing.
   titleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   title: { fontFamily: fontFamily.bodySemi, fontSize: 14 },

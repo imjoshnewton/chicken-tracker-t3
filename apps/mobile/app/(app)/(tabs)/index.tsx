@@ -1,5 +1,5 @@
 import { useUser } from "@clerk/clerk-expo";
-import { eggsShown, flockBirds, formatDateOnly, type DateOnly } from "@flocknerd/shared";
+import { flockBirds, formatDateOnly, type DateOnly } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -323,7 +323,6 @@ export default function TodayScreen() {
     const hero = series ? (
       <EggHero
         count={count}
-        eggs={eggsShown({ todayTotal, count })}
         justLogged={justLogged !== null}
         onChange={setCount}
         onOpenPad={() => pad.current?.present()}
