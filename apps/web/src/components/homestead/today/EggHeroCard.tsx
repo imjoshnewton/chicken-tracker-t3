@@ -1,11 +1,12 @@
 "use client";
 
 import { NO_VALUE, formatPerDay, formatTarget, type LogStatus } from "@flocknerd/shared";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { LuMinus, LuPlus } from "react-icons/lu";
 import { parseHeroCount } from "../../../lib/screens/today";
 import { COLOR_TRANSITION } from "../../shell/NavPill";
 import { FOCUS_RING_ON_HERO, PrimaryButton } from "../ui/Buttons";
+import { EggScene } from "./EggScene";
 
 const eggs = (n: number) => `${n} ${n === 1 ? "egg" : "eggs"}`;
 
@@ -15,6 +16,8 @@ const STEP =
 /** Today's egg count on the teal hero card: stepper, typed count, readouts and the Log button. */
 export function EggHeroCard({
   count,
+  eggsInScene,
+  justLogged,
   onChange,
   status,
   readouts,
@@ -23,6 +26,10 @@ export function EggHeroCard({
   onAddDetails,
 }: {
   count: number;
+  /** Eggs in the 3D carton or basket: logged today plus the draft. */
+  eggsInScene: number;
+  /** A log was just confirmed; the eggs hop once. */
+  justLogged: boolean;
   onChange(n: number): void;
   status: LogStatus;
   readouts: { yesterday: number; average: number; target: number | null };
@@ -32,6 +39,9 @@ export function EggHeroCard({
 }) {
   const id = useId();
   const titleId = `${id}-title`;
+  // During a save the new total can arrive before the draft clears. Hold the scene so those eggs aren't drawn twice.
+  const [sceneEggs, setSceneEggs] = useState(eggsInScene);
+  if (!logging && sceneEggs !== eggsInScene) setSceneEggs(eggsInScene);
   // The big number shows the logged count while "Logged just now" is up; the stepper works on the draft.
   const shown = status.heroCount;
   const target = readouts.target !== null && readouts.target > 0 ? formatTarget(readouts.target) : NO_VALUE;
@@ -54,6 +64,8 @@ export function EggHeroCard({
           {status.pill}
         </p>
       </div>
+
+      <EggScene eggs={sceneEggs} logged={justLogged} />
 
       <div className="flex min-w-0 items-center justify-between gap-2">
         <button

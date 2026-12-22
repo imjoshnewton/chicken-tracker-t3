@@ -1,5 +1,6 @@
 import { formatTarget } from "@flocknerd/shared";
 import * as Haptics from "expo-haptics";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from "react-native";
 
 import { fontFamily } from "../../constants/theme";
@@ -7,9 +8,14 @@ import type { LogStatus } from "../../lib/logStatus";
 import { useTheme } from "../../providers/ThemeProvider";
 import { IconButton, PrimaryButton, StatStrip } from "../ui";
 import { pressedStyle } from "../ui/pressed";
+import { EggScene } from "./EggScene";
 
 type EggHeroProps = {
   count: number;
+  /** Eggs in the 3D carton or basket: logged today plus the draft. */
+  eggs: number;
+  /** A log was just confirmed; the eggs hop once. */
+  justLogged: boolean;
   onChange(n: number): void;
   onOpenPad(): void;
   /** `target` is null until the flock (and its breeds) has loaded. */
@@ -25,6 +31,8 @@ type EggHeroProps = {
 
 export function EggHero({
   count,
+  eggs,
+  justLogged,
   onChange,
   onOpenPad,
   readouts,
@@ -36,6 +44,9 @@ export function EggHero({
 }: EggHeroProps) {
   const { hero, radius, type } = useTheme();
   const frozen = logging || locked;
+  // During a save the new total can arrive before the draft clears. Hold the scene so those eggs aren't drawn twice.
+  const [sceneEggs, setSceneEggs] = useState(eggs);
+  if (!frozen && sceneEggs !== eggs) setSceneEggs(eggs);
 
   // While a log is saving the count is frozen, so the hero can't show one number and save another.
   const step = (delta: 1 | -1) => {
@@ -63,6 +74,8 @@ export function EggHero({
           </Text>
         </View>
       </View>
+
+      <EggScene eggs={sceneEggs} logged={justLogged} />
 
       <View style={styles.countRow}>
         <IconButton

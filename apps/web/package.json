@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^6.37.3",
+    "@flocknerd/egg-scene": "workspace:*",
     "@flocknerd/shared": "workspace:*",
     "@hookform/resolvers": "^5.2.2",
     "@neondatabase/serverless": "^1.0.2",

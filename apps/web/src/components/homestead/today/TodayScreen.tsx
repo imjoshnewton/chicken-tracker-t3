@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  eggsShown,
   buildDailySeries,
   buildWeekChart,
   breedRateRows,
@@ -310,6 +311,8 @@ function TodayForFlock({ today, flock }: { today: DateOnly; flock: ShellFlock })
             (series ? (
               <EggHeroCard
                 count={count}
+                eggsInScene={eggsShown({ todayTotal, count })}
+                justLogged={justLogged !== null}
                 onChange={setCount}
                 status={status}
                 readouts={{
