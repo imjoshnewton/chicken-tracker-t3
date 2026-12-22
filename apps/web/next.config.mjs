@@ -22,7 +22,7 @@ const config = {
     formats: ["image/avif", "image/webp"],
   },
   // Transpile specific packages for Edge runtime compatibility
-  transpilePackages: ['scheduler', '@clerk/nextjs', '@clerk/clerk-react', '@clerk/shared', '@flocknerd/api', '@flocknerd/shared'],
+  transpilePackages: ['scheduler', '@clerk/nextjs', '@clerk/clerk-react', '@clerk/shared', '@flocknerd/api', '@flocknerd/shared', '@flocknerd/egg-scene'],
   experimental: {
     optimizePackageImports: ['@clerk/nextjs', 'react-icons'],
   },

@@ -22,3 +22,4 @@ export * from "./photo";
 export * from "./breed-form";
 export * from "./onboarding-flow";
 export * from "./account";
+export * from "./egg-scene";

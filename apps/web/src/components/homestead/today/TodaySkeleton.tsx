@@ -48,6 +48,11 @@ export function EggHeroSkeleton() {
         <TextBone line="h-[22px]" tone="hero" className="w-24" />
         <Bone tone="hero" className="h-6 w-24 rounded-xl" />
       </div>
+      {/* EggScene: the 3D carton, then the Carton / Basket switch. */}
+      <div className="flex flex-col items-center gap-2">
+        <div className="h-[220px]" />
+        <Bone tone="hero" className="h-11 w-40 rounded-full" />
+      </div>
       <div className="flex min-w-0 items-center justify-between gap-2">
         <Bone tone="hero" className="size-14 shrink-0 rounded-full" />
         <TextBone line="h-[clamp(4rem,22vw,6.5rem)]" tone="hero" className="w-24" center />

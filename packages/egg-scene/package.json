@@ -1,0 +1,11 @@
+{
+  "name": "@flocknerd/egg-scene",
+  "version": "0.0.1",
+  "private": true,
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "sideEffects": false,
+  "dependencies": {
+    "three": "0.170.0"
+  }
+}

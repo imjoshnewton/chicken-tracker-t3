@@ -32,6 +32,8 @@ Step 7 of the handoff (offline queue, push reminders, icon wiring, EAS) has no p
 - **Offline queue: not started.** No persisted mutation queue and no network listener that retries a log.
 - **Push reminders: not started.** `expo-notifications` is not a dependency. The Task table has no device-token column. The chore form has no reminder switch.
 
+**3D eggs on Today: code done on `feat/egg-scene-3d`, waiting for a device check.** The hero on web and mobile shows today's eggs in a carton or a basket. The scene is `packages/egg-scene` (three.js, no React, model included). Web loads it after the page in `apps/web/src/components/homestead/today/EggScene.tsx`; mobile runs it in a web view through an Expo DOM component, `apps/mobile/components/today/EggSceneDom.tsx`. It adds the `react-native-webview` native module, so mobile needs a new native build.
+
 [PR #30](https://github.com/imjoshnewton/chicken-tracker-t3/pull/30) (open, branch `aso/keyword-first-page-titles`) is keyword-first titles on the public pages. It is not on `main`. Do not push to that branch.
 
 Older docs, outside this window, that will send you the wrong way:
