@@ -76,11 +76,11 @@ export function EggScene({ eggs, logged }: { eggs: number; logged: boolean }) {
   if (state === "failed") return null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="flex min-w-0 flex-col sm:gap-2">
       <div
         ref={host}
         aria-hidden="true"
-        className={`h-[220px] min-w-0 motion-safe:transition-opacity motion-safe:duration-300 ${state === "ready" ? "opacity-100" : "opacity-0"}`}
+        className={`h-[132px] sm:h-[220px] min-w-0 motion-safe:transition-opacity motion-safe:duration-300 ${state === "ready" ? "opacity-100" : "opacity-0"}`}
       />
       <fieldset className="mx-auto flex min-w-0 rounded-full bg-hs-hero-inset p-0.5">
         <legend className="sr-only">Show eggs in</legend>
@@ -90,7 +90,8 @@ export function EggScene({ eggs, logged }: { eggs: number; logged: boolean }) {
             type="button"
             aria-pressed={container === value}
             onClick={() => choose(value)}
-            className={`min-h-10 rounded-full px-4 text-xs font-semibold ${FOCUS_RING_ON_HERO} ${COLOR_TRANSITION} ${
+            // Drawn 34px tall like the phone app; the ::after makes the tap area 44px.
+            className={`relative min-h-[30px] rounded-full px-4 after:absolute after:inset-x-0 after:-inset-y-[7px] after:content-[''] text-xs font-semibold ${FOCUS_RING_ON_HERO} ${COLOR_TRANSITION} ${
               container === value ? "bg-hs-hero-text text-hs-hero" : "text-hs-hero-text"
             }`}
           >

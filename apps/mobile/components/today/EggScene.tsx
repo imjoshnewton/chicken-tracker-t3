@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { fontFamily } from "../../constants/theme";
+import { useIsWide } from "../../hooks/useIsWide";
 import { useTheme } from "../../providers/ThemeProvider";
 import { pressedStyle } from "../ui/pressed";
 import EggSceneDom from "./EggSceneDom";
 
-const HEIGHT = 200;
+// The same heights as the web app.
+const HEIGHT = 132;
+const HEIGHT_WIDE = 220;
 const OPTIONS: { value: EggContainer; label: string }[] = [
   { value: "carton", label: "Carton" },
   { value: "basket", label: "Basket" },
@@ -22,6 +25,8 @@ type EggSceneProps = { eggs: number; logged: boolean };
  */
 export function EggScene({ eggs, logged }: EggSceneProps) {
   const { hero } = useTheme();
+  const wide = useIsWide();
+  const height = wide ? HEIGHT_WIDE : HEIGHT;
   // Null until the saved choice is read, so the wrong one never flashes up first.
   const [container, setContainer] = useState<EggContainer | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
@@ -48,9 +53,9 @@ export function EggScene({ eggs, logged }: EggSceneProps) {
   if (state === "failed") return null;
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, wide && styles.wrapWide]}>
       <View
-        style={styles.scene}
+        style={[styles.scene, { height }]}
         // Touches pass through to the scroll view.
         pointerEvents="none"
         accessibilityElementsHidden
@@ -64,7 +69,7 @@ export function EggScene({ eggs, logged }: EggSceneProps) {
             background={hero.bg}
             onReady={async () => setState("ready")}
             onFail={async () => setState("failed")}
-            dom={{ scrollEnabled: false, contentInsetAdjustmentBehavior: "never", style: { height: HEIGHT, backgroundColor: hero.bg } }}
+            dom={{ scrollEnabled: false, contentInsetAdjustmentBehavior: "never", style: { height, backgroundColor: hero.bg } }}
           />
         ) : null}
         {/* Covers the web view until the first frame, so its blank page never shows. */}
@@ -95,9 +100,10 @@ export function EggScene({ eggs, logged }: EggSceneProps) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 8, marginHorizontal: -8 },
-  scene: { height: HEIGHT, overflow: "hidden" },
+  wrap: { marginHorizontal: -8 },
+  wrapWide: { gap: 8 },
+  scene: { overflow: "hidden" },
   switch: { flexDirection: "row", alignSelf: "center", borderRadius: 15, padding: 2 },
-  option: { minHeight: 30, paddingHorizontal: 14, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  option: { minHeight: 30, paddingHorizontal: 16, borderRadius: 13, alignItems: "center", justifyContent: "center" },
   optionText: { fontFamily: fontFamily.bodySemi, fontSize: 12 },
 });

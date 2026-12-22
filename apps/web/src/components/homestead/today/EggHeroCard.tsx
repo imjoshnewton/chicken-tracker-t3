@@ -1,7 +1,7 @@
 "use client";
 
 import { NO_VALUE, formatPerDay, formatTarget, type LogStatus } from "@flocknerd/shared";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { LuMinus, LuPlus } from "react-icons/lu";
 import { parseHeroCount } from "../../../lib/screens/today";
 import { COLOR_TRANSITION } from "../../shell/NavPill";
@@ -16,7 +16,6 @@ const STEP =
 /** Today's egg count on the teal hero card: stepper, typed count, readouts and the Log button. */
 export function EggHeroCard({
   count,
-  eggsInScene,
   justLogged,
   onChange,
   status,
@@ -26,8 +25,6 @@ export function EggHeroCard({
   onAddDetails,
 }: {
   count: number;
-  /** Eggs in the 3D carton or basket: logged today plus the draft. */
-  eggsInScene: number;
   /** A log was just confirmed; the eggs hop once. */
   justLogged: boolean;
   onChange(n: number): void;
@@ -39,9 +36,6 @@ export function EggHeroCard({
 }) {
   const id = useId();
   const titleId = `${id}-title`;
-  // During a save the new total can arrive before the draft clears. Hold the scene so those eggs aren't drawn twice.
-  const [sceneEggs, setSceneEggs] = useState(eggsInScene);
-  if (!logging && sceneEggs !== eggsInScene) setSceneEggs(eggsInScene);
   // The big number shows the logged count while "Logged just now" is up; the stepper works on the draft.
   const shown = status.heroCount;
   const target = readouts.target !== null && readouts.target > 0 ? formatTarget(readouts.target) : NO_VALUE;
@@ -54,7 +48,7 @@ export function EggHeroCard({
   return (
     <section
       aria-labelledby={titleId}
-      className="flex min-w-0 flex-col gap-4 rounded-[28px] bg-hs-hero p-6 text-hs-hero-text"
+      className="flex min-w-0 flex-col gap-2.5 rounded-[28px] bg-hs-hero p-5 sm:gap-4 sm:p-6 text-hs-hero-text"
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <h2 id={titleId} className="min-w-0 text-[0.9375rem] font-semibold">
@@ -65,7 +59,8 @@ export function EggHeroCard({
         </p>
       </div>
 
-      <EggScene eggs={sceneEggs} logged={justLogged} />
+      {/* The same number as the big count below, so the two always agree. */}
+      <EggScene eggs={shown} logged={justLogged} />
 
       <div className="flex min-w-0 items-center justify-between gap-2">
         <button
@@ -89,7 +84,7 @@ export function EggHeroCard({
             const n = parseHeroCount(e.target.value);
             if (n !== null) onChange(n);
           }}
-          className={`min-w-0 flex-1 rounded-2xl bg-transparent p-0 text-center font-display text-[clamp(4rem,22vw,6.5rem)] font-extrabold leading-none tabular-nums text-hs-hero-text ${FOCUS_RING_ON_HERO}`}
+          className={`h-[1em] min-w-0 flex-1 rounded-2xl bg-transparent p-0 text-center font-display text-[clamp(4rem,20vw,5rem)] sm:text-[6.5rem] font-extrabold leading-none tabular-nums text-hs-hero-text ${FOCUS_RING_ON_HERO}`}
         />
         <button
           type="button"
