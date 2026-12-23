@@ -46,7 +46,19 @@ function GoogleLogo() {
  * provider; on the way back `SSO_CALLBACK_PATH` finishes the flow and sends the person to `redirectUrl`. A new
  * person who starts on Sign in is moved to sign-up by Clerk, and the app's onboarding guard takes it from there.
  */
-export function SocialButtons({ mode, redirectUrl }: { mode: "sign-in" | "sign-up"; redirectUrl: string }) {
+export function SocialButtons({
+  mode,
+  redirectUrl,
+  disabled = false,
+  onBusyChange,
+}: {
+  mode: "sign-in" | "sign-up";
+  redirectUrl: string;
+  /** The email form is submitting: one attempt at a time on the shared Clerk sign-in or sign-up. */
+  disabled?: boolean;
+  /** Tells the form a provider hand-off is under way, so it holds its own submit. */
+  onBusyChange?: (busy: boolean) => void;
+}) {
   const signInState = useSignIn();
   const signUpState = useSignUp();
   const [busy, setBusy] = useState<OAuthStrategy | null>(null);
@@ -56,8 +68,9 @@ export function SocialButtons({ mode, redirectUrl }: { mode: "sign-in" | "sign-u
   const isLoaded = mode === "sign-in" ? signInState.isLoaded : signUpState.isLoaded;
 
   const start = async (strategy: OAuthStrategy) => {
-    if (!isLoaded || !resource || busy) return;
+    if (!isLoaded || !resource || busy || disabled) return;
     setBusy(strategy);
+    onBusyChange?.(true);
     setError(null);
     try {
       await resource.authenticateWithRedirect({
@@ -69,6 +82,7 @@ export function SocialButtons({ mode, redirectUrl }: { mode: "sign-in" | "sign-u
     } catch (err) {
       setError(getClerkErrorMessage(err));
       setBusy(null);
+      onBusyChange?.(false);
     }
   };
 
@@ -79,8 +93,9 @@ export function SocialButtons({ mode, redirectUrl }: { mode: "sign-in" | "sign-u
           key={strategy}
           type="button"
           className={PROVIDER_BUTTON}
-          aria-disabled={!isLoaded || busy !== null || undefined}
+          aria-disabled={!isLoaded || busy !== null || disabled || undefined}
           aria-busy={busy === strategy || undefined}
+          aria-describedby={error ? "social-error" : undefined}
           onClick={() => void start(strategy)}
         >
           {strategy === "oauth_apple" ? <AppleLogo /> : <GoogleLogo />}
