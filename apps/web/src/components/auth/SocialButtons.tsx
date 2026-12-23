@@ -88,6 +88,8 @@ export function SocialButtons({ mode, redirectUrl }: { mode: "sign-in" | "sign-u
         </button>
       ))}
       {error ? <FieldError id="social-error">{error}</FieldError> : null}
+      {/* Clerk's bot protection draws its check here for sign-ups started on this page, by email or provider. */}
+      {mode === "sign-up" ? <div id="clerk-captcha" /> : null}
       <div className="flex items-center gap-3 py-1 text-sm text-hs-text-muted">
         <span aria-hidden="true" className="h-px flex-1 bg-hs-border" />
         or use email
