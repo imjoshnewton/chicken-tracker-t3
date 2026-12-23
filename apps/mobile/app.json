@@ -2,7 +2,7 @@
   "expo": {
     "name": "FlockNerd",
     "slug": "flocknerd",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "default",
     "icon": "./assets/icon/icon-flat.png",
     "scheme": ["flocknerd", "com.flocknerd.app"],
