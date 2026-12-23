@@ -13,6 +13,7 @@ import { ARIA_DISABLED, PrimaryButton } from "../homestead/ui/Buttons";
 import { COLOR_TRANSITION, FOCUS_RING } from "../shell/NavPill";
 import { getClerkErrorMessage } from "./clerk-errors";
 import { AUTH_FIELD, AUTH_FOOTER, AUTH_LINK, AUTH_TITLE } from "./SignInForm";
+import { SocialButtons } from "./SocialButtons";
 
 type VerificationState = "details" | "verify-email";
 
@@ -153,6 +154,8 @@ export function SignUpForm({ redirectUrl }: { redirectUrl: string }) {
           <h1 id="auth-title" className={AUTH_TITLE}>
             Create your account
           </h1>
+
+          <SocialButtons mode="sign-up" redirectUrl={redirectUrl} />
 
           <form className="flex min-w-0 flex-col gap-3" onSubmit={(event) => void handleCreateAccount(event)}>
             <div className="flex min-w-0 flex-wrap gap-3">

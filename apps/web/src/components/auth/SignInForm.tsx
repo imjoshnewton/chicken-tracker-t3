@@ -12,6 +12,7 @@ import { FIELD_LABEL, FieldError, TEXT_INPUT } from "../homestead/flock/fields";
 import { PrimaryButton } from "../homestead/ui/Buttons";
 import { FOCUS_RING } from "../shell/NavPill";
 import { getClerkErrorMessage } from "./clerk-errors";
+import { SocialButtons } from "./SocialButtons";
 
 export const AUTH_TITLE = "mb-2 font-display text-[2.25rem] font-extrabold leading-10 text-hs-primary";
 export const AUTH_FOOTER = "text-sm text-hs-text-muted";
@@ -79,6 +80,8 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
       <h1 id="auth-title" className={AUTH_TITLE}>
         Sign in
       </h1>
+
+      <SocialButtons mode="sign-in" redirectUrl={redirectUrl} />
 
       <form className="flex min-w-0 flex-col gap-3" onSubmit={(event) => void handleSubmit(event)}>
         <div className={AUTH_FIELD}>

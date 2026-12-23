@@ -23,6 +23,10 @@ export function AuthFormSkeleton({ label, names = false }: { label: string; name
           {label}
         </p>
         <TextBone line="mb-2 h-10" className="w-56" />
+        {/* Continue with Apple, Continue with Google, and the "or use email" divider. */}
+        <Bone className="h-[3.25rem] w-full rounded-full" />
+        <Bone className="h-[3.25rem] w-full rounded-full" />
+        <TextBone line="h-7" className="mx-auto w-24" />
         {names ? (
           <div className="flex min-w-0 flex-wrap gap-3">
             <FieldBone label="w-20" className="flex-[1_1_160px]" />

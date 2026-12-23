@@ -14,6 +14,7 @@ const isPublicRoute = createRouteMatcher([
   '/sitemap.xml',
   '/auth/sign-in(.*)',
   '/auth/sign-up(.*)',
+  '/auth/sso-callback(.*)',
   '/api/trpc(.*)',
   '/api/summaryCleanup(.*)',
   '/api/createSummaryNotifications(.*)',
