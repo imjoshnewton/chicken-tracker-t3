@@ -12,6 +12,7 @@ import { FIELD_LABEL, FieldError, TEXT_INPUT } from "../homestead/flock/fields";
 import { PrimaryButton } from "../homestead/ui/Buttons";
 import { FOCUS_RING } from "../shell/NavPill";
 import { getClerkErrorMessage } from "./clerk-errors";
+import { SocialButtons } from "./SocialButtons";
 
 export const AUTH_TITLE = "mb-2 font-display text-[2.25rem] font-extrabold leading-10 text-hs-primary";
 export const AUTH_FOOTER = "text-sm text-hs-text-muted";
@@ -27,6 +28,8 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // A Google or Apple hand-off is under way: the email form waits.
+  const [socialBusy, setSocialBusy] = useState(false);
   // Set once the session is active: the form stays busy until navigation unmounts it.
   const signedInRef = useRef(false);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -34,7 +37,7 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!isLoaded || guard.busy() || signedInRef.current) {
+    if (!isLoaded || guard.busy() || socialBusy || signedInRef.current) {
       return;
     }
 
@@ -72,13 +75,15 @@ export function SignInForm({ redirectUrl }: { redirectUrl: string }) {
   };
 
   const errorProps = error ? { "aria-describedby": "auth-error", "aria-invalid": true } : {};
-  const unavailable = !isLoaded || isSubmitting;
+  const unavailable = !isLoaded || isSubmitting || socialBusy;
 
   return (
     <>
       <h1 id="auth-title" className={AUTH_TITLE}>
         Sign in
       </h1>
+
+      <SocialButtons mode="sign-in" redirectUrl={redirectUrl} disabled={isSubmitting} onBusyChange={setSocialBusy} />
 
       <form className="flex min-w-0 flex-col gap-3" onSubmit={(event) => void handleSubmit(event)}>
         <div className={AUTH_FIELD}>
